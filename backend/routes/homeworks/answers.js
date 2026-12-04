@@ -1,7 +1,7 @@
 // routes/homeworks/answers.js —— 逐题提交 / 批改 / 作答列表
 const express = require('express');
 const { requireAuth, requireRole } = require('../../middleware/auth');
-const { createRateLimit } = require('../../middleware/rateLimit');
+const { createRateLimit } = require('../../middleware/ratelimit');
 const { isStaff } = require('../../utils/roles');
 const { clampInt, normalizeAnswer } = require('../exams/helpers');
 const repo = require('../../repositories/homeworks');
