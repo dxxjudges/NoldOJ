@@ -1,7 +1,7 @@
 // routes/problems/solutions.js —— 题解关联（列表/挂载/解除）
 const express = require('express');
-const { requireAuth, requireRole, optionalAuth } = require('../../middleware/auth');
-const { isStaff } = require('../../utils/roles');
+const { requireAuth, requirePermission, optionalAuth } = require('../../middleware/auth');
+const { hasPermission } = require('../../utils/permissions');
 // 题目可见性校验与提交接口共用（原为本文件私有，导致 POST /submissions 绕过校验）
 const { problemVisibilityError } = require('../../utils/visibility');
 const { visibilityDeniedMessage, canView } = require('../_visibility');
@@ -26,7 +26,7 @@ router.get('/:id/solutions', optionalAuth, (req, res) => {
     return sendForbidden(res, visibilityDeniedMessage('problem'));
   }
   const solutions = repo.listSolutions(problem.id);
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'article.view_hidden');
   if (staff) {
     return res.json(solutions);
   }
@@ -37,7 +37,7 @@ router.get('/:id/solutions', optionalAuth, (req, res) => {
   res.json(visible);
 });
 
-router.post('/:id/solutions', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/solutions', requireAuth, requirePermission('problem.edit'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -59,7 +59,7 @@ router.post('/:id/solutions', requireAuth, requireRole('teacher'), (req, res) =>
   res.status(201).json({ message: 'Solution linked.' });
 });
 
-router.delete('/:id/solutions/:sid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/solutions/:sid', requireAuth, requirePermission('problem.edit'), (req, res) => {
   repo.unlinkSolution(req.params.sid, req.params.id);
   res.json({ message: 'Solution removed.' });
 });

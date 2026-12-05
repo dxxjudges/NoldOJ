@@ -1,8 +1,8 @@
 const express = require('express');
 const tagsRepo = require('../repositories/tags');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { buildUpdates } = require('../utils/db');
-const { isStaff } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 const { filterViewableIds } = require('../utils/access');
 const { visibilityDeniedMessage, canView } = require('./_visibility');
 
@@ -21,7 +21,7 @@ function validateColor(color) {
 
 // 标签/分类的题目计数是否需要按可见性重算：teacher/admin/su 本就能看到全部题目
 function isStaffUser(user) {
-  return !!(user && isStaff(user.role));
+  return !!(user && hasPermission(user, 'problem.view_hidden'));
 }
 
 router.get('/', optionalAuth, (req, res) => {
@@ -35,7 +35,7 @@ router.get('/', optionalAuth, (req, res) => {
   res.json(tags);
 });
 
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('tag.manage'), (req, res) => {
   const { name, color } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Tag name is required.' });
@@ -57,7 +57,7 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
   res.status(201).json(tag);
 });
 
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('tag.manage'), (req, res) => {
   const tag = tagsRepo.getTag(req.params.id);
   if (!tag) {
     return sendNotFound(res, 'Tag not found.');
@@ -67,7 +67,7 @@ router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json({ message: 'Tag deleted.' });
 });
 
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('tag.manage'), (req, res) => {
   const tag = tagsRepo.getTag(req.params.id);
   if (!tag) {
     return sendNotFound(res, 'Tag not found.');
@@ -97,7 +97,7 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(updated);
 });
 
-router.post('/problem/:problemId', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/problem/:problemId', requireAuth, requirePermission('problem.edit'), (req, res) => {
   const problem = tagsRepo.getProblem(req.params.problemId);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');

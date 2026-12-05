@@ -3,7 +3,7 @@ const os = require('os');
 const fs = require('fs');
 const statusRepo = require('../repositories/status');
 const config = require('../config/config');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -12,10 +12,7 @@ const START_MEM = process.memoryUsage().rss;
 
 // 功能16：系统运行状态仪表盘（admin+）
 // GET /api/v1/system/status
-router.get('/status', requireAuth, (req, res) => {
-  if (!['admin', 'su'].includes(req.user.role)) {
-    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '仅管理员可查看系统状态。' });
-  }
+router.get('/status', requireAuth, requirePermission('system.status'), (req, res) => {
 
   const uptimeMs = Date.now() - BOOT_TIME;
   const mem = process.memoryUsage();

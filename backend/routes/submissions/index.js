@@ -1,7 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
 const { createRateLimit } = require('../../middleware/ratelimit');
 const { requireSubmissionsEnabled } = require('../../middleware/submissionGuard');
 const { enqueueSubmission } = require('../../services/judge');
@@ -12,7 +12,7 @@ const { checkExamWindow } = require('../../utils/examWindow');
 const { checkHomeworkWindow } = require('../../utils/homeworkWindow');
 const { problemVisibilityError } = require('../../utils/visibility');
 const { visibilityDeniedMessage, canView } = require('../_visibility');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 const { checkExamTimeLimit, startAttempt, SUBMIT_GRACE_MS } = require('../../utils/examAttempts');
 const config = require('../../config/config');
 const repo = require('../../repositories/submissions');
@@ -29,8 +29,8 @@ router.get('/', requireAuth, (req, res) => {
   let where = 'WHERE s.exam_id IS NULL';
   const params = [];
 
-  // 用户筛选：普通用户固定只能看自己的提交，杜绝通过 user_id 参数越权查看他人
-  if (req.user.role === 'user') {
+  // 用户筛选：无 submission.view_all 权限者固定只能看自己的提交，杜绝越权查看他人
+  if (!hasPermission(req.user, 'submission.view_all')) {
     where += ' AND s.user_id = ?';
     params.push(req.user.id);
   } else if (user_id) {
@@ -74,7 +74,7 @@ router.get('/:id', requireAuth, (req, res) => {
     return sendNotFound(res, 'Submission not found.');
   }
 
-  if (req.user.role === 'user' && submission.user_id !== req.user.id) {
+  if (!hasPermission(req.user, 'submission.view_all') && submission.user_id !== req.user.id) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot view other users\' submissions.' });
   }
 
@@ -83,7 +83,7 @@ router.get('/:id', requireAuth, (req, res) => {
   const testGroups = repo.listTestGroups(submission.problem_id);
 
   const files = repo.listFiles(submission.id);
-  const canViewCode = req.user.role !== 'user' || submission.user_id === req.user.id;
+  const canViewCode = hasPermission(req.user, 'submission.view_all') || submission.user_id === req.user.id;
 
   res.json({
     ...submission,
@@ -107,7 +107,7 @@ router.get('/:id/code', requireAuth, (req, res) => {
     return sendForbidden(res, 'Exam submissions are private.');
   }
   const isOwner = submission.user_id === req.user.id;
-  if (!isOwner && !isStaff(req.user.role) && submission.public_code !== 1) {
+  if (!isOwner && !hasPermission(req.user, 'submission.view_all') && submission.public_code !== 1) {
     return sendForbidden(res, 'The author has not shared this code.');
   }
   res.json({
@@ -172,7 +172,7 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
     if (!exam.is_public) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam is not public.' });
     }
-    if (exam.is_hidden && !['teacher', 'admin', 'su'].includes(req.user.role)) {
+    if (exam.is_hidden && !hasPermission(req.user, 'exam.view_hidden')) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });
     }
     // 实体可见性（用户组）：试卷题随所属试卷可见性走，组外用户不得提交代码
@@ -203,8 +203,8 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
     if (timeMsg) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: timeMsg });
     }
-    // 每次尝试每题仅 1 次提交（teacher+ 可重复提交以便调试）
-    if (req.user.role === 'user') {
+    // 每次尝试每题仅 1 次提交（有 exam.view_hidden 权限可重复提交以便调试）
+    if (!hasPermission(req.user, 'exam.view_hidden')) {
       const used = repo.countAttemptSubmissions(exam.id, req.user.id, examAttempt, problem_id);
       if (used > 0) {
         return res.status(400).json({ code: 1, reason: 'ERR_ALREADY_SUBMITTED', message: '本场考试该题只能提交一次。' });
@@ -223,7 +223,7 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
     if (!homework) {
       return sendNotFound(res, 'Homework not found.');
     }
-    const staffUser = isStaff(req.user.role);
+    const staffUser = hasPermission(req.user, 'submission.view_all');
     if (!homework.is_public && !staffUser) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Homework is not public.' });
     }
@@ -418,7 +418,7 @@ router.get('/:id/detail', requireAuth, (req, res) => {
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');
   }
-  if (req.user.role === 'user' && submission.user_id !== req.user.id) {
+  if (!hasPermission(req.user, 'submission.view_all') && submission.user_id !== req.user.id) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Access denied.' });
   }
   const details = repo.listDetails(submission.id);
@@ -432,7 +432,7 @@ router.get('/:id/diff', requireAuth, (req, res) => {
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');
   }
-  if (req.user.role === 'user' && submission.user_id !== req.user.id) {
+  if (!hasPermission(req.user, 'submission.view_all') && submission.user_id !== req.user.id) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Access denied.' });
   }
 
@@ -480,7 +480,7 @@ router.get('/:id/diff', requireAuth, (req, res) => {
   res.json(result);
 });
 
-router.post('/:id/rejudge', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/rejudge', requireAuth, requirePermission('submission.rejudge'), (req, res) => {
   const submission = repo.findSubmissionById(req.params.id);
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');
@@ -492,7 +492,7 @@ router.post('/:id/rejudge', requireAuth, requireRole('teacher'), (req, res) => {
   res.json({ message: 'Submission queued for re-judge.' });
 });
 
-router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('submission.delete'), (req, res) => {
   const submission = repo.findSubmissionById(req.params.id);
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');

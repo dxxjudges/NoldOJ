@@ -7,11 +7,12 @@
     let adminContestsCache = [];
 
     function showTab(tab) {
-      ['problems','users','groups','articles','files','contests','categories','tags','announcements'].forEach(t => {
-        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions'].forEach(t => {
+        const panel = document.getElementById(`panel-${t}`);
+        if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
-        btn.className = t === tab ? 'px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white' : 'px-4 py-2 rounded-xl text-sm font-medium bg-white border border-gray-300 text-gray-600 hover:bg-gray-50';
-        // 仅同步 aria-selected（不影响渲染/行为）：让读屏软件播报当前所在的管理面板
+        if (!btn) return;
+        btn.className = t === tab ? 'px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white' : 'px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700';
         btn.setAttribute('aria-selected', String(t === tab));
       });
       if (tab === 'users') { loadUsers(); initUserAdminTools(); }
@@ -23,6 +24,7 @@
       if (tab === 'categories') loadAdminCategories();
       if (tab === 'tags') loadAdminTags();
       if (tab === 'announcements') loadAdminAnnouncements();
+      if (tab === 'permissions') loadPermissionsPanel();
     }
     function showCreateContest() {
       // 可见性控件仅 admin/su 可见；新建默认公开
@@ -152,7 +154,7 @@
         const data = await apiCall('GET', '/problems?limit=100');
         adminProblemsCache = data.problems;
         const curUser = getUser();
-        const canReindex = curUser && ['admin', 'su'].includes(curUser.role);
+        const canReindex = curUser && hasPerm('problem.reindex', curUser);
         document.getElementById('adminProblems').innerHTML = data.problems.map(p => `
           <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
             <td class="px-4 py-3 text-sm">${p.id}</td>
@@ -910,12 +912,14 @@
     let userToolsInited = false;
     function initUserAdminTools() {
       const currentUser = getUser();
-      const isSu = currentUser && currentUser.role === 'su';
+      const canCreate = hasPerm('user.create', currentUser);
+      const canSettings = hasPerm('system.settings', currentUser);
+      const showTools = canCreate || canSettings;
       const tools = document.getElementById('userAdminTools');
       if (!tools) return;
-      tools.classList.toggle('hidden', !isSu);
-      tools.classList.toggle('flex', isSu);
-      if (!isSu || userToolsInited) return;
+      tools.classList.toggle('hidden', !showTools);
+      tools.classList.toggle('flex', showTools);
+      if (!canSettings || userToolsInited) return;
       userToolsInited = true;
       const wrap = document.getElementById('registerToggleWrap');
       wrap.classList.remove('hidden');
@@ -1071,10 +1075,23 @@
     async function loadUsers(page) {
       if (page) usersPage = page;
       const currentUser = getUser();
-      const isSu = currentUser && currentUser.role === 'su';
-      const hierarchy = ['user', 'teacher', 'admin', 'su'];
-      const myLevel = hierarchy.indexOf(currentUser?.role || '');
+      const canManagePerm = hasPerm('permission.manage', currentUser);
+      const canModerate = hasPerm('user.moderate', currentUser);
+      const canManageRating = hasPerm('user.manage_rating', currentUser);
+      const canResetPwd = hasPerm('user.reset_password', currentUser);
+      const canSudo = hasPerm('user.sudo_login', currentUser);
+      const canDeleteUser = hasPerm('user.delete', currentUser);
+      const canManageLimits = hasPerm('user.manage_limits', currentUser);
+      const myPriority = currentUser && typeof currentUser.role_priority === 'number'
+        ? currentUser.role_priority
+        : ({ user: 0, teacher: 10, admin: 20, su: 100 }[currentUser?.role] ?? 0);
       try {
+        if (canManagePerm && permRolesCache.length === 0) {
+          try {
+            const rr = await apiCall('GET', '/permissions/roles');
+            permRolesCache = rr.roles || [];
+          } catch {}
+        }
         // 后端 parsePageLimit 把 limit 硬封顶在 100，之前固定拉第一页且没有翻页控件，
         // 第 101 位之后的用户在管理台里根本看不到、也搜不到
         const data = await apiCall('GET', `/users?page=${usersPage}&limit=100`);
@@ -1094,8 +1111,20 @@
             <span class="space-x-2">${btn(usersPage - 1, '上一页')}${btn(usersPage + 1, '下一页')}</span>`;
         }
         document.getElementById('adminUsers').innerHTML = data.users.map(u => {
-          const targetLevel = hierarchy.indexOf(u.role);
-          const canOperate = u.id !== currentUser.id && myLevel > targetLevel;
+          const targetPriority = typeof u.role_priority === 'number'
+            ? u.role_priority
+            : ({ user: 0, teacher: 10, admin: 20, su: 100 }[u.role] ?? 0);
+          const canOperate = canModerate && u.id !== currentUser.id && myPriority > targetPriority;
+          const canHideRating = canModerate && (myPriority > targetPriority || u.id === currentUser.id);
+          const curRoleSlug = u.role_slug || u.role;
+          const roleOptions = permRolesCache.length > 0
+            ? permRolesCache.map(r => `<option value="${escapeHtml(r.slug)}" ${curRoleSlug === r.slug ? 'selected' : ''}>${escapeHtml(r.name)}${r.is_preset ? '' : ' (自定义)'}</option>`).join('')
+            : `
+              <option value="user" ${curRoleSlug==='user'?'selected':''}>用户</option>
+              <option value="teacher" ${curRoleSlug==='teacher'?'selected':''}>教师</option>
+              <option value="admin" ${curRoleSlug==='admin'?'selected':''}>管理员</option>
+              <option value="su" ${curRoleSlug==='su'?'selected':''}>超级管理员</option>
+            `;
           return `
           <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
             <td class="px-4 py-3 text-sm">${u.id}</td>
@@ -1103,33 +1132,32 @@
             <td class="px-4 py-3 text-sm"><a href="profile.html?id=${u.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(u.nickname)}</a></td>
             <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${u.email ? escapeHtml(u.email) : '<span class="text-gray-300 dark:text-gray-600">-</span>'}</td>
             <td class="px-4 py-3 text-center">
-              ${isSu && u.id !== currentUser.id ? `
+              ${canManagePerm && u.id !== currentUser.id ? `
                 <select onchange="changeRole(${u.id}, this.value)" aria-label="${escapeHtml(u.username || u.nickname || '用户')} 的角色" class="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                  <option value="user" ${u.role==='user'?'selected':''}>用户</option>
-                  <option value="teacher" ${u.role==='teacher'?'selected':''}>教师</option>
-                  <option value="admin" ${u.role==='admin'?'selected':''}>管理员</option>
-                  <option value="su" ${u.role==='su'?'selected':''}>超级管理员</option>
+                  ${roleOptions}
                 </select>
-              ` : roleBadge(u.role)}
+              ` : roleBadge(u.role, u.role_name)}
+              ${u.override_count > 0 ? `<span class="ml-1 px-1.5 py-0.5 text-[10px] rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300" title="含 ${u.override_count} 项单独权限覆盖">微调 ${u.override_count}</span>` : ''}
             </td>
             <td class="px-4 py-3 text-center text-sm">${u.rating || 1500}</td>
             <td class="px-4 py-3 text-center">${u.banned ? '<span class="text-red-600 dark:text-red-400 text-sm">已封禁</span>' : '<span class="text-green-600 dark:text-green-400 text-sm">正常</span>'}</td>
             <td class="px-4 py-3 text-center">
-              ${isSu || (currentUser.role === 'admin' && (hierarchy.indexOf(u.role) < myLevel || u.id === currentUser.id)) ? `
+              ${canHideRating ? `
                 <button onclick="toggleHideRating(${u.id}, ${u.hide_rating ? 0 : 1})" class="text-xs px-2 py-1 rounded ${u.hide_rating ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300' : 'bg-gray-100 text-gray-600 dark:text-gray-400 dark:text-gray-500'} hover:opacity-80">
                   ${u.hide_rating ? '已隐藏' : '显示'}
                 </button>
               ` : (u.hide_rating ? '<span class="text-xs text-yellow-600 dark:text-yellow-400">已隐藏</span>' : '<span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">显示</span>')}
             </td>
             <td class="px-4 py-3 text-center space-x-1">
-              ${isSu ? `<button onclick="setRating(${u.id})" class="text-yellow-600 dark:text-yellow-400 text-xs hover:underline">Rating</button>` : ''}
+              ${canManagePerm ? `<button onclick="openUserPermModal(${u.id})" class="text-emerald-600 dark:text-emerald-400 text-xs hover:underline font-medium">权限</button>` : ''}
+              ${canManageRating ? `<button onclick="setRating(${u.id})" class="text-yellow-600 dark:text-yellow-400 text-xs hover:underline">Rating</button>` : ''}
               ${canOperate ? (u.banned ? `<button onclick="unbanUser(${u.id})" class="text-green-600 dark:text-green-400 text-xs hover:underline">解封</button>` : `<button onclick="banUser(${u.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">封禁</button>`) : ''}
               ${canOperate ? `<button onclick="forceLogout(${u.id})" class="text-orange-600 dark:text-orange-400 text-xs hover:underline">登出</button>` : ''}
-              ${isSu ? `<button onclick="resetPassword(${u.id})" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">重置密码</button>` : ''}
-              ${isSu && u.id !== currentUser.id ? `<button data-sudo-id="${u.id}" data-sudo-name="${escapeHtml(u.username)}" class="sudo-login-btn text-purple-600 dark:text-purple-400 text-xs hover:underline">免密</button>` : ''}
-              ${isSu && u.id !== currentUser.id ? `<button onclick="deleteUser(${u.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>` : ''}
-              ${isSu && u.id !== currentUser.id ? `<button onclick="toggleSubmitExempt(${u.id}, ${u.submit_lock_exempt ? 0 : 1})" class="text-xs hover:underline ${u.submit_lock_exempt ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}">${u.submit_lock_exempt ? '已豁免' : '豁免'}</button>` : ''}
-              ${isSu ? `<button onclick="setUploadLimits(${u.id})" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">图床</button>` : ''}
+              ${canResetPwd ? `<button onclick="resetPassword(${u.id})" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">重置密码</button>` : ''}
+              ${canSudo && u.id !== currentUser.id ? `<button data-sudo-id="${u.id}" data-sudo-name="${escapeHtml(u.username)}" class="sudo-login-btn text-purple-600 dark:text-purple-400 text-xs hover:underline">免密</button>` : ''}
+              ${canDeleteUser && u.id !== currentUser.id && myPriority > targetPriority ? `<button onclick="deleteUser(${u.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>` : ''}
+              ${canManageLimits && u.id !== currentUser.id ? `<button onclick="toggleSubmitExempt(${u.id}, ${u.submit_lock_exempt ? 0 : 1})" class="text-xs hover:underline ${u.submit_lock_exempt ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}">${u.submit_lock_exempt ? '已豁免' : '豁免'}</button>` : ''}
+              ${canManageLimits ? `<button onclick="setUploadLimits(${u.id})" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">图床</button>` : ''}
             </td>
           </tr>
         `}).join('');
@@ -1262,7 +1290,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         const data = await apiCall('GET', '/contests?limit=100');
         adminContestsCache = data.contests;
         const user = getUser();
-        const isAdmin = user && ['admin', 'su'].includes(user.role);
+        const isAdmin = user && hasPerm('upload.delete', user);
         document.getElementById('adminContests').innerHTML = data.contests.map(c => {
           const ended = new Date(c.end_time).getTime() < Date.now();
           const frozen = c.freeze_minutes > 0 && !c.unfrozen && ended;
@@ -1800,7 +1828,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
 
     function userGroupImportAllowed() {
       const me = getUser();
-      return !!me && me.role === 'su';
+      return !!me && hasPerm('group.import', me);
     }
 
     // admin/su 可见该工具条；admin 的「Excel 导入」渲染为 disabled + title 说明原因，
@@ -2057,6 +2085,271 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         updateUserGroupImportStrength();
       }
     }
+
+    // ── 细化权限管理面板（4 套内置预设 + 自定义角色 + 单用户权限覆盖）──
+    let permCatalogCache = null;
+    let permRolesCache = [];
+    let editingRoleId = null;
+    let editingUserPermId = null;
+    let editingUserPermBase = new Set();
+    let editingUserPermState = {};
+
+    async function ensurePermCatalogAndRoles(force) {
+      if (!permCatalogCache || force) {
+        permCatalogCache = await apiCall('GET', '/permissions/catalog');
+      }
+      if (!permRolesCache.length || force) {
+        const res = await apiCall('GET', '/permissions/roles');
+        permRolesCache = res.roles || [];
+      }
+    }
+
+    async function loadPermissionsPanel() {
+      const box = document.getElementById('permRolesList');
+      if (!box) return;
+      try {
+        await ensurePermCatalogAndRoles(true);
+        box.innerHTML = permRolesCache.map(r => `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-gray-900 dark:text-white">${escapeHtml(r.name)}</span>
+                  <code class="text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">${escapeHtml(r.slug)}</code>
+                  ${r.is_preset ? '<span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">内置预设</span>' : '<span class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">自定义角色</span>'}
+                </div>
+                <span class="text-xs text-gray-400">优先级 ${r.priority} · ${r.user_count || 0} 人</span>
+              </div>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">${escapeHtml(r.description || '无描述')}</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${r.is_super
+                  ? '<span class="text-xs px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">全部系统权限（含 Mod 扩展，防自锁）</span>'
+                  : (r.permissions.length
+                    ? r.permissions.slice(0, 10).map(p => `<span class="text-[11px] px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">${escapeHtml(p)}</span>`).join('')
+                      + (r.permissions.length > 10 ? `<span class="text-[11px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300">+${r.permissions.length - 10} 项</span>` : '')
+                    : '<span class="text-xs text-gray-400">无管理权限</span>')}
+              </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700 text-xs">
+              ${!r.is_super ? `<button onclick="openRoleModal(${r.id})" class="px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100">编辑权限 (${r.permissions.length})</button>` : '<span class="text-gray-400">受保护预设</span>'}
+              ${r.is_preset && !r.is_super ? `<button onclick="resetPresetRole(${r.id}, '${escapeHtml(r.name)}')" class="px-3 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100">恢复默认</button>` : ''}
+              ${!r.is_preset ? `<button onclick="deleteCustomRole(${r.id}, '${escapeHtml(r.name)}')" class="px-3 py-1 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100">删除</button>` : ''}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-red-500 text-sm col-span-2">${escapeHtml(err.message || '加载权限列表失败（需 permission.manage 权限）')}</p>`;
+      }
+    }
+
+    async function openRoleModal(roleId) {
+      await ensurePermCatalogAndRoles(false);
+      editingRoleId = roleId;
+      const role = roleId ? permRolesCache.find(r => r.id === roleId) : null;
+      document.getElementById('roleEditorTitle').textContent = role ? `编辑角色：${role.name}` : '新建自定义角色';
+      const slugInput = document.getElementById('roleSlugInput');
+      const prioInput = document.getElementById('rolePriorityInput');
+      slugInput.value = role ? role.slug : '';
+      slugInput.disabled = !!role;
+      document.getElementById('roleNameInput').value = role ? role.name : '';
+      document.getElementById('roleDescInput').value = role ? role.description : '';
+      prioInput.value = role ? role.priority : 10;
+      prioInput.disabled = !!(role && role.is_preset);
+      renderRolePermCheckboxes(new Set(role ? role.permissions : []));
+      document.getElementById('roleEditorModal').classList.remove('hidden');
+    }
+
+    function closeRoleModal() {
+      document.getElementById('roleEditorModal').classList.add('hidden');
+    }
+
+    function renderRolePermCheckboxes(selectedSet) {
+      const box = document.getElementById('rolePermGroupsBox');
+      if (!box || !permCatalogCache) return;
+      box.innerHTML = (permCatalogCache.groups || []).map(g => `
+        <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3">
+          <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">${escapeHtml(g.name)}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${g.permissions.map(p => `
+              <label class="flex items-start gap-2 p-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer">
+                <input type="checkbox" class="role-perm-cb mt-0.5 rounded text-indigo-600" value="${escapeHtml(p.key)}" ${selectedSet.has(p.key) ? 'checked' : ''}>
+                <span class="text-xs">
+                  <span class="font-medium text-gray-800 dark:text-gray-200">${escapeHtml(p.name)}</span>
+                  <code class="ml-1 text-[10px] text-gray-400">${escapeHtml(p.key)}</code>
+                  <span class="block text-[11px] text-gray-400">${escapeHtml(p.description || '')}</span>
+                </span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function applyRolePresetTemplate(slug) {
+      if (slug === 'user') {
+        renderRolePermCheckboxes(new Set());
+        return;
+      }
+      const preset = permRolesCache.find(r => r.slug === slug);
+      renderRolePermCheckboxes(new Set(preset ? preset.permissions : []));
+    }
+
+    async function saveRoleModal() {
+      const slug = document.getElementById('roleSlugInput').value.trim();
+      const name = document.getElementById('roleNameInput').value.trim();
+      const description = document.getElementById('roleDescInput').value.trim();
+      const priority = parseInt(document.getElementById('rolePriorityInput').value, 10);
+      const permissions = Array.from(document.querySelectorAll('#rolePermGroupsBox .role-perm-cb:checked')).map(el => el.value);
+      try {
+        if (editingRoleId) {
+          await apiCall('PUT', `/permissions/roles/${editingRoleId}`, { name, description, priority, permissions });
+          showToast('角色已更新', 'success');
+        } else {
+          await apiCall('POST', '/permissions/roles', { slug, name, description, priority, permissions });
+          showToast('自定义角色已创建', 'success');
+        }
+        closeRoleModal();
+        await loadPermissionsPanel();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      }
+    }
+
+    async function resetPresetRole(id, name) {
+      if (!confirm(`确定将内置预设「${name}」恢复为出厂默认权限？`)) return;
+      try {
+        await apiCall('POST', `/permissions/roles/${id}/reset`);
+        showToast('已恢复出厂默认权限', 'success');
+        await loadPermissionsPanel();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function deleteCustomRole(id, name) {
+      if (!confirm(`确定删除自定义角色「${name}」？该角色下的用户将回退为普通用户预设。`)) return;
+      try {
+        await apiCall('DELETE', `/permissions/roles/${id}`);
+        showToast('自定义角色已删除', 'success');
+        await loadPermissionsPanel();
+      } catch (err) { showToast(err.message || '删除失败', 'error'); }
+    }
+
+    async function openUserPermModal(userId) {
+      try {
+        await ensurePermCatalogAndRoles(false);
+        const detail = await apiCall('GET', `/permissions/users/${userId}`);
+        editingUserPermId = userId;
+        document.getElementById('userPermModalTitle').textContent = `用户细粒度权限：${detail.user.username}`;
+        document.getElementById('userPermModalSub').textContent = `当前角色：${detail.user.role_name} (${detail.user.role_slug}) · 生效权限 ${detail.effective_permissions.length} 项`;
+        const sel = document.getElementById('userPermRoleSelect');
+        sel.innerHTML = permRolesCache.map(r => `<option value="${r.id}" ${Number(detail.user.role_id) === Number(r.id) ? 'selected' : ''}>${escapeHtml(r.name)}${r.is_preset ? ' (预设)' : ' (自定义)'}</option>`).join('');
+        editingUserPermBase = new Set(detail.base_permissions || []);
+        editingUserPermState = {};
+        for (const p of detail.overrides?.grants || []) editingUserPermState[p] = 'grant';
+        for (const p of detail.overrides?.denies || []) editingUserPermState[p] = 'deny';
+        renderUserPermMatrix();
+        document.getElementById('userPermModal').classList.remove('hidden');
+      } catch (err) {
+        showToast(err.message || '加载用户权限失败', 'error');
+      }
+    }
+
+    function closeUserPermModal() {
+      document.getElementById('userPermModal').classList.add('hidden');
+    }
+
+    function onUserPermRoleChanged() {
+      const rid = parseInt(document.getElementById('userPermRoleSelect').value, 10);
+      const role = permRolesCache.find(r => r.id === rid);
+      editingUserPermBase = new Set(role ? role.permissions : []);
+      renderUserPermMatrix();
+    }
+
+    function clearUserPermOverrides() {
+      editingUserPermState = {};
+      renderUserPermMatrix();
+    }
+
+    function setUserPermOverride(key, mode) {
+      if (mode === 'inherit') delete editingUserPermState[key];
+      else editingUserPermState[key] = mode;
+      renderUserPermMatrix();
+    }
+
+    function renderUserPermMatrix() {
+      const box = document.getElementById('userPermGroupsBox');
+      if (!box || !permCatalogCache) return;
+      box.innerHTML = (permCatalogCache.groups || []).map(g => `
+        <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3">
+          <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">${escapeHtml(g.name)}</div>
+          <div class="space-y-1.5">
+            ${g.permissions.map(p => {
+              const mode = editingUserPermState[p.key] || 'inherit';
+              const inheritedOn = editingUserPermBase.has(p.key);
+              const effectiveOn = mode === 'grant' || (mode === 'inherit' && inheritedOn);
+              const btnCls = (target, activeCls) => `px-2 py-0.5 rounded text-[11px] border ${mode === target ? activeCls : 'border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`;
+              return `
+              <div class="flex items-center justify-between gap-2 py-1 border-b border-gray-100 dark:border-gray-700/60 last:border-0">
+                <div class="min-w-0">
+                  <span class="inline-block w-2 h-2 rounded-full mr-1.5 ${effectiveOn ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'}"></span>
+                  <span class="text-xs font-medium text-gray-800 dark:text-gray-200">${escapeHtml(p.name)}</span>
+                  <code class="ml-1 text-[10px] text-gray-400">${escapeHtml(p.key)}</code>
+                </div>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                  <button type="button" onclick="setUserPermOverride('${escapeHtml(p.key)}', 'inherit')" class="${btnCls('inherit', 'bg-gray-200 dark:bg-gray-600 border-gray-400 text-gray-900 dark:text-white font-semibold')}">继承(${inheritedOn ? '开' : '关'})</button>
+                  <button type="button" onclick="setUserPermOverride('${escapeHtml(p.key)}', 'grant')" class="${btnCls('grant', 'bg-green-600 border-green-600 text-white font-semibold')}">+授予</button>
+                  <button type="button" onclick="setUserPermOverride('${escapeHtml(p.key)}', 'deny')" class="${btnCls('deny', 'bg-red-600 border-red-600 text-white font-semibold')}">-禁止</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function saveUserPermModal() {
+      if (!editingUserPermId) return;
+      const role_id = parseInt(document.getElementById('userPermRoleSelect').value, 10);
+      const grants = Object.entries(editingUserPermState).filter(([, v]) => v === 'grant').map(([k]) => k);
+      const denies = Object.entries(editingUserPermState).filter(([, v]) => v === 'deny').map(([k]) => k);
+      try {
+        const me = getUser();
+        const payload = { grants, denies };
+        if (me && editingUserPermId !== me.id) payload.role_id = role_id;
+        await apiCall('PUT', `/permissions/users/${editingUserPermId}`, payload);
+        showToast('用户细粒度权限已保存', 'success');
+        closeUserPermModal();
+        loadUsers();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      }
+    }
+
+    // 按当前用户细化权限控制可见的管理标签
+    (function initAdminTabsVisibility() {
+      const tabPermMap = {
+        problems: ['problem.create', 'problem.edit', 'problem.delete', 'problem.testdata', 'problem.reindex'],
+        users: ['user.view_list'],
+        groups: ['group.manage'],
+        articles: ['article.manage', 'article.manage_all'],
+        files: ['upload.use', 'upload.delete'],
+        contests: ['contest.manage', 'contest.unfreeze'],
+        categories: ['category.manage'],
+        tags: ['tag.manage'],
+        announcements: ['announcement.manage', 'announcement.manage_all'],
+        permissions: ['permission.manage']
+      };
+      let firstVisible = null;
+      for (const [tab, perms] of Object.entries(tabPermMap)) {
+        const btn = document.getElementById(`tab-${tab}`);
+        if (!btn) continue;
+        const ok = hasAnyPerm(perms);
+        btn.classList.toggle('hidden', !ok);
+        if (ok && !firstVisible) firstVisible = tab;
+      }
+      if (firstVisible && firstVisible !== 'problems') {
+        showTab(firstVisible);
+      }
+    })();
 
     loadAdminProblems();
     loadAllCategories();

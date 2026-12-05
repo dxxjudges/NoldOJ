@@ -97,11 +97,74 @@ function setUser(user) {
   localStorage.setItem('user', JSON.stringify(user));
 }
 
+function packUserCache(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    nickname: u.nickname,
+    role: u.role,
+    role_id: u.role_id || null,
+    role_slug: u.role_slug || u.role,
+    role_name: u.role_name || '',
+    role_priority: typeof u.role_priority === 'number' ? u.role_priority : undefined,
+    is_super: !!u.is_super || u.role === 'su',
+    permissions: Array.isArray(u.permissions) ? u.permissions : undefined,
+    rating: u.rating,
+    preferred_language: u.preferred_language || ''
+  };
+}
+
+// 细化权限前端检查：优先读取后端下发的 user.permissions；兼容仅有旧版 role 的缓存对象
+const LEGACY_TEACHER_PERMS = new Set([
+  'problem.view_hidden', 'problem.create', 'problem.edit', 'problem.delete', 'problem.testdata', 'problem.export',
+  'submission.view_all', 'submission.rejudge', 'plagiarism.manage',
+  'contest.view_hidden', 'contest.manage',
+  'exam.view_hidden', 'exam.manage', 'exam.grade',
+  'homework.view_hidden', 'homework.manage', 'homework.grade',
+  'article.view_hidden', 'article.manage', 'announcement.manage',
+  'discussion.moderate', 'problem_set.manage', 'tag.manage', 'upload.use'
+]);
+const LEGACY_ADMIN_EXTRA_PERMS = new Set([
+  'problem.reindex', 'submission.delete', 'contest.unfreeze',
+  'article.manage_all', 'announcement.manage_all', 'discussion.manage_all',
+  'problem_set.manage_all', 'category.manage', 'upload.delete',
+  'user.view_list', 'user.moderate', 'group.manage', 'visibility.manage', 'system.status'
+]);
+const ADMIN_NAV_PERMS = [
+  'problem.create', 'problem.edit', 'problem.delete', 'problem.testdata', 'problem.reindex',
+  'user.view_list', 'user.moderate', 'user.create', 'user.delete', 'group.manage',
+  'article.manage', 'article.manage_all', 'upload.use', 'upload.delete',
+  'contest.manage', 'contest.unfreeze', 'category.manage', 'tag.manage',
+  'announcement.manage', 'announcement.manage_all', 'exam.manage', 'exam.grade',
+  'homework.manage', 'homework.grade', 'permission.manage', 'system.status', 'system.settings', 'mod.manage'
+];
+
+function hasPerm(perm, userObj) {
+  const u = userObj || getUser();
+  if (!u || !perm) return false;
+  if (u.is_super || u.role === 'su') return true;
+  if (Array.isArray(u.permissions)) return u.permissions.includes(perm);
+  if (u.role === 'admin') return LEGACY_TEACHER_PERMS.has(perm) || LEGACY_ADMIN_EXTRA_PERMS.has(perm);
+  if (u.role === 'teacher') return LEGACY_TEACHER_PERMS.has(perm);
+  return false;
+}
+
+function hasAnyPerm(perms, userObj) {
+  const u = userObj || getUser();
+  if (!u || !Array.isArray(perms) || perms.length === 0) return false;
+  if (u.is_super || u.role === 'su') return true;
+  return perms.some(p => hasPerm(p, u));
+}
+
+function hasAdminPanelAccess(userObj) {
+  return hasAnyPerm(ADMIN_NAV_PERMS, userObj);
+}
+
 async function refreshUser() {
   try {
     const u = await apiCall('GET', '/users/me');
     if (u) {
-      setUser({ id: u.id, username: u.username, nickname: u.nickname, role: u.role, rating: u.rating, preferred_language: u.preferred_language || '' });
+      setUser(packUserCache(u));
       const navEl = document.getElementById('nav');
       if (navEl && typeof renderNav === 'function') {
         const pathName = window.location.pathname;
@@ -117,7 +180,7 @@ async function refreshRating() {
   try {
     const u = await apiCall('GET', '/users/me');
     if (u) {
-      setUser({ id: u.id, username: u.username, nickname: u.nickname, role: u.role, rating: u.rating, preferred_language: u.preferred_language || '' });
+      setUser(packUserCache(u));
       const el = document.getElementById('nav-rating');
       if (el) el.textContent = `R:${u.rating || 1500}`;
     }
@@ -227,21 +290,25 @@ function statusText(status) {
   return texts[status] || status;
 }
 
-function roleBadge(role) {
+function roleBadge(role, roleName) {
   const badges = {
     user: '<span class="px-2 py-1 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">用户</span>',
     teacher: '<span class="px-2 py-1 text-xs rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">教师</span>',
     admin: '<span class="px-2 py-1 text-xs rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">管理员</span>',
     su: '<span class="px-2 py-1 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">超级管理员</span>',
   };
+  if (roleName && !['普通用户', '用户', '教师', '管理员', '超级管理员'].includes(roleName)) {
+    return `<span class="px-2 py-1 text-xs rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">${escapeHtml(roleName)}</span>`;
+  }
   return badges[role] || '';
 }
 
 function renderNav(activePage) {
   try {
     const user = getUser();
-    const isSu = user && user.role === 'su';
-    const isTeacher = user && ['teacher', 'admin', 'su'].includes(user.role);
+    const canManageLanguages = !!(user && hasPerm('language.manage', user));
+    const canUseUpload = !!(user && hasPerm('upload.use', user));
+    const canAccessAdmin = !!(user && hasAdminPanelAccess(user));
     // aria-current: 只有当前页对应的导航项标记为 page，其余不输出属性（等价于非当前）
     const cur = (p) => (activePage === p ? ' aria-current="page"' : '');
 
@@ -268,14 +335,14 @@ function renderNav(activePage) {
               <a href="/pages/articles.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='articles'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('articles')}>文章</a>
               <a href="/pages/announcements.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='announcements'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('announcements')}>公告</a>
               <a href="/pages/ide.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='ide'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('ide')}>在线编程</a>
-              ${isTeacher ? `<a href="/pages/upload.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
+              ${canUseUpload ? `<a href="/pages/upload.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
 <a href="/pages/rating.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='rating'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('rating')}>排行</a>
               <a href="/pages/wordcloud.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='wordcloud'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('wordcloud')}>云图</a>
               <a href="/pages/contests.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='contests'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('contests')}>比赛</a>
               <a href="/pages/exams.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='exams'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('exams')}>试卷</a>
               <a href="/pages/homeworks.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
-              ${isTeacher ? `<a href="/pages/admin.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
-              ${isSu ? `<a href="/pages/languages.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
+              ${canAccessAdmin ? `<a href="/pages/admin.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
+              ${canManageLanguages ? `<a href="/pages/languages.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
             </div>
           </div>
           <div class="flex items-center space-x-2 flex-shrink-0">
@@ -298,7 +365,7 @@ function renderNav(activePage) {
               <div class="flex items-center space-x-2 flex-shrink-0">
                 <span class="text-sm text-gray-700 dark:text-gray-300">${escapeHtml(user.nickname || user.username || '')}</span>
                 <span id="nav-rating" class="px-1.5 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">R:${user.rating || 1500}</span>
-                ${roleBadge(user.role)}
+                ${roleBadge(user.role, user.role_name)}
                 <a href="/pages/profile.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">资料</a>
                 <a href="/pages/notebook.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">错题本</a>
                 <a href="/pages/favorites.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">收藏</a>
@@ -328,13 +395,13 @@ function renderNav(activePage) {
         <a href="/pages/articles.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='articles'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('articles')}>文章</a>
         <a href="/pages/announcements.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='announcements'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('announcements')}>公告</a>
         <a href="/pages/ide.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='ide'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('ide')}>在线编程</a>
-        ${isTeacher ? `<a href="/pages/upload.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
+        ${canUseUpload ? `<a href="/pages/upload.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
         <a href="/pages/rating.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='rating'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('rating')}>排行</a>
         <a href="/pages/contests.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='contests'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('contests')}>比赛</a>
         <a href="/pages/exams.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='exams'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('exams')}>试卷</a>
         <a href="/pages/homeworks.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
-        ${isTeacher ? `<a href="/pages/admin.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
-        ${isSu ? `<a href="/pages/languages.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
+        ${canAccessAdmin ? `<a href="/pages/admin.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
+        ${canManageLanguages ? `<a href="/pages/languages.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
       </div>
     </div>
     <div id="passwordModal" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
@@ -750,7 +817,7 @@ function renderMathDefaults(rootEl) {
 // 只有 admin/su 能读写可见性；teacher 看不到控件、不发 PUT，实体保持 public。
 function canManageVisibility() {
   const u = getUser();
-  return !!u && ['admin', 'su'].includes(u.role);
+  return !!u && hasPerm('visibility.manage', u);
 }
 
 function visibilityKindText(kind) {

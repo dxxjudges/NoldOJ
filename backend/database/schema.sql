@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   nickname TEXT DEFAULT '',
   role TEXT DEFAULT 'user' CHECK(role IN ('user','teacher','admin','su')),
+  role_id INTEGER DEFAULT NULL,
   banned INTEGER DEFAULT 0,
   signature TEXT DEFAULT '',
   bio TEXT DEFAULT '',
@@ -828,4 +829,32 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id, is_read);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id, id);
+
+-- ═══════════════════════════════════════════════════════
+-- 细化权限管理（4 套内置预设 + 自定义角色 + 单用户权限覆盖）
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  is_preset INTEGER DEFAULT 0,
+  is_super INTEGER DEFAULT 0,
+  priority INTEGER DEFAULT 0,
+  permissions TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS user_permission_overrides (
+  user_id INTEGER NOT NULL,
+  permission TEXT NOT NULL,
+  effect TEXT NOT NULL CHECK(effect IN ('grant', 'deny')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, permission),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_user_perm_overrides_user ON user_permission_overrides(user_id);
+
 

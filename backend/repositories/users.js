@@ -15,15 +15,34 @@ function listRating(where, limit, offset) {
 }
 
 function listUsers(where, params, limit, offset) {
-  return db.prepare(`SELECT id, username, nickname, email, role, banned, rating, hide_rating, created_at FROM users ${where} ORDER BY id LIMIT ? OFFSET ?`).all(...params, limit, offset);
+  return db.prepare(`
+    SELECT u.id, u.username, u.nickname, u.email, u.role, u.role_id,
+           COALESCE(r.slug, u.role) as role_slug,
+           COALESCE(r.name, CASE u.role WHEN 'su' THEN '超级管理员' WHEN 'admin' THEN '管理员' WHEN 'teacher' THEN '教师' ELSE '普通用户' END) as role_name,
+           COALESCE(r.priority, CASE u.role WHEN 'su' THEN 100 WHEN 'admin' THEN 20 WHEN 'teacher' THEN 10 ELSE 0 END) as role_priority,
+           u.banned, u.rating, u.hide_rating, u.submit_lock_exempt, u.created_at,
+           (SELECT COUNT(*) FROM user_permission_overrides upo WHERE upo.user_id = u.id) as override_count
+    FROM users u
+    LEFT JOIN roles r ON r.id = u.role_id
+    ${where}
+    ORDER BY u.id LIMIT ? OFFSET ?
+  `).all(...params, limit, offset);
 }
 
 function getProfile(id) {
-  return db.prepare('SELECT id, username, nickname, role, signature, bio, rating, hide_rating, hide_achievements, hide_dashboard, hide_favorites, created_at FROM users WHERE id = ?').get(id);
+  return db.prepare(`
+    SELECT u.id, u.username, u.nickname, u.role, u.role_id,
+           COALESCE(r.slug, u.role) as role_slug,
+           COALESCE(r.name, '') as role_name,
+           u.signature, u.bio, u.rating, u.hide_rating, u.hide_achievements, u.hide_dashboard, u.hide_favorites, u.created_at
+    FROM users u
+    LEFT JOIN roles r ON r.id = u.role_id
+    WHERE u.id = ?
+  `).get(id);
 }
 
 function getMe(id) {
-  return db.prepare('SELECT id, username, nickname, role, signature, bio, rating, preferred_language, submit_lock_exempt, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, created_at FROM users WHERE id = ?').get(id);
+  return db.prepare('SELECT id, username, nickname, role, role_id, signature, bio, rating, preferred_language, submit_lock_exempt, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, created_at FROM users WHERE id = ?').get(id);
 }
 
 function findEnabledLanguage(name) {
@@ -44,7 +63,7 @@ function get(id) {
 }
 
 function getAdmin(id) {
-  return db.prepare('SELECT id, username, nickname, role, banned, created_at, updated_at FROM users WHERE id = ?').get(id);
+  return db.prepare('SELECT id, username, nickname, role, role_id, banned, created_at, updated_at FROM users WHERE id = ?').get(id);
 }
 
 function setRating(id, rating) {
@@ -63,8 +82,12 @@ function setUploadLimits(id, maxFileSize, maxStorage) {
   db.prepare("UPDATE users SET max_file_size = ?, max_storage = ?, updated_at = datetime('now') WHERE id = ?").run(maxFileSize, maxStorage, id);
 }
 
-function setRole(id, role) {
-  db.prepare('UPDATE users SET role = ?, updated_at = datetime(\'now\') WHERE id = ?').run(role, id);
+function setRole(id, role, roleId = null) {
+  if (roleId === null) {
+    const preset = db.prepare('SELECT id FROM roles WHERE slug = ?').get(role);
+    roleId = preset ? preset.id : null;
+  }
+  db.prepare('UPDATE users SET role = ?, role_id = ?, updated_at = datetime(\'now\') WHERE id = ?').run(role, roleId, id);
 }
 
 function ban(id) {
@@ -100,9 +123,13 @@ function countSuperAdmins() {
   return db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'su'").get().c;
 }
 
-function createUser(username, hash, nickname, role) {
+function createUser(username, hash, nickname, role, roleId = null) {
   const newId = db.findNextId('users');
-  db.prepare('INSERT INTO users (id, username, password_hash, nickname, role) VALUES (?, ?, ?, ?, ?)').run(newId, username, hash, nickname, role);
+  if (roleId === null) {
+    const preset = db.prepare('SELECT id FROM roles WHERE slug = ?').get(role);
+    roleId = preset ? preset.id : null;
+  }
+  db.prepare('INSERT INTO users (id, username, password_hash, nickname, role, role_id) VALUES (?, ?, ?, ?, ?, ?)').run(newId, username, hash, nickname, role, roleId);
   return newId;
 }
 
@@ -114,6 +141,7 @@ function deleteUserCascade(target) {
     db.exec('PRAGMA defer_foreign_keys = ON');
     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(target.id);
     db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(target.id);
+    db.prepare('DELETE FROM user_permission_overrides WHERE user_id = ?').run(target.id);
     // 清理该用户作为作者/创建者的依赖数据（FK 已开启，需在删除前处理，避免 500）
     db.prepare('DELETE FROM discussion_replies WHERE author_id = ?').run(target.id);
     db.prepare('DELETE FROM discussions WHERE author_id = ?').run(target.id);

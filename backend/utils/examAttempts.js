@@ -8,11 +8,10 @@
 // 之后无论刷新多少次都不重置；交卷/提交编程题时用它判定是否超时。
 const db = require('../database/db');
 const { fromSqliteUtc } = require('./examWindow');
-
-const STAFF_ROLES = ['teacher', 'admin', 'su'];
+const { hasPermission } = require('./permissions');
 
 function isStaffUser(user) {
-  return !!(user && STAFF_ROLES.includes(user.role));
+  return !!(user && hasPermission(user, 'exam.view_hidden'));
 }
 
 function getAttemptRow(examId, userId, attempt) {

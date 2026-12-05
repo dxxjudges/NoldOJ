@@ -4,10 +4,12 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const usersRepo = require('../repositories/users');
 const config = require('../config/config');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { sanitizeLog, sanitizeText } = require('../utils/securityHelpers');
 const { parsePageLimit } = require('../utils/pagination');
-const { isValidRole, canManage, isAdminOrSu } = require('../utils/roles');
+const { isValidRole, canManage } = require('../utils/roles');
+const { hasPermission, resolveUserAccess } = require('../utils/permissions');
+const permRepo = require('../repositories/permissions');
 const { buildUpdates } = require('../utils/db');
 const { generateAccessToken } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
@@ -23,11 +25,11 @@ function audit(operator, action, target) {
   logInfo('AUDIT', `${sanitizeLog(action)}: operator=${sanitizeLog(operator.username)}(id=${operator.id}) -> target=${t} at ${new Date().toISOString()}`);
 }
 
-// R12-3: 注册开关查询/热切换 (仅超管)。写在 /:id 之前避免被通配路由吞掉
-router.get('/register-enabled', requireAuth, requireRole('su'), (req, res) => {
+// R12-3: 注册开关查询/热切换 (需要 system.settings 权限)。写在 /:id 之前避免被通配路由吞掉
+router.get('/register-enabled', requireAuth, requirePermission('system.settings'), (req, res) => {
   res.json({ enabled: config.register.enabled });
 });
-router.put('/register-enabled', requireAuth, requireRole('su'), (req, res) => {
+router.put('/register-enabled', requireAuth, requirePermission('system.settings'), (req, res) => {
   const { enabled } = req.body;
   if (typeof enabled !== 'boolean') {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'enabled 必须为布尔值。' });
@@ -43,11 +45,11 @@ router.put('/register-enabled', requireAuth, requireRole('su'), (req, res) => {
   res.json({ enabled });
 });
 
-// 代码提交总开关查询/热切换（仅超管）。关闭后判题提交与 IDE 运行/审查一律拒绝
-router.get('/submission-enabled', requireAuth, requireRole('su'), (req, res) => {
+// 代码提交总开关查询/热切换（需要 system.settings 权限）。关闭后判题提交与 IDE 运行/审查一律拒绝
+router.get('/submission-enabled', requireAuth, requirePermission('system.settings'), (req, res) => {
   res.json({ enabled: config.submission.enabled });
 });
-router.put('/submission-enabled', requireAuth, requireRole('su'), (req, res) => {
+router.put('/submission-enabled', requireAuth, requirePermission('system.settings'), (req, res) => {
   const { enabled } = req.body;
   if (typeof enabled !== 'boolean') {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'enabled 必须为布尔值。' });
@@ -63,13 +65,13 @@ router.put('/submission-enabled', requireAuth, requireRole('su'), (req, res) => 
   res.json({ enabled });
 });
 
-// 公开排行榜。show_hidden=1 需要登录且 admin/su（optionalAuth 保持公开访问，同时对隐私分支显式认证）
+// 公开排行榜。show_hidden=1 需要登录且持有 user.view_list 权限
 router.get('/rating', optionalAuth, (req, res) => {
   const { page = 1, limit = 50, show_hidden = '' } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 50, 100);
   let where = 'WHERE hide_rating = 0';
   if (show_hidden === '1') {
-    if (!req.user || !isAdminOrSu(req.user.role)) {
+    if (!req.user || !hasPermission(req.user, 'user.view_list')) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'show_hidden requires admin or su role.' });
     }
     where = '';
@@ -93,7 +95,16 @@ router.get('/:id/profile', (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => {
   const user = usersRepo.getMe(req.user.id);
-  res.json(user);
+  const access = resolveUserAccess(user);
+  res.json({
+    ...user,
+    role_id: user.role_id || access.roleInfo.id,
+    role_slug: access.roleInfo.slug,
+    role_name: access.roleInfo.name,
+    role_priority: access.roleInfo.priority,
+    is_super: access.isSuper,
+    permissions: access.permissions
+  });
 });
 
 // 功能9：我的虚拟比赛列表
@@ -132,7 +143,7 @@ router.put('/me', requireAuth, (req, res) => {
   res.json(user);
 });
 
-router.put('/:id/rating', requireAuth, requireRole('su'), (req, res) => {
+router.put('/:id/rating', requireAuth, requirePermission('user.manage_rating'), (req, res) => {
   const { rating } = req.body;
   // D-L8: Number.isFinite 拦截 NaN/Infinity（typeof NaN === 'number'）
   if (typeof rating !== 'number' || !Number.isFinite(rating)) {
@@ -146,7 +157,7 @@ router.put('/:id/rating', requireAuth, requireRole('su'), (req, res) => {
   res.json({ message: 'Rating updated.', rating: Math.round(rating) });
 });
 
-router.put('/:id/hide-rating', requireAuth, requireRole('admin'), (req, res) => {
+router.put('/:id/hide-rating', requireAuth, requirePermission('user.moderate'), (req, res) => {
   const { hide_rating } = req.body;
   const target = usersRepo.get(req.params.id);
   if (!target) {
@@ -159,7 +170,7 @@ router.put('/:id/hide-rating', requireAuth, requireRole('admin'), (req, res) => 
   res.json({ message: 'Hide rating updated.', hide_rating: hide_rating ? 1 : 0 });
 });
 
-router.put('/:id/submit-lock-exempt', requireAuth, requireRole('su'), (req, res) => {
+router.put('/:id/submit-lock-exempt', requireAuth, requirePermission('user.manage_limits'), (req, res) => {
   const { submit_lock_exempt } = req.body;
   const target = usersRepo.get(req.params.id);
   if (!target) {
@@ -169,7 +180,7 @@ router.put('/:id/submit-lock-exempt', requireAuth, requireRole('su'), (req, res)
   res.json({ message: 'Submit lock exempt updated.', submit_lock_exempt: submit_lock_exempt ? 1 : 0 });
 });
 
-router.put('/:id/upload-limits', requireAuth, requireRole('su'), (req, res) => {
+router.put('/:id/upload-limits', requireAuth, requirePermission('user.manage_limits'), (req, res) => {
   const { max_file_size, max_storage } = req.body;
   const target = usersRepo.get(req.params.id);
   if (!target) {
@@ -181,7 +192,7 @@ router.put('/:id/upload-limits', requireAuth, requireRole('su'), (req, res) => {
   res.json({ message: 'Upload limits updated.', max_file_size: fileSize, max_storage: storage });
 });
 
-router.get('/', requireAuth, requireRole('admin'), (req, res) => {
+router.get('/', requireAuth, requirePermission('user.view_list'), (req, res) => {
   const { page = 1, limit = 50, search = '', role = '' } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 50, 100);
   let where = 'WHERE 1=1';
@@ -189,30 +200,48 @@ router.get('/', requireAuth, requireRole('admin'), (req, res) => {
   if (search) {
     // 转义 LIKE 通配符，防止 % _ \ 被当作模式匹配
     const esc = String(search).replace(/[\\%_]/g, m => `\\${m}`);
-    where += ' AND (username LIKE ? ESCAPE ? OR nickname LIKE ? ESCAPE ?)';
+    where += ' AND (u.username LIKE ? ESCAPE ? OR u.nickname LIKE ? ESCAPE ?)';
     params.push(`%${esc}%`, '\\', `%${esc}%`, '\\');
   }
   if (role) {
-    where += ' AND role = ?';
+    where += ' AND COALESCE(r.slug, u.role) = ?';
     params.push(role);
   }
-  const total = usersRepo.countUsers(where, params);
+  const countWhere = where.replace(/\bu\./g, '').replace('COALESCE(r.slug, role) = ?', 'role = ?');
+  const total = role
+    ? usersRepo.countUsers('LEFT JOIN roles r ON r.id = users.role_id ' + where.replace(/\bu\./g, 'users.'), params)
+    : usersRepo.countUsers(countWhere, params);
   const users = usersRepo.listUsers(where, params, limitNum, offset);
   res.json({ total, page: pageNum, limit: limitNum, users });
 });
 
-router.get('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.get('/:id', requireAuth, requirePermission('user.view_list'), (req, res) => {
   const user = usersRepo.getAdmin(req.params.id);
   if (!user) {
     return sendNotFound(res, 'User not found.');
   }
-  res.json(user);
+  const access = resolveUserAccess(user);
+  res.json({
+    ...user,
+    role_slug: access.roleInfo.slug,
+    role_name: access.roleInfo.name,
+    permissions: access.permissions
+  });
 });
 
-router.put('/:id/role', requireAuth, requireRole('su'), (req, res) => {
-  const { role } = req.body;
-  if (!isValidRole(role)) {
-    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+router.put('/:id/role', requireAuth, requirePermission('permission.manage'), (req, res) => {
+  const { role, role_id } = req.body;
+  let chosenRole;
+  if (role_id !== undefined && role_id !== null && role_id !== '') {
+    chosenRole = permRepo.getRoleById(parseInt(role_id, 10));
+    if (!chosenRole) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+    }
+  } else {
+    chosenRole = permRepo.getRoleBySlug(role);
+    if (!chosenRole && !isValidRole(role)) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+    }
   }
   const user = usersRepo.get(req.params.id);
   if (!user) {
@@ -221,15 +250,31 @@ router.put('/:id/role', requireAuth, requireRole('su'), (req, res) => {
   if (user.id === req.user.id) {
     return res.status(400).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'Cannot change your own role.' });
   }
-  if (user.role === 'su' && role !== 'su') {
+  const nextIsSuper = chosenRole ? chosenRole.is_super : (role === 'su');
+  if (user.role === 'su' && !nextIsSuper) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot demote another super administrator.' });
   }
-  usersRepo.setRole(req.params.id, role);
+  if (nextIsSuper && !req.user.isSuper && req.user.role !== 'su') {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Only super administrators can assign su role.' });
+  }
+  const nextRoleCol = chosenRole ? (chosenRole.is_preset ? chosenRole.slug : 'user') : role;
+  const nextRoleId = chosenRole ? chosenRole.id : null;
+  usersRepo.setRole(req.params.id, nextRoleCol, nextRoleId);
   audit(req.user, 'change-role', { ...user, username: user.username, id: user.id });
-  res.json({ message: 'Role updated.', user: { id: user.id, username: user.username, role } });
+  res.json({
+    message: 'Role updated.',
+    user: {
+      id: user.id,
+      username: user.username,
+      role: nextRoleCol,
+      role_id: nextRoleId,
+      role_slug: chosenRole ? chosenRole.slug : nextRoleCol,
+      role_name: chosenRole ? chosenRole.name : nextRoleCol
+    }
+  });
 });
 
-router.post('/:id/ban', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/:id/ban', requireAuth, requirePermission('user.moderate'), (req, res) => {
   const target = usersRepo.get(req.params.id);
   if (!target) {
     return sendNotFound(res, 'User not found.');
@@ -242,7 +287,7 @@ router.post('/:id/ban', requireAuth, requireRole('admin'), (req, res) => {
   res.json({ message: 'User banned and logged out.' });
 });
 
-router.post('/:id/unban', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/:id/unban', requireAuth, requirePermission('user.moderate'), (req, res) => {
   const target = usersRepo.get(req.params.id);
   if (!target) {
     return sendNotFound(res, 'User not found.');
@@ -256,7 +301,7 @@ router.post('/:id/unban', requireAuth, requireRole('admin'), (req, res) => {
   res.json({ message: 'User unbanned.' });
 });
 
-router.post('/:id/force-logout', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/:id/force-logout', requireAuth, requirePermission('user.moderate'), (req, res) => {
   const target = usersRepo.get(req.params.id);
   if (!target) {
     return sendNotFound(res, 'User not found.');
@@ -269,7 +314,7 @@ router.post('/:id/force-logout', requireAuth, requireRole('admin'), (req, res) =
   res.json({ message: 'User forced to logout.' });
 });
 
-router.post('/:id/reset-password', requireAuth, requireRole('su'), (req, res) => {
+router.post('/:id/reset-password', requireAuth, requirePermission('user.reset_password'), (req, res) => {
   const { new_password } = req.body;
   // 与注册/改密一致的强度要求: 至少 8 位，含字母，且含数字或符号；bcrypt 前 72 字节截断防御
   if (!isStrongPassword(new_password)) {
@@ -285,7 +330,7 @@ router.post('/:id/reset-password', requireAuth, requireRole('su'), (req, res) =>
   res.json({ message: 'Password reset successfully.' });
 });
 
-router.post('/sudo-login', requireAuth, requireRole('su'), (req, res) => {
+router.post('/sudo-login', requireAuth, requirePermission('user.sudo_login'), (req, res) => {
   const { user_id } = req.body;
   if (!user_id) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'user_id is required.' });
@@ -299,12 +344,26 @@ router.post('/sudo-login', requireAuth, requireRole('su'), (req, res) => {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '该用户已被封禁，无法登录。' });
   }
   const token = generateAccessToken(target.id);
+  const access = resolveUserAccess(target);
   audit(req.user, 'sudo-login', target);
-  res.json({ access_token: token, user: { id: target.id, username: target.username, nickname: target.nickname, role: target.role } });
+  res.json({
+    access_token: token,
+    user: {
+      id: target.id,
+      username: target.username,
+      nickname: target.nickname,
+      role: target.role,
+      role_id: target.role_id || access.roleInfo.id,
+      role_slug: access.roleInfo.slug,
+      role_name: access.roleInfo.name,
+      is_super: access.isSuper,
+      permissions: access.permissions
+    }
+  });
 });
 
-router.post('/', requireAuth, requireRole('su'), (req, res) => {
-  const { username, password, nickname, role } = req.body;
+router.post('/', requireAuth, requirePermission('user.create'), (req, res) => {
+  const { username, password, nickname, role, role_id } = req.body;
   if (!username || !password) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Username and password are required.' });
   }
@@ -316,19 +375,33 @@ router.post('/', requireAuth, requireRole('su'), (req, res) => {
   if (!/^[a-zA-Z0-9_.-]+$/.test(username)) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Username may only contain letters, digits, underscore, dot and dash.' });
   }
-  if (role && !isValidRole(role)) {
-    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+  let chosenRole = null;
+  if (role_id !== undefined && role_id !== null && role_id !== '') {
+    chosenRole = permRepo.getRoleById(parseInt(role_id, 10));
+    if (!chosenRole) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+    }
+  } else if (role) {
+    chosenRole = permRepo.getRoleBySlug(role);
+    if (!chosenRole && !isValidRole(role)) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Invalid role.' });
+    }
   }
   const existing = usersRepo.findUserByUsername(username);
   if (existing) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Username already exists.' });
   }
   const hash = bcrypt.hashSync(password, 10);
-  const newId = usersRepo.createUser(username, hash, nickname || username, role || 'user');
-  res.status(201).json({ message: 'User created.', user: { id: newId, username, role: role || 'user' } });
+  const roleCol = chosenRole ? (chosenRole.is_preset ? chosenRole.slug : 'user') : (role || 'user');
+  const roleIdVal = chosenRole ? chosenRole.id : null;
+  const newId = usersRepo.createUser(username, hash, nickname || username, roleCol, roleIdVal);
+  res.status(201).json({
+    message: 'User created.',
+    user: { id: newId, username, role: roleCol, role_id: roleIdVal }
+  });
 });
 
-router.delete('/:id', requireAuth, requireRole('su'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('user.delete'), (req, res) => {
   const target = usersRepo.get(req.params.id);
   if (!target) {
     return sendNotFound(res, 'User not found.');

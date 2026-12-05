@@ -5,7 +5,7 @@ const express = require('express');
 const { optionalAuth } = require('../../middleware/auth');
 const { resolveFreeze, toSqliteUtc } = require('../../utils/examWindow');
 const { pickBestAttempts } = require('../../utils/standings');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 const repo = require('../../repositories/exams');
 const { visibilityDeniedMessage, canView } = require('../_visibility');
 
@@ -40,7 +40,7 @@ router.get('/:id/stats', optionalAuth, (req, res) => {
   if (!exam) {
     return sendNotFound(res, 'Exam not found.');
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'exam.view_hidden');
   // 隐藏/私有试卷与详情页同口径：非 staff 一律不可探测
   if (exam.is_hidden && !staff) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });

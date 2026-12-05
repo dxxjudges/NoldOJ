@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { logWarn } = require('../utils/logger');
+const { hasAnyPermission, ADMIN_PANEL_PERMISSIONS } = require('../utils/permissions');
 
 function getLogPath() {
   const logDir = process.env.OJ_LOG_DIR;
@@ -10,12 +11,14 @@ function getLogPath() {
 
 function logAdminAction(req, action) {
   const user = req.user;
-  if (!user || !['admin', 'su'].includes(user.role)) return;
+  if (!user) return;
+  const isPrivileged = ['admin', 'su'].includes(user.role) || hasAnyPermission(user, ADMIN_PANEL_PERMISSIONS);
+  if (!isPrivileged) return;
 
   const now = new Date().toISOString();
   const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
   const username = user.username || user.id;
-  const role = user.role;
+  const role = user.role_slug || user.role;
   const method = req.method;
   const url = req.originalUrl || req.url;
 

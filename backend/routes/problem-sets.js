@@ -4,7 +4,7 @@ const { makeVisibilityRouter, visibilityFilterFor, visibilityDeniedMessage, canV
 const { filterViewableIds } = require('../utils/access');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { parsePageLimit } = require('../utils/pagination');
-const { isStaff, isAdminOrSu } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 const { buildUpdates } = require('../utils/db');
 
 const { sendNotFound, sendForbidden } = require('../utils/apiErrors');
@@ -31,7 +31,7 @@ router.get('/', optionalAuth, (req, res) => {
   const userId = req.user ? req.user.id : null;
   let where;
   let params = [];
-  if (userId && isAdminOrSu(req.user.role)) {
+  if (userId && hasPermission(req.user, 'problem_set.manage_all')) {
     where = '1 = 1';
   } else if (userId) {
     where = '(ps.is_public = 1 OR ps.creator_id = ?)';
@@ -73,7 +73,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   if (!ps) {
     return sendNotFound(res, 'Problem set not found.');
   }
-  if (!ps.is_public && (!req.user || !isAdminOrSu(req.user.role)) && req.user?.id !== ps.creator_id) {
+  if (!ps.is_public && (!req.user || !hasPermission(req.user, 'problem_set.manage_all')) && req.user?.id !== ps.creator_id) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'This set is private.' });
   }
   // 实体可见性（用户组）：visibility='groups' 的题单仅绑定组成员与 staff 可见
@@ -123,7 +123,7 @@ router.post('/', requireAuth, (req, res) => {
   if (!title || !title.trim()) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
   }
-  const isTeacher = isStaff(req.user.role);
+  const isTeacher = hasPermission(req.user, 'problem_set.manage');
   if (type === 'personal') {
     // 个人题单强制私有
     const ps = problemSetsRepo.createPersonalSet(title.trim(), description, req.user.id, problemIds);
@@ -143,18 +143,18 @@ router.put('/:id', requireAuth, (req, res) => {
   if (!ps) {
     return sendNotFound(res, 'Problem set not found.');
   }
-  if (req.user.id !== ps.creator_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== ps.creator_id && !hasPermission(req.user, 'problem_set.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot edit others\' problem sets.' });
   }
   // 非教师不允许把个人题单改为公开，也不允许改他人创建的公开题单
-  if (!isStaff(req.user.role) && ps.type === 'public') {
+  if (!hasPermission(req.user, 'problem_set.manage') && ps.type === 'public') {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot edit public problem sets.' });
   }
   const { title, description, is_public } = req.body;
   const u = buildUpdates([
     { key: 'title', value: title !== undefined ? title.trim() : undefined },
     { key: 'description', value: description },
-    { key: 'is_public', value: is_public, transform: v => (isStaff(req.user.role) && ps.type !== 'personal') ? (v ? 1 : 0) : 0 }
+    { key: 'is_public', value: is_public, transform: v => (hasPermission(req.user, 'problem_set.manage') && ps.type !== 'personal') ? (v ? 1 : 0) : 0 }
   ]);
   if (u.count === 0) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No fields to update.' });
@@ -170,10 +170,10 @@ router.put('/:id/problems', requireAuth, (req, res) => {
   if (!ps) {
     return sendNotFound(res, 'Problem set not found.');
   }
-  if (req.user.id !== ps.creator_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== ps.creator_id && !hasPermission(req.user, 'problem_set.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify others\' problem sets.' });
   }
-  if (!isStaff(req.user.role) && ps.type === 'public') {
+  if (!hasPermission(req.user, 'problem_set.manage') && ps.type === 'public') {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify public problem sets.' });
   }
   const { problemIds } = req.body;
@@ -210,10 +210,10 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (!ps) {
     return sendNotFound(res, 'Problem set not found.');
   }
-  if (req.user.id !== ps.creator_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== ps.creator_id && !hasPermission(req.user, 'problem_set.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete others\' problem sets.' });
   }
-  if (!isStaff(req.user.role) && ps.type === 'public') {
+  if (!hasPermission(req.user, 'problem_set.manage') && ps.type === 'public') {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete public problem sets.' });
   }
   problemSetsRepo.deleteSet(ps.id);

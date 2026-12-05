@@ -1,6 +1,7 @@
 const express = require('express');
 const virtualContestsRepo = require('../repositories/virtual-contests');
 const { requireAuth } = require('../middleware/auth');
+const { hasPermission } = require('../utils/permissions');
 const { buildProblemMap, acceptedTotals, buildStandings, standingsPayload } = require('../utils/standings');
 
 const { sendNotFound } = require('../utils/apiErrors');
@@ -26,7 +27,7 @@ function virtualStart(req, res) {
     return sendNotFound(res, 'Contest not found.');
   }
   // 10.3: 隐藏比赛不允许普通用户虚拟参加（仅 staff 可见/可操作）
-  if (contest.is_hidden && !['admin', 'su', 'teacher'].includes(req.user.role)) {
+  if (contest.is_hidden && !hasPermission(req.user, 'contest.view_hidden')) {
     return sendNotFound(res, 'Contest not found.');
   }
   if (!isContestEnded(contest)) {

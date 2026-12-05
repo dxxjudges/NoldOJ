@@ -1,6 +1,7 @@
 // routes/exams/crud.js —— 试卷 CRUD 与时间窗（列表/详情/创建/更新/删除）
 const express = require('express');
-const { requireAuth, requireRole, optionalAuth } = require('../../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../../middleware/auth');
+const { hasPermission } = require('../../utils/permissions');
 const { parsePageLimit } = require('../../utils/pagination');
 const { sanitizeText } = require('../../utils/securityHelpers');
 const { normalizeExamTime, validateExamWindow, examWindowState, toSqliteUtc } = require('../../utils/examWindow');
@@ -19,7 +20,7 @@ router.get('/', optionalAuth, (req, res) => {
   const { page = 1, limit = 20, search = '' } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 20, 100);
 
-  const isStaff = !!req.user && ['teacher', 'admin', 'su'].includes(req.user.role);
+  const isStaff = !!req.user && hasPermission(req.user, 'exam.view_hidden');
   // 实体可见性（用户组）：staff 条件为空 → 不过滤；其余按 public ∪ 命中绑定组过滤
   const visibilityFilter = visibilityFilterFor(req, 'exam');
   const { total, exams } = repo.listExams({ isStaff, search, limit: limitNum, offset, visibilityFilter });
@@ -35,7 +36,7 @@ router.get('/:id', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Exam not found.');
   }
 
-  const isStaffUser = !!req.user && ['teacher', 'admin', 'su'].includes(req.user.role);
+  const isStaffUser = !!req.user && hasPermission(req.user, 'exam.view_hidden');
 
   if (exam.is_hidden && !isStaffUser) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });
@@ -131,7 +132,7 @@ router.get('/:id', optionalAuth, (req, res) => {
 });
 
 // 创建试卷
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('exam.manage'), (req, res) => {
   const { title, description, time_limit, pass_score, max_attempts, show_answer, is_public, is_hidden, allow_ai_grading,
     start_time, end_time, freeze_minutes, leaderboard_enabled, leaderboard_view_incomplete, stats_public, is_survey, is_anonymous, questions } = req.body;
 
@@ -203,7 +204,7 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 更新试卷
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('exam.manage'), (req, res) => {
   const exam = repo.getExam(req.params.id);
   if (!exam) {
     return sendNotFound(res, 'Exam not found.');
@@ -304,7 +305,7 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 删除试卷
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('exam.manage'), (req, res) => {
   const exam = repo.getExam(req.params.id);
   if (!exam) {
     return sendNotFound(res, 'Exam not found.');

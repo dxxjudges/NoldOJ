@@ -5,8 +5,7 @@
 // 判定语义（public/groups/staff 放行）全部来自 utils/access.js，本文件只做参数校验与编排。
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
-const { isStaff } = require('../utils/roles');
-const { canViewResource, canManageVisibility, visibilitySqlCondition } = require('../utils/access');
+const { canViewResource, canBypassVisibility, canManageVisibility, visibilitySqlCondition } = require('../utils/access');
 const { RESOURCE_TABLES, getResourceGroups, setResourceGroups } = require('../repositories/resourceAccess');
 const { getGroup } = require('../repositories/groups');
 const { sendNotFound, sendForbidden } = require('../utils/apiErrors');
@@ -48,7 +47,7 @@ function canView(req, resourceType, resourceId) {
 function visibilityFilterFor(req, resourceType) {
   return visibilitySqlCondition(resourceType, RESOURCE_ALIAS[resourceType], {
     userId: req.user ? req.user.id : null,
-    staff: !!(req.user && isStaff(req.user.role))
+    staff: !!(req.user && canBypassVisibility(req.user, resourceType))
   });
 }
 

@@ -1,9 +1,9 @@
 const express = require('express');
 const announcementsRepo = require('../repositories/announcements');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { emitAnnouncement } = require('../services/socket');
 const { parsePageLimit } = require('../utils/pagination');
-const { isAdminOrSu } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 const { buildUpdates } = require('../utils/db');
 const { sanitizeText } = require('../utils/securityHelpers');
 
@@ -35,7 +35,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   // 10.3: 隐藏比赛的公告仅 staff 可见
   if (a.type === 'contest' && a.contest_id) {
     const contest = announcementsRepo.getContestHidden(a.contest_id);
-    if (contest && contest.is_hidden && (!req.user || !['admin', 'su', 'teacher'].includes(req.user.role))) {
+    if (contest && contest.is_hidden && (!req.user || !hasPermission(req.user, 'contest.view_hidden'))) {
       return sendNotFound(res, 'Announcement not found.');
     }
   }
@@ -43,7 +43,7 @@ router.get('/:id', optionalAuth, (req, res) => {
 });
 
 // 创建（admin/teacher）
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('announcement.manage'), (req, res) => {
   const { title, content, type = 'global', contest_id = null, pinned = 0 } = req.body;
   if (!title || !title.trim()) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
@@ -82,12 +82,12 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 更新（作者或 admin）
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('announcement.manage'), (req, res) => {
   const ann = announcementsRepo.get(req.params.id);
   if (!ann) {
     return sendNotFound(res, 'Announcement not found.');
   }
-  if (req.user.id !== ann.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== ann.author_id && !hasPermission(req.user, 'announcement.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot edit others\' announcements.' });
   }
   const { title, content, type, contest_id, pinned } = req.body;
@@ -122,12 +122,12 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 删除（作者或 admin）
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('announcement.manage'), (req, res) => {
   const ann = announcementsRepo.get(req.params.id);
   if (!ann) {
     return sendNotFound(res, 'Announcement not found.');
   }
-  if (req.user.id !== ann.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== ann.author_id && !hasPermission(req.user, 'announcement.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete others\' announcements.' });
   }
   announcementsRepo.remove(ann.id);

@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const uploadsRepo = require('../repositories/uploads');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { parsePageLimit } = require('../utils/pagination');
 
 const { sendNotFound } = require('../utils/apiErrors');
@@ -75,7 +75,7 @@ const upload = multer({
   }
 });
 
-router.get('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/', requireAuth, requirePermission('upload.use'), (req, res) => {
   const { page = 1, limit = 50 } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 50, 100);
   const total = uploadsRepo.countFiles();
@@ -83,7 +83,7 @@ router.get('/', requireAuth, requireRole('teacher'), (req, res) => {
   res.json({ total, page: pageNum, limit: limitNum, files });
 });
 
-router.post('/', requireAuth, requireRole('teacher'), upload.single('file'), (req, res) => {
+router.post('/', requireAuth, requirePermission('upload.use'), upload.single('file'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No file uploaded.' });
   }
@@ -139,7 +139,7 @@ router.get('/:filename', requireAuth, (req, res) => {
   res.sendFile(filePath);
 });
 
-router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('upload.delete'), (req, res) => {
   const file = uploadsRepo.getFile(req.params.id);
   if (!file) {
     return sendNotFound(res, 'File not found.');

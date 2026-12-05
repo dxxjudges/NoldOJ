@@ -1,6 +1,6 @@
 const express = require('express');
 const languagesRepo = require('../repositories/languages');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { buildUpdates } = require('../utils/db');
 
 const { sendNotFound } = require('../utils/apiErrors');
@@ -13,7 +13,7 @@ router.get('/', (req, res) => {
   res.json(languages);
 });
 
-router.post('/', requireAuth, requireRole('su'), (req, res) => {
+router.post('/', requireAuth, requirePermission('language.manage'), (req, res) => {
   const { name, display_name, compile_cmd, run_cmd, extension } = req.body;
   if (!name || !display_name || !run_cmd || !extension) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'name, display_name, run_cmd, and extension are required.' });
@@ -27,7 +27,7 @@ router.post('/', requireAuth, requireRole('su'), (req, res) => {
   res.status(201).json(lang);
 });
 
-router.put('/:id', requireAuth, requireRole('su'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('language.manage'), (req, res) => {
   const lang = languagesRepo.findById(req.params.id);
   if (!lang) {
     return sendNotFound(res, 'Language not found.');
@@ -50,7 +50,7 @@ router.put('/:id', requireAuth, requireRole('su'), (req, res) => {
   res.json(updated);
 });
 
-router.delete('/:id', requireAuth, requireRole('su'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('language.manage'), (req, res) => {
   const lang = languagesRepo.findById(req.params.id);
   if (!lang) {
     return sendNotFound(res, 'Language not found.');

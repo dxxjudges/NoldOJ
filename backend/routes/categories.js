@@ -1,9 +1,9 @@
 const express = require('express');
 const categoriesRepo = require('../repositories/categories');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { buildUpdates } = require('../utils/db');
 const { filterViewableIds } = require('../utils/access');
-const { isStaff } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 
 const { sendNotFound } = require('../utils/apiErrors');
 
@@ -12,7 +12,7 @@ const router = express.Router();
 router.get('/', optionalAuth, (req, res) => {
   const categories = categoriesRepo.listCategoriesWithCount();
   // 实体可见性（用户组）：problem_count 只统计当前用户可见的题目（组可见题的题目数不外泄）
-  if (!(req.user && isStaff(req.user.role))) {
+  if (!(req.user && hasPermission(req.user, 'problem.view_hidden'))) {
     for (const cat of categories) {
       cat.problem_count = filterViewableIds('problem', categoriesRepo.listProblemIds(cat.id), req.user).length;
     }
@@ -26,13 +26,13 @@ router.get('/:id', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Category not found.');
   }
   // 实体可见性（用户组）：分类本身是元数据，但 problem_count 会暴露组可见题的题目数
-  if (!(req.user && isStaff(req.user.role))) {
+  if (!(req.user && hasPermission(req.user, 'problem.view_hidden'))) {
     category.problem_count = filterViewableIds('problem', categoriesRepo.listProblemIds(category.id), req.user).length;
   }
   res.json(category);
 });
 
-router.post('/', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/', requireAuth, requirePermission('category.manage'), (req, res) => {
   const { name, description, sort_order } = req.body;
   if (!name) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Name is required.' });
@@ -46,7 +46,7 @@ router.post('/', requireAuth, requireRole('admin'), (req, res) => {
   res.status(201).json(category);
 });
 
-router.put('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('category.manage'), (req, res) => {
   const category = categoriesRepo.getCategory(req.params.id);
   if (!category) {
     return sendNotFound(res, 'Category not found.');
@@ -65,7 +65,7 @@ router.put('/:id', requireAuth, requireRole('admin'), (req, res) => {
   res.json(updated);
 });
 
-router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('category.manage'), (req, res) => {
   const category = categoriesRepo.getCategory(req.params.id);
   if (!category) {
     return sendNotFound(res, 'Category not found.');
@@ -75,7 +75,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
   res.json({ message: 'Category deleted.' });
 });
 
-router.post('/:id/problems/:pid', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/problems/:pid', requireAuth, requirePermission('problem.edit'), (req, res) => {
   const { id: categoryId, pid: problemId } = req.params;
   const category = categoriesRepo.findCategory(categoryId);
   if (!category) {
@@ -89,7 +89,7 @@ router.post('/:id/problems/:pid', requireAuth, requireRole('teacher'), (req, res
   res.json({ message: 'Problem added to category.' });
 });
 
-router.delete('/:id/problems/:pid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/problems/:pid', requireAuth, requirePermission('problem.edit'), (req, res) => {
   const { id: categoryId, pid: problemId } = req.params;
   categoriesRepo.removeProblem(problemId, categoryId);
   res.json({ message: 'Problem removed from category.' });
