@@ -39,6 +39,7 @@
       <button role="tab" aria-selected="false" aria-controls="panel-announcements" onclick="showTab('announcements')" id="tab-announcements" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">公告管理</button>
       <button role="tab" aria-selected="false" aria-controls="panel-permissions" onclick="showTab('permissions')" id="tab-permissions" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">权限管理</button>
       <button role="tab" aria-selected="false" aria-controls="panel-mods" onclick="showTab('mods')" id="tab-mods" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组管理</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-modstore" onclick="showTab('modstore')" id="tab-modstore" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组商店</button>
       <a href="/pages/exams.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">试卷管理</a>
       <a href="/pages/status.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">系统状态</a>
     </div>
@@ -784,6 +785,56 @@
         </div>
       </div>
       <div id="adminModsList" class="space-y-4"></div>
+    </div>
+
+    <div id="panel-modstore" class="hidden">
+      <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置模组商店（GitHub 源）</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400">仅对拥有 <code>mod.store</code> 权限的用户开放；安装前自动校验 SHA-256 完整性与独立命名空间边界。</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="btnModStoreSources" onclick="openModStoreSourcesModal()" class="hidden px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700">商店源设置</button>
+          <button onclick="loadModStore(true)" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">刷新商店</button>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 mb-4 flex flex-wrap items-center gap-3">
+        <input id="modStoreSearch" type="text" placeholder="搜索模组名称、modId、标签..." oninput="renderModStoreCards()" class="flex-1 min-w-[200px] px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+        <select id="modStoreCategory" onchange="renderModStoreCards()" aria-label="按分类筛选" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+          <option value="all">全部分类</option>
+        </select>
+        <div id="modStoreSourcesStatus" class="text-xs text-gray-500 dark:text-gray-400"></div>
+      </div>
+
+      <div id="modStoreGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- 模组商店源管理弹窗（仅 mod.manage 可见） -->
+      <div id="modStoreSourcesModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
+          <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">GitHub 模组商店源管理</h3>
+            <button onclick="closeModStoreSourcesModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
+          </div>
+          <div class="p-6 overflow-y-auto flex-1 space-y-4">
+            <div class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-4 space-y-3 border border-gray-200 dark:border-gray-700">
+              <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">添加自定义 GitHub 商店源（支持直接粘贴仓库地址或 raw registry.json 链接）</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input id="storeSourceNameInput" placeholder="源名称（如 校内私有商店）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+                <input id="storeSourceUrlInput" placeholder="https://github.com/owner/repo 或 raw registry.json" class="sm:col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+              </div>
+              <div class="flex justify-between items-center">
+                <button type="button" onclick="resetOfficialModStoreSource()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:opacity-80">恢复官方源</button>
+                <button type="button" onclick="addModStoreSource()" class="px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700">+ 添加源</button>
+              </div>
+            </div>
+            <div id="modStoreSourcesList" class="space-y-2"></div>
+          </div>
+          <div class="px-6 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end">
+            <button onclick="closeModStoreSourcesModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">关闭</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

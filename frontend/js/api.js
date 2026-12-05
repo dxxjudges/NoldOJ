@@ -136,7 +136,7 @@ const ADMIN_NAV_PERMS = [
   'article.manage', 'article.manage_all', 'upload.use', 'upload.delete',
   'contest.manage', 'contest.unfreeze', 'category.manage', 'tag.manage',
   'announcement.manage', 'announcement.manage_all', 'exam.manage', 'exam.grade',
-  'homework.manage', 'homework.grade', 'permission.manage', 'system.status', 'system.settings', 'mod.manage'
+  'homework.manage', 'homework.grade', 'permission.manage', 'system.status', 'system.settings', 'mod.manage', 'mod.store'
 ];
 
 function hasPerm(perm, userObj) {

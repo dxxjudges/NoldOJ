@@ -898,6 +898,25 @@ async function initDB() {
     updated_at TEXT DEFAULT (datetime('now'))
   )`);
 
+  // 内置模组商店源表（老库自愈，默认初始化官方 GitHub 源仓库）
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS mod_store_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT UNIQUE NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    is_official INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+  )`);
+  const storeCount = sqlDb.prepare('SELECT COUNT(*) as c FROM mod_store_sources').get()?.c || 0;
+  if (storeCount === 0) {
+    const defaultStoreUrl = process.env.NOLDOJ_MOD_STORE_URL
+      || 'https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json';
+    sqlDb.prepare(
+      'INSERT OR IGNORE INTO mod_store_sources (name, url, enabled, is_official) VALUES (?, ?, 1, 1)'
+    ).run('NoldOJ 官方模组商店 (GitHub)', defaultStoreUrl);
+  }
+
   return sqlDb;
 }
 

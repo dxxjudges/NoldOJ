@@ -7,9 +7,12 @@ const path = require('path');
 const multer = require('multer');
 const { requireAuth, optionalAuth, requirePermission } = require('../middleware/auth');
 const { modLoader } = require('../mods/modLoader');
+const modStore = require('../mods/modStore');
 const { validateModId } = require('../mods/resourceLocation');
 const { CORE_EVENTS } = require('../mods/eventBus');
 const { sendNotFound } = require('../utils/apiErrors');
+const { logInfo } = require('../utils/logger');
+const { sanitizeLog } = require('../utils/securityHelpers');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -101,7 +104,84 @@ router.get('/:modId/meta', requireAuth, requirePermission('mod.manage'), (req, r
   res.json({ mod: found });
 });
 
-// 10. 动态命名空间 API 分发器：/api/v1/mods/:modId/*
+// ── 10. 内置模组商店路由（仅对拥有 mod.store 权限的用户开放）──
+router.get('/store/sources', requireAuth, requirePermission('mod.store'), (req, res) => {
+  res.json({ sources: modStore.listSources() });
+});
+
+router.post('/store/sources', requireAuth, requirePermission('mod.manage'), (req, res) => {
+  try {
+    const source = modStore.addSource({ name: req.body?.name, url: req.body?.url });
+    logInfo('AUDIT', `mod-store-add-source: operator=${sanitizeLog(req.user.username)}(id=${req.user.id}) url=${sanitizeLog(source.url)}`);
+    res.status(201).json({ message: '商店源已添加。', source });
+  } catch (err) {
+    res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: err.message || '添加商店源失败。' });
+  }
+});
+
+router.put('/store/sources/:id', requireAuth, requirePermission('mod.manage'), (req, res) => {
+  try {
+    const source = modStore.updateSource(req.params.id, {
+      name: req.body?.name,
+      url: req.body?.url,
+      enabled: req.body?.enabled
+    });
+    res.json({ message: '商店源已更新。', source });
+  } catch (err) {
+    if (err.status === 404) return sendNotFound(res, err.message);
+    res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: err.message || '更新商店源失败。' });
+  }
+});
+
+router.delete('/store/sources/:id', requireAuth, requirePermission('mod.manage'), (req, res) => {
+  try {
+    const result = modStore.deleteSource(req.params.id);
+    res.json({ message: '商店源已删除。', ...result });
+  } catch (err) {
+    if (err.status === 404) return sendNotFound(res, err.message);
+    res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: err.message || '删除商店源失败。' });
+  }
+});
+
+router.post('/store/sources/reset', requireAuth, requirePermission('mod.manage'), (req, res) => {
+  const sources = modStore.resetOfficialSource();
+  res.json({ message: '官方 GitHub 模组商店源已恢复。', sources });
+});
+
+router.get('/store/catalog', requireAuth, requirePermission('mod.store'), async (req, res) => {
+  try {
+    const data = await modStore.getStoreCatalog({
+      q: req.query.q || '',
+      category: req.query.category || '',
+      refresh: req.query.refresh === '1' || req.query.refresh === 'true'
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(502).json({ code: 2, reason: 'ERR_UPSTREAM', message: err.message || '拉取模组商店失败。' });
+  }
+});
+
+router.post('/store/install', requireAuth, requirePermission('mod.store'), async (req, res) => {
+  const modId = String(req.body?.modId || '').trim();
+  const sourceId = req.body?.sourceId ? parseInt(req.body.sourceId, 10) : null;
+  const forceRefresh = !!req.body?.refresh;
+  if (!modId) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '请指定要安装的 modId。' });
+  }
+  try {
+    const result = await modStore.installFromStore({ modId, sourceId, forceRefresh });
+    logInfo('AUDIT', `mod-store-install: operator=${sanitizeLog(req.user.username)}(id=${req.user.id}) mod=${sanitizeLog(modId)} sha256=${result.sha256.slice(0, 16)}`);
+    res.status(201).json({
+      message: `模组「${result.mod.name}」(${result.mod.modId}@${result.mod.version}) 已从商店安装并启用。`,
+      ...result
+    });
+  } catch (err) {
+    if (err.status === 404) return sendNotFound(res, err.message);
+    res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: err.message || '从商店安装模组失败。' });
+  }
+});
+
+// 11. 动态命名空间 API 分发器：/api/v1/mods/:modId/*
 router.use('/:modId', (req, res, next) => {
   const check = validateModId(req.params.modId);
   if (!check.ok) return next();

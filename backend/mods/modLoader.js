@@ -742,12 +742,15 @@ class ModLoader {
     return this.listSummary().find(m => m.modId === modId);
   }
 
-  async installArchive(buffer, modsDir = getModsDir()) {
+  async installArchive(buffer, modsDir = getModsDir(), options = {}) {
     const tmpDir = path.join(modsDir, '.staging_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
     try {
       extractZipSafe(buffer, tmpDir);
       const manifest = loadModManifest(tmpDir);
       if (!manifest) throw new Error('Mod 包缺少 noldoj.mod.json 或 META-INF/noldoj.mods.toml。');
+      if (options && options.expectedModId && manifest.modId !== options.expectedModId) {
+        throw new Error(`商店声明的 modId ("${options.expectedModId}") 与压缩包实际清单 ("${manifest.modId}") 不一致，已中止安装。`);
+      }
       const finalDir = path.join(modsDir, manifest.modId);
       // 先卸载旧版本并替换目录
       await this.unloadAll();

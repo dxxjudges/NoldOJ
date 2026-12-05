@@ -7,7 +7,7 @@ const TABLE_SHORT_REGEX = /^[a-z][a-z0-9_]{0,47}$/;
 
 const RESERVED_MOD_IDS = new Set([
   'noldoj', 'core', 'system', 'admin', 'auth', 'api', 'mods', 'mod',
-  'public', 'pages', 'static', 'assets', 'uploads', 'internal', 'default'
+  'public', 'pages', 'static', 'assets', 'uploads', 'internal', 'default', 'store'
 ]);
 
 function validateModId(modId) {
