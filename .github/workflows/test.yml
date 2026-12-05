@@ -12,6 +12,9 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    env:
+      # Ubuntu 24.04 CI runner 默认限制非特权 user namespace，允许 dxx-judge-kernel 在 CI 中降级运行
+      CLIJUDGE_SANDBOX_ALLOW_DEGRADED: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,6 +49,8 @@ jobs:
       # 全新 runner 上数据库首次初始化会生成随机管理员口令，测试硬编码 admin/admin123，
       # 因此显式指定初始口令；不设置时仍为随机口令（生产行为不变）
       NoldOJ_INIT_ADMIN_PASSWORD: 'admin123'
+      # Ubuntu 24.04 CI runner 限制非特权 user namespace，允许 dxx-judge-kernel 降级运行
+      CLIJUDGE_SANDBOX_ALLOW_DEGRADED: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -80,8 +85,8 @@ jobs:
         run: cat /tmp/noldoj-server.log || true
 
   windows-sandbox:
-    # Windows 专属沙箱路径此前从未进 CI（ubuntu-latest 只走 Linux 传统回退路径）。
-    # 本 job：编译 sandbox_runner.exe → 跑真实沙箱单测 → P0-1 workDir/meta 冒烟 → Windows 黑盒登录测试。
+    # Windows 真实沙箱路径：优先使用 npm 包 dxx-judge-kernel 预编译内核，
+    # 同时保留本地 sandbox_runner.exe 冒烟测试兼容性。
     runs-on: windows-latest
     defaults:
       run:

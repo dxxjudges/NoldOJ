@@ -340,14 +340,16 @@ async function main() {
   logInfo('CONFIG', `Sandbox Temp: ${config.sandbox.tempDir}`);
 
   // ── 安全水位告警：这些状态会显著削弱隔离/边界，启动时必须可见 ──
-  const runnerExe = path.join(__dirname, '../sandbox/sandbox_runner.exe');
+  const { getSandboxStatus, cleanupOrphanProcesses } = require('../sandbox/executor');
+  const sandboxStatus = getSandboxStatus();
   const allowNoSandbox = process.env.NoldOJ_ALLOW_NO_SANDBOX === '1';
-  if (process.platform === 'win32' && !fs.existsSync(runnerExe) && !allowNoSandbox) {
-    logWarn('SANDBOX', 'sandbox_runner.exe 未编译: Windows 默认 fail-closed，判题将被拒绝执行');
-    logWarn('SANDBOX', '  修复: 执行 backend\\sandbox\\build.bat（或 start.bat 会自动编译）；或显式设 NoldOJ_ALLOW_NO_SANDBOX=1 改为不安全裸跑（仅限本地开发）');
-  }
-  if (process.platform === 'win32' && !fs.existsSync(runnerExe) && allowNoSandbox) {
-    logWarn('SANDBOX', 'NoldOJ_ALLOW_NO_SANDBOX=1: 缺 sandbox_runner.exe 时将以传统模式裸跑用户代码（无 Job Object/受限令牌/低完整性隔离）');
+  if (sandboxStatus.available) {
+    logInfo('SANDBOX', `Sandbox engine: ${sandboxStatus.engine} (${sandboxStatus.binaryPath})`);
+  } else if (!allowNoSandbox) {
+    logWarn('SANDBOX', '安全沙箱内核不可用: 默认 fail-closed，判题将被拒绝执行');
+    logWarn('SANDBOX', '  修复: 在 backend 目录执行 npm install 安装 dxx-judge-kernel；或显式设 NoldOJ_ALLOW_NO_SANDBOX=1 改为不安全裸跑（仅限本地开发）');
+  } else {
+    logWarn('SANDBOX', 'NoldOJ_ALLOW_NO_SANDBOX=1: 缺沙箱内核时将以传统模式裸跑用户代码（无隔离防护）');
   }
   if (!config.cors.restricted) {
     logWarn('CORS', 'CORS_RESTRICTED=false: 任意 Origin 可携带凭据调用 API，仅限本地/内网演示环境');
@@ -359,7 +361,6 @@ async function main() {
   initSocket(server);
 
   // 重启后回收上次崩溃遗留的孤儿判题进程/临时目录（D-M13）
-  const { cleanupOrphanProcesses } = require('../sandbox/executor');
   try { cleanupOrphanProcesses(); } catch (e) { logWarn('SANDBOX', `清理孤儿进程失败: ${sanitizeLog(String(e && e.message || e))}`); }
 
   // R9-5: 清理崩溃残留的 testdata 临时上传文件（独立非公开目录，非 /uploads）

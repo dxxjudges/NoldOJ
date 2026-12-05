@@ -6,11 +6,49 @@ const config = require('../config/config');
 const db = require('../database/db');
 const { logInfo, logWarn } = require('../utils/logger');
 
-// ── 安全沙箱运行器 (sandbox_runner.exe) ─────────────────────
-// 提供 Job Object + 受限令牌 + 低完整性级别 + 进程树隔离
-// 缺失时 start.bat 会自动从 sandbox_runner.cpp 编译；编译失败才回退到传统模式
+// ── 安全沙箱运行器 (dxx-judge-kernel 优先，兼容本地 sandbox_runner.exe) ──
+// 默认使用 npm 包 dxx-judge-kernel（CliJudge 独立沙箱内核，跨平台预编译二进制）：
+//   Windows: Job Object + 受限令牌 (LUA + write-restricted) + 低完整性级别
+//   Linux/Android: namespaces + seccomp + RLIMIT_*
+// 若极端平台缺少预编译内核，则回退到本地编译的 sandbox_runner.exe；否则默认 fail-closed。
+let judgeKernel = null;
+try {
+  judgeKernel = require('dxx-judge-kernel');
+} catch {
+  judgeKernel = null;
+}
+
 const SANDBOX_RUNNER_PATH = path.join(__dirname, 'sandbox_runner.exe');
 const hasSandboxRunner = process.platform === 'win32' && fs.existsSync(SANDBOX_RUNNER_PATH);
+
+function getKernelBinaryPath() {
+  if (!judgeKernel || typeof judgeKernel.binaryPath !== 'function') return null;
+  try {
+    const bin = judgeKernel.binaryPath();
+    if (!bin || !fs.existsSync(bin)) return null;
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(bin, 0o755); } catch { /* 尽力补齐可执行权限 */ }
+    }
+    return bin;
+  } catch {
+    return null;
+  }
+}
+
+function getSandboxStatus() {
+  const kernelBin = getKernelBinaryPath();
+  if (kernelBin) {
+    return { available: true, engine: 'dxx-judge-kernel', binaryPath: kernelBin };
+  }
+  if (hasSandboxRunner) {
+    return { available: true, engine: 'sandbox_runner', binaryPath: SANDBOX_RUNNER_PATH };
+  }
+  return { available: false, engine: 'none', binaryPath: null };
+}
+
+function isSandboxAvailable() {
+  return getSandboxStatus().available;
+}
 
 const LANG_MAP = {
   // {exe} 由 prepareWorkDir 给出的是绝对路径，runUnix 不能加 './' 前缀，
@@ -210,7 +248,161 @@ function killProc(proc, isWindows) {
   }
 }
 
-// ── 安全沙箱模式: 使用 sandbox_runner.exe ───────────────────
+// ── 安全沙箱模式 (主路径): 使用 dxx-judge-kernel ───────────
+// 注意: dxx-judge-kernel 自带的 run()/runAsync() 底层使用 spawnSync，会阻塞 Node.js 事件循环。
+// 这里通过 judgeKernel.binaryPath() 异步 spawn 其预编译内核，并使用完全一致的 stdin/stdout JSON 协议，
+// 既直接复用 dxx-judge-kernel 的沙箱与跨平台能力，又保证 Express 服务与并发判题不卡顿。
+const MAX_KERNEL_JSON_BYTES = 64 * 1024 * 1024; // 16MB stdout + 16MB stderr base64 编码后约 43MB
+
+function resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows) {
+  const actualExe = isWindows ? exeFile + '.exe' : exeFile;
+  const runCmd = (!isWindows && lang.runUnix) ? lang.runUnix : lang.run;
+  const cmd = runCmd
+    .replace('{src}', srcFile)
+    .replace('{exe}', actualExe)
+    .replace('{workdir}', workDir);
+  const parts = cmd.match(/(?:[^\s"]+|"[^"]*")+/g) || [cmd];
+  const execFile = parts[0].replace(/^"|"$/g, '');
+  const execArgs = parts.slice(1).map(a => a.replace(/^"|"$/g, ''));
+  return { execFile, execArgs };
+}
+
+function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows) {
+  return new Promise((resolve, reject) => {
+    const kernelBin = getKernelBinaryPath();
+    if (!kernelBin) {
+      return reject(new Error('dxx-judge-kernel 预编译二进制缺失或不支持当前平台'));
+    }
+
+    const { execFile, execArgs } = resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows);
+    const maxProcs = config.sandbox.maxProcesses || 64;
+    const outputLimitBytes = config.sandbox.maxOutputSize || (16 * 1024 * 1024);
+
+    const req = {
+      exe: execFile,
+      args: execArgs,
+      cwd: workDir,
+      stdin: stdin || '',
+      timeLimitMs: Math.max(1, Number(timeLimitMs) || 2000),
+      memoryLimitMB: Math.max(1, Number(memoryLimitMb) || 256),
+      maxProcesses: maxProcs,
+      outputLimitBytes,
+      trusted: false
+    };
+
+    const startTime = Date.now();
+    // Windows 下 Node.js 24 在 Low IL 令牌下初始化系统 DLL 会报 0xC0000142 (STATUS_DLL_INIT_FAILED)。
+    // 仅对 Windows 的 .js 运行传递 dxx-judge-kernel 内置开关 CLIJUDGE_NO_LOWIL=1（仍完整保留
+    // Job Object / LUA_TOKEN / WRITE_RESTRICTED / 最小环境变量隔离）；如需强制开启可设 NoldOJ_FORCE_LOWIL=1。
+    const kernelEnv = { ...process.env };
+    if (isWindows && lang && lang.ext === '.js' && process.env.NoldOJ_FORCE_LOWIL !== '1') {
+      kernelEnv.CLIJUDGE_NO_LOWIL = '1';
+    }
+
+    const proc = spawn(kernelBin, [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      env: kernelEnv
+    });
+
+    const outChunks = [];
+    let outLen = 0;
+    let errText = '';
+    let settled = false;
+    let safetyKilled = false;
+
+    const doneResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      resolve(val);
+    };
+    const doneReject = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      reject(err);
+    };
+
+    // 内核兜底超时：防止异常挂起
+    const safetyTimer = setTimeout(() => {
+      safetyKilled = true;
+      killProc(proc, isWindows);
+    }, req.timeLimitMs + 10000);
+
+    proc.stdout.on('data', (chunk) => {
+      outLen += chunk.length;
+      if (outLen > MAX_KERNEL_JSON_BYTES) {
+        killProc(proc, isWindows);
+        return doneReject(new Error('dxx-judge-kernel response exceeded capture limit'));
+      }
+      outChunks.push(chunk);
+    });
+
+    proc.stderr.on('data', (chunk) => {
+      if (errText.length < 4096) errText += chunk.toString('utf8');
+    });
+
+    proc.stdin.on('error', () => {});
+    proc.stdin.end(JSON.stringify(req));
+
+    proc.on('error', (err) => {
+      doneReject(new Error('dxx-judge-kernel spawn error: ' + (err.message || err)));
+    });
+
+    proc.on('close', () => {
+      if (settled) return;
+      if (safetyKilled) {
+        return doneResolve({
+          stdout: '',
+          stderr: errText || 'Sandbox kernel timeout',
+          exitCode: -1,
+          timeUsed: Math.max(req.timeLimitMs, Date.now() - startTime),
+          memoryUsed: 0,
+          signal: 'SIGKILL'
+        });
+      }
+
+      const raw = Buffer.concat(outChunks).toString('utf8').trim();
+      let res;
+      try {
+        res = JSON.parse(raw);
+      } catch {
+        return doneReject(new Error('dxx-judge-kernel invalid JSON response: ' + (raw || errText).slice(0, 200)));
+      }
+
+      if (!res || !res.ok) {
+        const msg = (res && res.error) || `dxx-judge-kernel sandbox failed (signal ${(res && res.signal) || 'null'})`;
+        const err = new Error(msg);
+        err.signal = res && res.signal;
+        return doneReject(err);
+      }
+
+      const rawSignal = (!res.signal || res.signal === 'null') ? null : res.signal;
+      if (rawSignal === 'SANDBOX_ERROR') {
+        const err = new Error('dxx-judge-kernel sandbox isolation failed (SANDBOX_ERROR)');
+        err.signal = 'SANDBOX_ERROR';
+        return doneReject(err);
+      }
+
+      const stdout = Buffer.from(res.stdout || '', 'base64').toString('utf8');
+      const stderr = Buffer.from(res.stderr || '', 'base64').toString('utf8');
+      const outputExceeded = rawSignal === 'OUTPUT_LIMIT' || !!res.stdoutTruncated || !!res.stderrTruncated;
+      const signal = outputExceeded ? 'OUTPUT_LIMIT' : rawSignal;
+
+      doneResolve({
+        stdout,
+        stderr,
+        exitCode: typeof res.exitCode === 'number' ? res.exitCode : -1,
+        timeUsed: typeof res.timeMs === 'number' ? res.timeMs : (Date.now() - startTime),
+        memoryUsed: typeof res.memoryKB === 'number' ? res.memoryKB : 0,
+        signal
+      });
+    });
+  });
+}
+
+// ── 兼容沙箱模式: 本地编译的 sandbox_runner.exe ──────────────
 // 流程: Node.js ↔ sandbox_runner.exe (Job Object + 受限令牌 + 低完整性级别) ↔ 子进程
 // sandbox_runner.exe 负责: CREATE_SUSPENDED + Job 绑定 + 内存/时间监控 + 进程树清理 + Low IL
 // fileIoMode: 文件IO题目模式，传递 --file-io 强制 workDir 降为 Low IL
@@ -449,21 +641,20 @@ function runCodeLegacy(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memo
   });
 }
 
-// ── 统一入口: 优先使用安全沙箱 ─────────────────────────────
-// 传统模式以服务用户完整权限裸跑用户代码，无 Job/受限令牌/网络隔离。
-// Windows 默认 fail-closed（P1 审计修复）: 缺 sandbox_runner.exe 即拒绝判题，
-// 不再静默回退裸跑——那与 README 的安全宣传不符。
+// ── 统一入口: 优先使用 dxx-judge-kernel 安全沙箱 ────────────
+// 优先级: dxx-judge-kernel (跨平台预编译内核) → 本地 sandbox_runner.exe (Windows 兼容)
+// 默认 fail-closed: 两者均不可用时拒绝判题，不静默回退裸跑。
 // 本地开发确需裸跑时显式设 NoldOJ_ALLOW_NO_SANDBOX=1（不安全）。
-// 非 Windows 平台无 runner 概念，保持传统路径（Linux 判题不经过此 Windows 沙箱）。
-// 兼容: 旧开关 NoldOJ_REQUIRE_RUNNER=1 与默认行为一致，可不再设置；
-//       NoldOJ_REQUIRE_RUNNER=0 已不再放行 Windows 缺 runner 的裸跑。
 const allowNoSandbox = process.env.NoldOJ_ALLOW_NO_SANDBOX === '1';
 function runCode(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, problemType) {
+  if (getKernelBinaryPath()) {
+    return runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows);
+  }
   if (hasSandboxRunner && isWindows) {
     return runCodeSandboxed(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, problemType === 'file_io');
   }
-  if (isWindows && !allowNoSandbox) {
-    return Promise.reject(new Error('安全沙箱运行器缺失（Windows 默认 fail-closed），已拒绝执行。请运行 backend/sandbox/build.bat 编译 sandbox_runner.exe，或显式设置 NoldOJ_ALLOW_NO_SANDBOX=1 以无沙箱运行（不安全，仅限本地开发）。'));
+  if (!allowNoSandbox) {
+    return Promise.reject(new Error('安全沙箱内核不可用（默认 fail-closed），已拒绝执行。请确认已安装 dxx-judge-kernel（npm install）并处于受支持平台，或显式设置 NoldOJ_ALLOW_NO_SANDBOX=1 以无沙箱运行（不安全，仅限本地开发）。'));
   }
   return runCodeLegacy(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows);
 }
@@ -527,4 +718,14 @@ function cleanupOrphanProcesses() {
   }
 }
 
-module.exports = { prepareWorkDir, prepareWorkDirMulti, compile, runCode, cleanupWorkDir, loadLanguageConfig, cleanupOrphanProcesses };
+module.exports = {
+  prepareWorkDir,
+  prepareWorkDirMulti,
+  compile,
+  runCode,
+  cleanupWorkDir,
+  loadLanguageConfig,
+  cleanupOrphanProcesses,
+  getSandboxStatus,
+  isSandboxAvailable
+};

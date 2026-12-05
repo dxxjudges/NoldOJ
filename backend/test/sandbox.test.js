@@ -1,7 +1,5 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 require('./_testdb')('sandbox');
 const db = require('../database/db');
 const sandbox = require('../sandbox/executor');
@@ -11,18 +9,22 @@ const { spawnSync } = require('node:child_process');
 const gpp = spawnSync('g++', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
 const SKIP_NO_GPP = gpp.status === 0 ? false : '未检测到 g++，跳过真实编译测试';
 
-// Windows 默认 fail-closed：缺 sandbox_runner.exe 时 runCode 直接拒绝（不再裸跑），
-// 本地开发未编译 exe 时本套用例应跳过并提示先跑 sandbox\build.bat，而不是误报失败。
-// CI windows-latest job 会在 npm test 前编译 exe，确保真实沙箱路径被覆盖。
-const RUNNER_EXE = path.join(__dirname, '..', 'sandbox', 'sandbox_runner.exe');
-const SKIP_NO_RUNNER = process.platform === 'win32' && !fs.existsSync(RUNNER_EXE)
-  ? '未检测到 sandbox_runner.exe（Windows fail-closed），先运行 sandbox\\build.bat'
+// 沙箱优先使用 dxx-judge-kernel（预编译二进制），其次兼容本地 sandbox_runner.exe。
+const SKIP_NO_RUNNER = !sandbox.isSandboxAvailable()
+  ? '未检测到可用沙箱内核（dxx-judge-kernel / sandbox_runner.exe）'
   : false;
 const SKIP = SKIP_NO_GPP || SKIP_NO_RUNNER;
 
 describe('C++ Sandbox & Executor Real Execution', () => {
   before(async () => {
     await db.initDB();
+  });
+
+  it('沙箱状态报告优先启用 dxx-judge-kernel', { skip: SKIP_NO_RUNNER }, () => {
+    const status = sandbox.getSandboxStatus();
+    assert.equal(status.available, true);
+    assert.equal(status.engine, 'dxx-judge-kernel');
+    assert.ok(status.binaryPath && status.binaryPath.length > 0);
   });
   it('正确执行简单 C++ 程序并捕获标准输出与内存', { skip: SKIP }, async () => {
     const code = `
@@ -75,6 +77,59 @@ describe('C++ Sandbox & Executor Real Execution', () => {
       // 应当被沙箱在设定时限（加少量缓冲）附近杀死，并且 signal 为 SIGKILL 或超时标识
       assert.ok(runRes.signal === 'SIGKILL' || runRes.timeUsed >= timeLimitMs || elapsed >= timeLimitMs, '应当被判定为超时杀死');
       assert.ok(elapsed < 4000, `沙箱未能在合理时间内杀死超时进程，耗时 ${elapsed}ms`);
+    } finally {
+      sandbox.cleanupWorkDir(prep.workDir);
+    }
+  });
+
+  it('内存超限程序能被 dxx-judge-kernel 拦截 (MLE)', { skip: SKIP }, async () => {
+    const mleCode = `
+      #include <vector>
+      int main() {
+        std::vector<char> v(128 * 1024 * 1024, 1);
+        return v[0];
+      }
+    `;
+
+    const prep = sandbox.prepareWorkDir('cpp', mleCode);
+    try {
+      const compRes = sandbox.compile(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, prep.isWindows, false);
+      assert.ok(compRes.success, '编译应当成功');
+
+      const runRes = await sandbox.runCode(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, '', 2000, 32, prep.isWindows, 'standard');
+      assert.ok(runRes.signal === 'MEMORY_LIMIT' || runRes.exitCode !== 0, `应当被判为 MLE 或异常终止，实测: ${JSON.stringify(runRes)}`);
+    } finally {
+      sandbox.cleanupWorkDir(prep.workDir);
+    }
+  });
+
+  it('异步调用 dxx-judge-kernel 不阻塞 Node.js 主事件循环', { skip: SKIP }, async () => {
+    const loopCode = 'int main() { while (true) {} return 0; }';
+    const prep = sandbox.prepareWorkDir('cpp', loopCode);
+    try {
+      const compRes = sandbox.compile(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, prep.isWindows, false);
+      assert.ok(compRes.success, '编译应当成功');
+
+      let ticks = 0;
+      const timer = setInterval(() => { ticks += 1; }, 40);
+      try {
+        await sandbox.runCode(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, '', 450, 64, prep.isWindows, 'standard');
+      } finally {
+        clearInterval(timer);
+      }
+      assert.ok(ticks >= 3, `判题期间主事件循环应当保持响应，实际 tick=${ticks}`);
+    } finally {
+      sandbox.cleanupWorkDir(prep.workDir);
+    }
+  });
+
+  it('正确执行 JavaScript (Node.js) 程序并捕获标准输出', { skip: SKIP_NO_RUNNER }, async () => {
+    const jsCode = "console.log('js-ok-' + (20 + 22));";
+    const prep = sandbox.prepareWorkDir('javascript', jsCode);
+    try {
+      const runRes = await sandbox.runCode(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, '', 3000, 256, prep.isWindows, 'standard');
+      assert.equal(runRes.exitCode, 0, `JS 退出码应为 0，实测: ${JSON.stringify(runRes)}`);
+      assert.equal(runRes.stdout.trim(), 'js-ok-42');
     } finally {
       sandbox.cleanupWorkDir(prep.workDir);
     }
