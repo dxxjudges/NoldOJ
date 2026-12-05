@@ -7,7 +7,7 @@
     let adminContestsCache = [];
 
     function showTab(tab) {
-      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','mods'].forEach(t => {
+      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','mods','modstore'].forEach(t => {
         const panel = document.getElementById(`panel-${t}`);
         if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
@@ -26,6 +26,7 @@
       if (tab === 'announcements') loadAdminAnnouncements();
       if (tab === 'permissions') loadPermissionsPanel();
       if (tab === 'mods') loadAdminMods();
+      if (tab === 'modstore') loadModStore(false);
     }
     function showCreateContest() {
       // 可见性控件仅 admin/su 可见；新建默认公开
@@ -2451,6 +2452,208 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       } catch (err) { showToast(err.message || '卸载失败', 'error'); }
     }
 
+    // ── 内置模组商店（GitHub 源，仅 mod.store 权限用户可见）──
+    let modStoreCatalogCache = { mods: [], sources: [], categories: [] };
+
+    async function loadModStore(forceRefresh) {
+      const grid = document.getElementById('modStoreGrid');
+      const statusEl = document.getElementById('modStoreSourcesStatus');
+      const srcBtn = document.getElementById('btnModStoreSources');
+      if (srcBtn) srcBtn.classList.toggle('hidden', !hasPerm('mod.manage'));
+      if (!grid) return;
+      grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">正在从 GitHub 模组商店拉取目录...</div>';
+      try {
+        const qs = forceRefresh ? '?refresh=1' : '';
+        const data = await apiCall('GET', `/mods/store/catalog${qs}`);
+        modStoreCatalogCache = data || { mods: [], sources: [], categories: [] };
+
+        const catSel = document.getElementById('modStoreCategory');
+        if (catSel) {
+          const prev = catSel.value || 'all';
+          const cats = modStoreCatalogCache.categories || [];
+          catSel.innerHTML = '<option value="all">全部分类</option>' +
+            cats.map(c => `<option value="${escapeHtml(c)}" ${c === prev ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+        }
+
+        if (statusEl) {
+          const okCount = (modStoreCatalogCache.sources || []).filter(s => s.ok).length;
+          const totalSrc = (modStoreCatalogCache.sources || []).length;
+          const errs = (modStoreCatalogCache.sources || []).filter(s => !s.ok);
+          statusEl.innerHTML = errs.length
+            ? `<span class="text-amber-600 dark:text-amber-400">商店源 ${okCount}/${totalSrc} 可用（${escapeHtml(errs[0].error || '部分拉取失败')}）</span>`
+            : `已连接 ${okCount}/${totalSrc} 个 GitHub 商店源 · 共 ${(modStoreCatalogCache.mods || []).length} 个模组`;
+        }
+        renderModStoreCards();
+      } catch (err) {
+        grid.innerHTML = `<div class="col-span-full text-center text-sm text-red-500 py-8">${escapeHtml(err.message || '加载模组商店失败')}</div>`;
+      }
+    }
+
+    function renderModStoreCards() {
+      const grid = document.getElementById('modStoreGrid');
+      if (!grid) return;
+      const kw = (document.getElementById('modStoreSearch')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('modStoreCategory')?.value || 'all';
+      const list = (modStoreCatalogCache.mods || []).filter(m => {
+        if (cat !== 'all' && m.category !== cat) return false;
+        if (!kw) return true;
+        return m.modId.toLowerCase().includes(kw) ||
+          (m.name || '').toLowerCase().includes(kw) ||
+          (m.description || '').toLowerCase().includes(kw) ||
+          (m.tags || []).some(t => String(t).toLowerCase().includes(kw));
+      });
+
+      if (!list.length) {
+        grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">当前筛选条件下暂无可用模组</div>';
+        return;
+      }
+
+      grid.innerHTML = list.map(m => {
+        const stateBadge = m.hasUpdate
+          ? `<span class="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">可更新 (本地 v${escapeHtml(m.installedVersion)})</span>`
+          : (m.installed
+            ? '<span class="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">已安装</span>'
+            : '<span class="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">未安装</span>');
+        const btnLabel = m.hasUpdate ? `更新到 v${escapeHtml(m.version)}` : (m.installed ? '重新安装' : '一键安装');
+        const btnCls = m.hasUpdate
+          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+          : (m.installed ? 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600' : 'bg-indigo-600 hover:bg-indigo-700 text-white');
+        const kb = m.sizeBytes ? `${(m.sizeBytes / 1024).toFixed(1)} KB` : '';
+
+        return `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-base text-gray-900 dark:text-white">${escapeHtml(m.name)}</div>
+                  <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <code class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code>
+                    <span class="text-xs text-gray-400">v${escapeHtml(m.version)}</span>
+                    <span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">${escapeHtml(m.category || '扩展')}</span>
+                  </div>
+                </div>
+                ${stateBadge}
+              </div>
+              <p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">${escapeHtml(m.description || '暂无描述')}</p>
+              <div class="flex flex-wrap gap-1">
+                ${(m.tags || []).map(t => `<span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">#${escapeHtml(t)}</span>`).join('')}
+              </div>
+              <div class="text-[11px] text-gray-400 space-y-0.5 pt-2 border-t border-gray-100 dark:border-gray-700">
+                <div>作者：${escapeHtml((m.authors || []).join(', ') || '匿名')}${kb ? ` · 包体积 ${escapeHtml(kb)}` : ''}</div>
+                <div>来源：${escapeHtml(m.sourceName || 'GitHub')} · SHA-256 校验</div>
+                ${(m.tables || []).length ? `<div class="truncate">数据表：<code>${escapeHtml(m.tables.join(', '))}</code></div>` : ''}
+                ${(m.permissions || []).length ? `<div class="truncate">注册权限：<code>${escapeHtml(m.permissions.join(', '))}</code></div>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+              ${m.pageUrl ? `<a href="${escapeHtml(m.pageUrl)}" target="_blank" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">打开页面 →</a>` : '<span class="text-[11px] text-gray-400 font-mono">兼容 ' + escapeHtml(m.noldojVersion || '>=2.0.0') + '</span>'}
+              <button onclick="installStoreMod('${escapeHtml(m.modId)}', ${Number(m.sourceId) || 0}, this)" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold ${btnCls}">${btnLabel}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function installStoreMod(modId, sourceId, btnEl) {
+      const origText = btnEl ? btnEl.textContent : '';
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '安装中...'; }
+      try {
+        const res = await apiCall('POST', '/mods/store/install', { modId, sourceId: sourceId || undefined });
+        showToast(res.message || `模组 ${modId} 安装成功`, 'success');
+        await loadModStore(false);
+        if (typeof hydrateModNav === 'function') hydrateModNav();
+      } catch (err) {
+        showToast(err.message || '从商店安装失败', 'error');
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+      }
+    }
+
+    async function openModStoreSourcesModal() {
+      const modal = document.getElementById('modStoreSourcesModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      await loadModStoreSourcesList();
+    }
+
+    function closeModStoreSourcesModal() {
+      const modal = document.getElementById('modStoreSourcesModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function loadModStoreSourcesList() {
+      const box = document.getElementById('modStoreSourcesList');
+      if (!box) return;
+      try {
+        const data = await apiCall('GET', '/mods/store/sources');
+        const list = data.sources || [];
+        if (!list.length) {
+          box.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">暂无商店源，可点击「恢复官方源」。</p>';
+          return;
+        }
+        box.innerHTML = list.map(s => `
+          <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-medium text-gray-900 dark:text-white">${escapeHtml(s.name)}</span>
+                ${s.is_official ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">官方源</span>' : ''}
+                ${s.enabled ? '<span class="text-[11px] text-green-600 dark:text-green-400">已启用</span>' : '<span class="text-[11px] text-gray-400">已停用</span>'}
+              </div>
+              <div class="text-xs font-mono text-gray-500 dark:text-gray-400 truncate mt-0.5">${escapeHtml(s.url)}</div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0 text-xs">
+              <button onclick="toggleModStoreSource(${s.id}, ${!s.enabled})" class="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:opacity-80">${s.enabled ? '停用' : '启用'}</button>
+              <button onclick="deleteModStoreSource(${s.id})" class="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:opacity-80">删除</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-xs text-red-500">${escapeHtml(err.message || '加载失败')}</p>`;
+      }
+    }
+
+    async function addModStoreSource() {
+      const name = (document.getElementById('storeSourceNameInput')?.value || '').trim();
+      const url = (document.getElementById('storeSourceUrlInput')?.value || '').trim();
+      if (!name || !url) return showToast('请填写商店源名称与 GitHub 地址', 'warning');
+      try {
+        await apiCall('POST', '/mods/store/sources', { name, url });
+        document.getElementById('storeSourceNameInput').value = '';
+        document.getElementById('storeSourceUrlInput').value = '';
+        showToast('商店源已添加', 'success');
+        await loadModStoreSourcesList();
+        await loadModStore(true);
+      } catch (err) {
+        showToast(err.message || '添加商店源失败', 'error');
+      }
+    }
+
+    async function toggleModStoreSource(id, enabled) {
+      try {
+        await apiCall('PUT', `/mods/store/sources/${id}`, { enabled });
+        await loadModStoreSourcesList();
+        await loadModStore(true);
+      } catch (err) { showToast(err.message || '切换失败', 'error'); }
+    }
+
+    async function deleteModStoreSource(id) {
+      if (!confirm('确定删除该模组商店源？')) return;
+      try {
+        await apiCall('DELETE', `/mods/store/sources/${id}`);
+        showToast('商店源已删除', 'success');
+        await loadModStoreSourcesList();
+        await loadModStore(true);
+      } catch (err) { showToast(err.message || '删除失败', 'error'); }
+    }
+
+    async function resetOfficialModStoreSource() {
+      try {
+        await apiCall('POST', '/mods/store/sources/reset');
+        showToast('已恢复官方 GitHub 模组商店源', 'success');
+        await loadModStoreSourcesList();
+        await loadModStore(true);
+      } catch (err) { showToast(err.message || '恢复失败', 'error'); }
+    }
+
     // 按当前用户细化权限控制可见的管理标签
     (function initAdminTabsVisibility() {
       const tabPermMap = {
@@ -2464,7 +2667,8 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         tags: ['tag.manage'],
         announcements: ['announcement.manage', 'announcement.manage_all'],
         permissions: ['permission.manage'],
-        mods: ['mod.manage']
+        mods: ['mod.manage'],
+        modstore: ['mod.store']
       };
       let firstVisible = null;
       for (const [tab, perms] of Object.entries(tabPermMap)) {

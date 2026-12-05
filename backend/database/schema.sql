@@ -869,5 +869,16 @@ CREATE TABLE IF NOT EXISTS mods_state (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+-- 内置模组商店源配置（默认指向官方 GitHub 商店仓库 registry.json）
+CREATE TABLE IF NOT EXISTS mod_store_sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  url TEXT UNIQUE NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  is_official INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
 
 
