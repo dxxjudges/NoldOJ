@@ -2,12 +2,13 @@ const jwt = require('jsonwebtoken');
 const config = require('../config/config');
 const db = require('../database/db');
 const { ROLE_HIERARCHY } = require('../utils/roles');
+const { attachUserAccess, hasPermission, hasAnyPermission, getUserPriority, PRESET_DEFINITIONS } = require('../utils/permissions');
 const patRepo = require('../repositories/personalTokens');
 const { isPatToken, verifyHash, parseScopes, PAT_PREFIX_LEN } = require('../utils/personalTokens');
 
 // JWT / 私人令牌统一鉴权中间件
 
-const USER_FIELDS = 'id, username, nickname, role, banned, force_logout_at, submit_lock_exempt';
+const USER_FIELDS = 'id, username, nickname, role, role_id, banned, force_logout_at, submit_lock_exempt';
 
 function authError(status, code, reason, message) {
   const err = new Error(message);
@@ -44,6 +45,7 @@ function resolveJwt(token) {
       throw authError(401, 5, 'ERR_UNAUTHORIZED', 'You have been logged out.');
     }
   }
+  attachUserAccess(user);
   return { user, authType: 'jwt', scopes: null };
 }
 
@@ -65,6 +67,7 @@ function resolvePat(token) {
       throw authError(403, 6, 'ERR_FORBIDDEN', getBannedMessage());
     }
     patRepo.touchLastUsed(row.id); // 内部按 60 秒节流，避免每请求同步写库
+    attachUserAccess(user);
     const scopes = parseScopes(row.scopes);
     return {
       user,
@@ -197,16 +200,46 @@ function requireRole(...roles) {
     if (!req.user) {
       return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
     }
-    // 要求同时满足所有传入角色（取其中最低门槛），user 满足所有额外要求
-    const levels = roles.map(r => ROLE_HIERARCHY.indexOf(r)).filter(i => i >= 0);
-    if (levels.length === 0) return next();
-    const minLevel = Math.min(...levels);
-    const userLevel = ROLE_HIERARCHY.indexOf(req.user.role);
-    if (userLevel < minLevel) {
+    // 兼容按预设层级检查：同时考虑自定义角色的 priority
+    const priorities = roles
+      .filter(r => ROLE_HIERARCHY.includes(r))
+      .map(r => (PRESET_DEFINITIONS[r] ? PRESET_DEFINITIONS[r].priority : 0));
+    if (priorities.length === 0) return next();
+    const minPriority = Math.min(...priorities);
+    const userPriority = getUserPriority(req.user);
+    if (userPriority < minPriority) {
       return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Insufficient permissions.' });
     }
     next();
   };
 }
 
-module.exports = { requireAuth, optionalAuth, requireRole };
+// 细化权限校验中间件：要求用户同时具备全部指定权限点
+function requirePermission(...perms) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
+    }
+    for (const p of perms) {
+      if (!hasPermission(req.user, p)) {
+        return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Insufficient permissions.' });
+      }
+    }
+    next();
+  };
+}
+
+// 细化权限校验中间件：要求用户至少具备指定权限点之一
+function requireAnyPermission(...perms) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
+    }
+    if (!hasAnyPermission(req.user, perms)) {
+      return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Insufficient permissions.' });
+    }
+    next();
+  };
+}
+
+module.exports = { requireAuth, optionalAuth, requireRole, requirePermission, requireAnyPermission };

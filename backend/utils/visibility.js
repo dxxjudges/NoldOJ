@@ -3,10 +3,10 @@
 // 比赛题（is_public=0）与隐藏题只要猜到 id 就能在开赛前提交并回读测试数据。
 // 现统一放在 utils 下，由 problems.js 与 submissions.js 共用。
 const db = require('../database/db');
-const { isStaff } = require('./roles');
+const { hasPermission } = require('./permissions');
 
 function problemVisibilityError(problem, req) {
-  const isManager = !!(req.user && isStaff(req.user.role));
+  const isManager = !!(req.user && hasPermission(req.user, 'problem.view_hidden'));
   if (problem.is_hidden && !isManager) {
     return { code: 6, reason: 'ERR_FORBIDDEN', message: 'Problem is not public.' };
   }

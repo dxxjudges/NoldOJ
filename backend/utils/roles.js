@@ -1,4 +1,6 @@
-// 角色层级共享常量：从低到高。全项目统一引用，避免散落的魔法数组。
+// 角色预设与层级共享常量（原四级权限已升级为 4 套内置预设 + 自定义角色 + 单用户细化权限）
+const { hasPermission, hasAnyPermission, getUserPriority } = require('./permissions');
+
 const ROLE_HIERARCHY = ['user', 'teacher', 'admin', 'su'];
 
 function roleLevel(role) {
@@ -9,34 +11,55 @@ function isValidRole(role) {
   return ROLE_HIERARCHY.includes(role);
 }
 
-// 角色是否属于管理/教师级别（能访问隐藏内容等）
-function isStaff(role) {
-  return role === 'teacher' || role === 'admin' || role === 'su';
+// 兼容判定：角色预设或细化权限是否属于教职工级别
+function isStaff(roleOrUser) {
+  if (roleOrUser && typeof roleOrUser === 'object') {
+    if (roleOrUser.role === 'teacher' || roleOrUser.role === 'admin' || roleOrUser.role === 'su') return true;
+    return hasAnyPermission(roleOrUser, [
+      'problem.view_hidden', 'contest.view_hidden', 'exam.view_hidden',
+      'homework.view_hidden', 'article.view_hidden', 'submission.view_all'
+    ]);
+  }
+  return roleOrUser === 'teacher' || roleOrUser === 'admin' || roleOrUser === 'su';
 }
 
-// 角色是否属于管理员级别（不含 teacher）
-function isAdminOrSu(role) {
-  return role === 'admin' || role === 'su';
+// 兼容判定：角色预设或细化权限是否属于管理员级别
+function isAdminOrSu(roleOrUser) {
+  if (roleOrUser && typeof roleOrUser === 'object') {
+    if (roleOrUser.role === 'admin' || roleOrUser.role === 'su') return true;
+    return hasAnyPermission(roleOrUser, ['user.view_list', 'user.moderate', 'visibility.manage', 'permission.manage']);
+  }
+  return roleOrUser === 'admin' || roleOrUser === 'su';
 }
 
-// 能否管理 target：target 级别必须严格低于操作者，或同级且是自己
+// 能否管理 target：target 优先级必须严格低于操作者，或同级且是自己（兼容自定义角色 priority）
 function canManage(operator, target) {
-  const myLevel = roleLevel(operator.role);
-  const targetLevel = roleLevel(target.role);
+  if (!operator || !target) return false;
+  const myLevel = getUserPriority(operator);
+  const targetLevel = getUserPriority(target);
   if (targetLevel > myLevel) return false;
   if (targetLevel === myLevel && String(target.id) !== String(operator.id)) return false;
   return true;
 }
 
 // 能否查看他人私有数据（成就/看板/收藏）:
-// - 本人始终可看；admin/su 始终可看
+// - 本人始终可看；持有 user.view_list 权限者始终可看
 // - 其余用户仅在目标未开启对应 hide_* 开关时可见
-// hideField 为目标用户行中的 hide 开关列名（如 'hide_achievements'）
 function canViewUserData(operator, target, hideField) {
   if (!operator || !target) return false;
   if (String(operator.id) === String(target.id)) return true;
-  if (isAdminOrSu(operator.role)) return true;
+  if (hasPermission(operator, 'user.view_list')) return true;
   return !target[hideField];
 }
 
-module.exports = { ROLE_HIERARCHY, roleLevel, isValidRole, isStaff, isAdminOrSu, canManage, canViewUserData };
+module.exports = {
+  ROLE_HIERARCHY,
+  roleLevel,
+  isValidRole,
+  isStaff,
+  isAdminOrSu,
+  canManage,
+  canViewUserData,
+  hasPermission,
+  hasAnyPermission
+};

@@ -63,11 +63,11 @@ function resolveFreeze(exam, nowMs = Date.now()) {
   return { frozen: false, freeze_at: null, source: null };
 }
 
-// 时间窗门禁：开考前/结束后禁止作答（教师/管理员放行）；返回 403 文案或 null
+// 时间窗门禁：开考前/结束后禁止作答（持有 exam.view_hidden 或教师/管理员放行）；返回 403 文案或 null
 function checkExamWindow(exam, user, nowMs = Date.now()) {
   const state = examWindowState(exam, nowMs);
   if (!state || state === 'running') return null;
-  if (['teacher', 'admin', 'su'].includes(user.role)) return null;
+  if (user && (user.isSuper || (user.permissionSet && user.permissionSet.has('exam.view_hidden')) || ['teacher', 'admin', 'su'].includes(user.role))) return null;
   return state === 'not_started' ? '考试尚未开始。' : '考试已结束。';
 }
 

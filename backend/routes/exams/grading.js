@@ -1,6 +1,6 @@
 // routes/exams/grading.js —— 批改试卷（教师人工批改 + AI 批改辅助）
 const express = require('express');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
 const repo = require('../../repositories/exams');
 
 const { sendNotFound } = require('../../utils/apiErrors');
@@ -9,7 +9,7 @@ const { logError } = require('../../utils/logger');
 const router = express.Router();
 
 // 批改试卷（教师或 AI）
-router.post('/:id/grade/:sid', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/grade/:sid', requireAuth, requirePermission('exam.grade'), (req, res) => {
   const submission = repo.findSubmissionInExam(req.params.sid, req.params.id);
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');
@@ -51,7 +51,7 @@ router.post('/:id/grade/:sid', requireAuth, requireRole('teacher'), (req, res) =
 });
 
 // AI 批改试卷
-router.post('/:id/ai-grade/:sid', requireAuth, requireRole('teacher'), async (req, res) => {
+router.post('/:id/ai-grade/:sid', requireAuth, requirePermission('exam.grade'), async (req, res) => {
   const submission = repo.findSubmissionInExam(req.params.sid, req.params.id);
   if (!submission) {
     return sendNotFound(res, 'Submission not found.');

@@ -1,8 +1,8 @@
 // routes/homeworks/answers.js —— 逐题提交 / 批改 / 作答列表
 const express = require('express');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
 const { createRateLimit } = require('../../middleware/ratelimit');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 const { clampInt, normalizeAnswer } = require('../exams/helpers');
 const repo = require('../../repositories/homeworks');
 const { guardHomework, homeworkWindowError } = require('./crud');
@@ -20,7 +20,7 @@ router.post('/:id/questions/:qid/submit', requireAuth, submitLimit, (req, res) =
   const ctx = guardHomework(req, res);
   if (!ctx) return;
   const { homework } = ctx;
-  const staff = isStaff(req.user.role);
+  const staff = hasPermission(req.user, 'homework.view_hidden');
 
   const winMsg = homeworkWindowError(homework, req.user);
   if (winMsg) {
@@ -105,7 +105,7 @@ router.post('/:id/questions/:qid/submit', requireAuth, submitLimit, (req, res) =
 });
 
 // 教师查看某题作答（可过滤 pending/graded）
-router.get('/:id/questions/:qid/answers', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/questions/:qid/answers', requireAuth, requirePermission('homework.grade'), (req, res) => {
   const homework = repo.getHomework(req.params.id);
   if (!homework) return sendNotFound(res, 'Homework not found.');
   const question = repo.getQuestion(req.params.qid);
@@ -120,7 +120,7 @@ router.get('/:id/questions/:qid/answers', requireAuth, requireRole('teacher'), (
 });
 
 // 教师批改主观题
-router.put('/:id/answers/:aid/grade', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/answers/:aid/grade', requireAuth, requirePermission('homework.grade'), (req, res) => {
   const homework = repo.getHomework(req.params.id);
   if (!homework) return sendNotFound(res, 'Homework not found.');
   const answer = repo.findAnswerById(req.params.aid);
@@ -141,7 +141,7 @@ router.put('/:id/answers/:aid/grade', requireAuth, requireRole('teacher'), (req,
 });
 
 // 教师批改总览：列出该作业的作答（默认只看待批改）
-router.get('/:id/grading', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/grading', requireAuth, requirePermission('homework.grade'), (req, res) => {
   const homework = repo.getHomework(req.params.id);
   if (!homework) return sendNotFound(res, 'Homework not found.');
   const limit = clampInt(req.query.limit, 1, 500, 100);

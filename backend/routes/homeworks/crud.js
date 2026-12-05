@@ -1,11 +1,11 @@
 // routes/homeworks/crud.js —— 作业列表 / 详情 / 创建 / 更新 / 删除
 const express = require('express');
-const { requireAuth, requireRole, optionalAuth } = require('../../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../../middleware/auth');
 const { parsePageLimit } = require('../../utils/pagination');
 const { sanitizeText } = require('../../utils/securityHelpers');
 const { normalizeHomeworkTime, validateHomeworkWindow, homeworkWindowState } = require('../../utils/homeworkWindow');
 const { visibilityFilterFor, visibilityDeniedMessage, canView } = require('../_visibility');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 const repo = require('../../repositories/homeworks');
 
 const { sendNotFound, sendForbidden } = require('../../utils/apiErrors');
@@ -18,7 +18,7 @@ const QUESTION_TYPES = ['choice', 'true_false', 'fill_blank', 'long_answer', 'pr
 function homeworkWindowError(homework, user) {
   const state = homeworkWindowState(homework);
   if (!state || state === 'running') return null;
-  if (user && isStaff(user.role)) return null;
+  if (user && hasPermission(user, 'homework.view_hidden')) return null;
   return state === 'not_started' ? '作业尚未开始。' : '作业已截止。';
 }
 
@@ -29,7 +29,7 @@ function guardHomework(req, res) {
     sendNotFound(res, 'Homework not found.');
     return null;
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'homework.view_hidden');
   if (homework.is_hidden && !staff) {
     res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Homework not found.' });
     return null;
@@ -106,7 +106,7 @@ function parseWindow(body) {
 router.get('/', optionalAuth, (req, res) => {
   const { page = 1, limit = 20, search = '' } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 20, 100);
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'homework.view_hidden');
   const { total, homeworks } = repo.listHomeworks({
     isStaff: staff,
     search: String(search || ''),
@@ -169,7 +169,7 @@ router.get('/:id', optionalAuth, (req, res) => {
 });
 
 // 创建
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('homework.manage'), (req, res) => {
   const { title, description, pass_score, is_public, is_hidden, leaderboard_enabled, stats_public, questions } = req.body || {};
   if (!title || !String(title).trim()) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'title is required.' });
@@ -199,7 +199,7 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 更新
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('homework.manage'), (req, res) => {
   const homework = repo.getHomework(req.params.id);
   if (!homework) {
     return sendNotFound(res, 'Homework not found.');
@@ -246,7 +246,7 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 删除
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('homework.manage'), (req, res) => {
   const homework = repo.getHomework(req.params.id);
   if (!homework) {
     return sendNotFound(res, 'Homework not found.');

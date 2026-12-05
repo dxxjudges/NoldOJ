@@ -1,7 +1,7 @@
 const express = require('express');
 const discussionsRepo = require('../repositories/discussions');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
-const { isAdminOrSu } = require('../utils/roles');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
+const { hasPermission } = require('../utils/permissions');
 const { buildUpdates } = require('../utils/db');
 const { sanitizeText } = require('../utils/securityHelpers');
 
@@ -23,12 +23,12 @@ router.get('/:id', optionalAuth, (req, res) => {
     const contest = discussionsRepo.getContestMeta(disc.contest_id);
     if (contest) {
       // 10.3: 隐藏比赛相关讨论仅 staff 可见
-      if (contest.is_hidden && (!req.user || !['admin', 'su', 'teacher'].includes(req.user.role))) {
+      if (contest.is_hidden && (!req.user || !hasPermission(req.user, 'contest.view_hidden'))) {
         return sendNotFound(res, 'Discussion not found.');
       }
       if (new Date(contest.end_time).getTime() > Date.now() && !disc.is_official) {
         // 比赛进行中且非官方公告，普通用户不可见
-        if (!req.user || !['admin', 'su', 'teacher'].includes(req.user.role)) {
+        if (!req.user || !hasPermission(req.user, 'contest.view_hidden')) {
           return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '比赛进行中暂不开放讨论。' });
         }
       }
@@ -81,7 +81,7 @@ router.post('/', requireAuth, (req, res) => {
   // 10.3: 隐藏比赛不允许普通用户创建讨论
   if (contest_id) {
     const c = discussionsRepo.getContestHidden(contest_id);
-    if (c && c.is_hidden && !['admin', 'su', 'teacher'].includes(req.user.role)) {
+    if (c && c.is_hidden && !hasPermission(req.user, 'contest.view_hidden')) {
       return sendNotFound(res, 'Contest not found.');
     }
   }
@@ -89,12 +89,12 @@ router.post('/', requireAuth, (req, res) => {
   if (contest_id) {
     const contest = discussionsRepo.getContestEndTime(contest_id);
     if (contest && new Date(contest.end_time).getTime() > Date.now()) {
-      if (!['admin', 'su', 'teacher'].includes(req.user.role)) {
+      if (!hasPermission(req.user, 'contest.view_hidden')) {
         return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '比赛进行中暂不开放讨论。' });
       }
     }
   }
-  const isOfficial = ['admin', 'su', 'teacher'].includes(req.user.role) ? (req.body.is_official ? 1 : 0) : 0;
+  const isOfficial = hasPermission(req.user, 'discussion.moderate') ? (req.body.is_official ? 1 : 0) : 0;
   const result = discussionsRepo.insert(
     problem_id || null, contest_id || null, sanitizeText(title).trim(), sanitizeText(content).trim(), req.user.id, isOfficial
   );
@@ -108,11 +108,11 @@ router.put('/:id', requireAuth, (req, res) => {
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');
   }
-  if (req.user.id !== disc.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== disc.author_id && !hasPermission(req.user, 'discussion.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot edit others\' discussions.' });
   }
   // 锁定后作者不得再改（与回复 PUT /:id 的处理保持一致），否则锁定形同虚设
-  if (disc.locked && !['admin', 'su', 'teacher'].includes(req.user.role)) {
+  if (disc.locked && !hasPermission(req.user, 'discussion.moderate')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '讨论已被锁定' });
   }
   const { title, content } = req.body;
@@ -140,7 +140,7 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');
   }
-  if (req.user.id !== disc.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== disc.author_id && !hasPermission(req.user, 'discussion.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete others\' discussions.' });
   }
   discussionsRepo.deleteReplies(disc.id);
@@ -154,7 +154,7 @@ router.post('/:id/replies', requireAuth, (req, res) => {
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');
   }
-  if (disc.locked && !['admin', 'su', 'teacher'].includes(req.user.role)) {
+  if (disc.locked && !hasPermission(req.user, 'discussion.moderate')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '该讨论已锁定。' });
   }
   const { content, parent_id } = req.body;
@@ -208,7 +208,7 @@ router.delete('/:id/replies/:rid', requireAuth, (req, res) => {
   if (!reply) {
     return sendNotFound(res, 'Reply not found.');
   }
-  if (req.user.id !== reply.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== reply.author_id && !hasPermission(req.user, 'discussion.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete others\' replies.' });
   }
   // 级联删除该回复的所有直接子回复
@@ -218,7 +218,7 @@ router.delete('/:id/replies/:rid', requireAuth, (req, res) => {
 });
 
 // 置顶/取消置顶（admin/teacher）
-router.put('/:id/pin', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/pin', requireAuth, requirePermission('discussion.moderate'), (req, res) => {
   const disc = discussionsRepo.get(req.params.id);
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');
@@ -230,7 +230,7 @@ router.put('/:id/pin', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 锁定/解锁（admin/teacher）
-router.put('/:id/lock', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/lock', requireAuth, requirePermission('discussion.moderate'), (req, res) => {
   const disc = discussionsRepo.get(req.params.id);
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');
@@ -242,7 +242,7 @@ router.put('/:id/lock', requireAuth, requireRole('teacher'), (req, res) => {
 });
 
 // 设置/取消官方标记（admin/teacher）
-router.put('/:id/official', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/official', requireAuth, requirePermission('discussion.moderate'), (req, res) => {
   const disc = discussionsRepo.get(req.params.id);
   if (!disc) {
     return sendNotFound(res, 'Discussion not found.');

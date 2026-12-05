@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
 const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
@@ -15,7 +15,7 @@ const { logError } = require('../../utils/logger');
 
 const router = express.Router();
 
-router.post('/:id/testdata', requireAuth, requireRole('teacher'), upload.array('files', 100), (req, res) => {
+router.post('/:id/testdata', requireAuth, requirePermission('problem.testdata'), upload.array('files', 100), (req, res) => {
   // 清理 multer 临时文件（含异常路径），避免磁盘残留
   const cleanupFiles = () => {
     if (!req.files) return;
@@ -74,7 +74,7 @@ router.post('/:id/testdata', requireAuth, requireRole('teacher'), upload.array('
   }
 });
 
-router.post('/:id/testdata-zip', requireAuth, requireRole('teacher'), upload.single('file'), (req, res) => {
+router.post('/:id/testdata-zip', requireAuth, requirePermission('problem.testdata'), upload.single('file'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -225,7 +225,7 @@ router.post('/:id/testdata-zip', requireAuth, requireRole('teacher'), upload.sin
   }
 });
 
-router.get('/:id/testdata', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/testdata', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -274,7 +274,7 @@ router.get('/:id/testdata', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(result);
 });
 
-router.post('/:id/testcases', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/testcases', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -303,7 +303,7 @@ router.post('/:id/testcases', requireAuth, requireRole('teacher'), (req, res) =>
   res.json({ message: `Added ${count} test case(s).` });
 });
 
-router.delete('/:id/testcases', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/testcases', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -312,7 +312,7 @@ router.delete('/:id/testcases', requireAuth, requireRole('teacher'), (req, res) 
   res.json({ message: 'All test cases deleted.' });
 });
 
-router.get('/:id/groups', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/groups', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -325,7 +325,7 @@ router.get('/:id/groups', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(result);
 });
 
-router.post('/:id/groups', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/groups', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -346,7 +346,7 @@ router.post('/:id/groups', requireAuth, requireRole('teacher'), (req, res) => {
   res.status(201).json({ ...group, dependency: JSON.parse(group.dependency || '[]') });
 });
 
-router.put('/:id/groups/:gid', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/groups/:gid', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const group = repo.getTestGroupOfProblem(req.params.id, req.params.gid);
   if (!group) {
     return sendNotFound(res, 'Group not found.');
@@ -367,7 +367,7 @@ router.put('/:id/groups/:gid', requireAuth, requireRole('teacher'), (req, res) =
   res.json({ ...updated, dependency: JSON.parse(updated.dependency || '[]') });
 });
 
-router.delete('/:id/groups/:gid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/groups/:gid', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const group = repo.getTestGroupOfProblem(req.params.id, req.params.gid);
   if (!group) {
     return sendNotFound(res, 'Group not found.');
@@ -386,7 +386,7 @@ router.delete('/:id/groups/:gid', requireAuth, requireRole('teacher'), (req, res
   res.json({ message: 'Group deleted.' });
 });
 
-router.put('/:id/scoring-script', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/scoring-script', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -396,7 +396,7 @@ router.put('/:id/scoring-script', requireAuth, requireRole('teacher'), (req, res
   res.json({ message: 'Scoring script updated.' });
 });
 
-router.put('/:id/testcases/:tcid/group', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/testcases/:tcid/group', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const tc = repo.getTestCase(req.params.id, req.params.tcid);
   if (!tc) {
     return sendNotFound(res, 'Test case not found.');
@@ -406,7 +406,7 @@ router.put('/:id/testcases/:tcid/group', requireAuth, requireRole('teacher'), (r
   res.json({ message: 'Test case updated.' });
 });
 
-router.put('/:id/testcases/:tcid', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/testcases/:tcid', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const tc = repo.getTestCase(req.params.id, req.params.tcid);
   if (!tc) {
     return sendNotFound(res, 'Test case not found.');
@@ -428,7 +428,7 @@ router.put('/:id/testcases/:tcid', requireAuth, requireRole('teacher'), (req, re
   res.json({ message: 'Test case updated.' });
 });
 
-router.delete('/:id/testcases/:tcid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/testcases/:tcid', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const tc = repo.getTestCase(req.params.id, req.params.tcid);
   if (!tc) {
     return sendNotFound(res, 'Test case not found.');
@@ -437,7 +437,7 @@ router.delete('/:id/testcases/:tcid', requireAuth, requireRole('teacher'), (req,
   res.json({ message: 'Test case deleted.' });
 });
 
-router.put('/:id/batch-testcases', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id/batch-testcases', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');

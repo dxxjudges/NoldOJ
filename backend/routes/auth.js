@@ -10,6 +10,7 @@ const { generateCaptcha, verifyCaptcha } = require('../services/captcha');
 const { generateAccessToken, generateRefreshToken } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
 const { sanitizeText } = require('../utils/securityHelpers');
+const { resolveUserAccess } = require('../utils/permissions');
 
 const { sendNotFound } = require('../utils/apiErrors');
 
@@ -162,9 +163,23 @@ router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
 
   setRefreshCookie(res, refreshToken);
 
+  const access = resolveUserAccess(user);
   res.json({
     access_token: accessToken,
-    user: { id: user.id, username: user.username, nickname: user.nickname, role: user.role, rating: user.rating, preferred_language: user.preferred_language || '' }
+    user: {
+      id: user.id,
+      username: user.username,
+      nickname: user.nickname,
+      role: user.role,
+      role_id: user.role_id || access.roleInfo.id,
+      role_slug: access.roleInfo.slug,
+      role_name: access.roleInfo.name,
+      role_priority: access.roleInfo.priority,
+      is_super: access.isSuper,
+      permissions: access.permissions,
+      rating: user.rating,
+      preferred_language: user.preferred_language || ''
+    }
   });
 });
 
@@ -224,9 +239,23 @@ router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha,
 
   setRefreshCookie(res, refreshToken);
 
+  const regAccess = resolveUserAccess({ id: newId, role: 'user', role_id: null });
   res.status(201).json({
     access_token: accessToken,
-    user: { id: newId, username, nickname: safeNickname, role: 'user', rating: 1500, preferred_language: '' }
+    user: {
+      id: newId,
+      username,
+      nickname: safeNickname,
+      role: 'user',
+      role_id: regAccess.roleInfo.id,
+      role_slug: regAccess.roleInfo.slug,
+      role_name: regAccess.roleInfo.name,
+      role_priority: regAccess.roleInfo.priority,
+      is_super: false,
+      permissions: regAccess.permissions,
+      rating: 1500,
+      preferred_language: ''
+    }
   });
 });
 

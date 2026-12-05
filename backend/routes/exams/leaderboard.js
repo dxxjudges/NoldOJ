@@ -1,5 +1,6 @@
 // routes/exams/leaderboard.js —— 试卷排行榜（完成门槛 + 封榜过滤 + 最佳一次尝试）
 const express = require('express');
+const { hasPermission } = require('../../utils/permissions');
 const { optionalAuth } = require('../../middleware/auth');
 const { fromSqliteUtc, toSqliteUtc, resolveFreeze } = require('../../utils/examWindow');
 const { pickBestAttempts, compareByScore, buildStandings } = require('../../utils/standings');
@@ -17,7 +18,7 @@ router.get('/:id/leaderboard', optionalAuth, (req, res) => {
   if (!exam) {
     return sendNotFound(res, 'Exam not found.');
   }
-  const staff = !!req.user && ['teacher', 'admin', 'su'].includes(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'exam.view_hidden');
   if (exam.is_hidden && !staff) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });
   }

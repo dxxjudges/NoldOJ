@@ -1,6 +1,7 @@
 const express = require('express');
 const ideRepo = require('../repositories/ide');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
+const { hasPermission } = require('../utils/permissions');
 const { createRateLimit } = require('../middleware/ratelimit');
 const { requireSubmissionsEnabled } = require('../middleware/submissionGuard');
 const config = require('../config/config');
@@ -87,7 +88,7 @@ router.get('/run/:id', optionalAuth, (req, res) => {
   if (!req.user) {
     return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
   }
-  if (run.user_id !== req.user.id && req.user.role !== 'su') {
+  if (run.user_id !== req.user.id && !hasPermission(req.user, 'ide.view_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Access denied.' });
   }
   res.json({

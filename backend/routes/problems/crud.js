@@ -2,7 +2,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
 const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
@@ -14,7 +14,7 @@ const { logError } = require('../../utils/logger');
 
 const router = express.Router();
 
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('problem.create'), (req, res) => {
   const { title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, sample_input, sample_output, subtask_mode, difficulty, is_hidden } = req.body;
   if (!title) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
@@ -66,7 +66,7 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
   res.status(201).json(problem);
 });
 
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -135,7 +135,7 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(updated);
 });
 
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('problem.delete'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -170,7 +170,7 @@ router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
 // 题目重编号（admin/su）：将题目 id 改到指定的空位置。
 // 需要同步所有引用 problem_id 的表 + 磁盘 testdata 目录，全在事务内完成。
 // 使用 defer_foreign_keys 将外键校验推迟到 COMMIT（SQLite 3.23+，node:sqlite 自带新版）。
-router.put('/:id/reindex', requireAuth, requireRole('admin'), (req, res) => {
+router.put('/:id/reindex', requireAuth, requirePermission('problem.reindex'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');

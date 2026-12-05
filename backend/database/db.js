@@ -132,6 +132,7 @@ async function initDB() {
   if (!cols.includes('hide_favorites')) sqlDb.exec("ALTER TABLE users ADD COLUMN hide_favorites INTEGER DEFAULT 0");
   if (!cols.includes('preferred_language')) sqlDb.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT DEFAULT ''");
   if (!cols.includes('force_logout_at')) sqlDb.exec("ALTER TABLE users ADD COLUMN force_logout_at TEXT DEFAULT ''");
+  if (!cols.includes('role_id')) sqlDb.exec('ALTER TABLE users ADD COLUMN role_id INTEGER DEFAULT NULL');
 
   const probCols = tableCols('problems');
   if (!probCols.includes('provider')) sqlDb.exec("ALTER TABLE problems ADD COLUMN provider TEXT DEFAULT ''");
@@ -861,6 +862,32 @@ async function initDB() {
   )`);
   sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_pat_prefix ON personal_access_tokens(token_prefix)');
   sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_pat_user ON personal_access_tokens(user_id)');
+
+  // 细化权限管理：roles（4 套内置预设 + 自定义角色）与 user_permission_overrides（单用户覆盖）
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS roles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    is_preset INTEGER DEFAULT 0,
+    is_super INTEGER DEFAULT 0,
+    priority INTEGER DEFAULT 0,
+    permissions TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+  )`);
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS user_permission_overrides (
+    user_id INTEGER NOT NULL,
+    permission TEXT NOT NULL,
+    effect TEXT NOT NULL CHECK(effect IN ('grant', 'deny')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, permission),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_user_perm_overrides_user ON user_permission_overrides(user_id)');
+
+  const { seedPresetRoles } = require('../utils/permissions');
+  seedPresetRoles(sqlDb);
 
   return sqlDb;
 }

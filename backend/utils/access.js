@@ -9,8 +9,16 @@
 //
 // 本模块只做判定，不改数据；可见性的写入口在路由层（仅管理员，见 canManageVisibility）。
 const db = require('../database/db');
-const { isStaff, isAdminOrSu } = require('./roles');
+const { hasPermission } = require('./permissions');
 const { RESOURCE_TABLES, RESOURCE_TYPES, listResourceGroupIds } = require('../repositories/resourceAccess');
+
+const RESOURCE_VIEW_HIDDEN_PERM = {
+  problem: 'problem.view_hidden',
+  contest: 'contest.view_hidden',
+  exam: 'exam.view_hidden',
+  homework: 'homework.view_hidden',
+  problem_set: 'problem_set.manage'
+};
 
 // 资源类型 → 视图名的同值映射（与 RESOURCE_TYPES 一一对应）
 const VIEW_TYPES = RESOURCE_TYPES.reduce((acc, type) => {
@@ -44,8 +52,11 @@ function tableForType(type) {
   return table;
 }
 
-function isStaffUser(user) {
-  return !!(user && isStaff(user.role));
+function canBypassVisibility(user, type) {
+  if (!user) return false;
+  const perm = RESOURCE_VIEW_HIDDEN_PERM[type];
+  if (perm) return hasPermission(user, perm);
+  return hasPermission(user, 'visibility.manage');
 }
 
 // 用户已加入的组：成员关系一次取回，避免逐实体查库
@@ -55,14 +66,14 @@ function groupIdsOfUser(userId) {
 }
 
 // 单实体可见性：实体不存在视为不可见；public 全体可见；groups 需登录且在绑定组内
-// teacher/admin/su 放行（见文件头审计说明）
+// 持有对应资源 view_hidden 权限者放行
 function canViewResource(user, type, resourceId) {
   const table = tableForType(type);
   const row = db.prepare(`SELECT visibility FROM ${table} WHERE id = ?`).get(resourceId);
   if (!row) return false;
   if (row.visibility !== 'groups') return true;
   if (!user) return false;
-  if (isStaffUser(user)) return true;
+  if (canBypassVisibility(user, type)) return true;
   return !!db.prepare(`
     SELECT 1 FROM resource_group_access rga
     JOIN user_groups ug ON ug.group_id = rga.group_id
@@ -88,11 +99,11 @@ function visibilitySqlCondition(type, alias, { userId, staff } = {}) {
   return { sql: `(${publicCond} OR ${existsCond})`, params: [type, userId] };
 }
 
-// 兜底过滤：列表已把实体行取出来时，按 ids 批量剔除不可见项（staff 原样返回）
+// 兜底过滤：列表已把实体行取出来时，按 ids 批量剔除不可见项（有 view_hidden 权限原样返回）
 function filterViewableIds(type, ids, user) {
   const list = Array.from(ids || []);
   if (list.length === 0) return [];
-  if (isStaffUser(user)) return list;
+  if (canBypassVisibility(user, type)) return list;
   const placeholders = list.map(() => '?').join(',');
   const rows = db.prepare(`SELECT id, visibility FROM ${tableForType(type)} WHERE id IN (${placeholders})`).all(...list);
   const visibility = new Map(rows.map(r => [r.id, r.visibility]));
@@ -113,12 +124,12 @@ function filterViewableIds(type, ids, user) {
   });
 }
 
-// 谁能改可见性：仅管理员（su/admin）
+// 谁能改可见性：持有 visibility.manage 权限者
 function canManageVisibility(user) {
-  return !!(user && isAdminOrSu(user.role));
+  return !!(user && hasPermission(user, 'visibility.manage'));
 }
 
 module.exports = {
   RESOURCE_TYPES, VIEW_TYPES, viewTypeOf, tableForType,
-  canViewResource, visibilitySqlCondition, filterViewableIds, canManageVisibility
+  canViewResource, canBypassVisibility, visibilitySqlCondition, filterViewableIds, canManageVisibility
 };

@@ -212,6 +212,7 @@ async function main() {
   const notebookRoutes = require('../routes/notebook');
   const dailyRoutes = require('../routes/daily');
   const messageRoutes = require('../routes/messages');
+  const permissionRoutes = require('../routes/permissions');
 
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/problems', problemRoutes);
@@ -243,6 +244,7 @@ async function main() {
   app.use('/api/v1/notebook', notebookRoutes);
   app.use('/api/v1/daily', dailyRoutes);
   app.use('/api/v1/messages', messageRoutes);
+  app.use('/api/v1/permissions', permissionRoutes);
 
   const routeList = [
     ['/api/v1/auth', '认证'],
@@ -270,6 +272,7 @@ async function main() {
     ['/api/v1/notebook', '错题本'],
     ['/api/v1/daily', '每日一题'],
     ['/api/v1/messages', '私信'],
+    ['/api/v1/permissions', '细化权限管理'],
   ];
   logInfo('ROUTER', `Registered ${routeList.length} route groups:`);
   for (const [path, name] of routeList) {

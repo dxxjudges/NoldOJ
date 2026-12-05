@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
-const { requireAuth, requireRole, optionalAuth } = require('../../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../../middleware/auth');
 const { parsePageLimit } = require('../../utils/pagination');
 // 题目可见性校验与提交接口共用（原为本文件私有，导致 POST /submissions 绕过校验）
 const { problemVisibilityError } = require('../../utils/visibility');
@@ -49,7 +49,7 @@ router.get('/:id/discussions', optionalAuth, (req, res) => {
 
 // 功能10：发起查重（admin/teacher，异步）
 // POST /api/v1/problems/:id/plagiarism-check  返回 {task_id}
-router.post('/:id/plagiarism-check', requireAuth, requireRole('teacher'), plagiarismRateLimit, (req, res) => {
+router.post('/:id/plagiarism-check', requireAuth, requirePermission('plagiarism.manage'), plagiarismRateLimit, (req, res) => {
   const problem = repo.getProblemId(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -61,7 +61,7 @@ router.post('/:id/plagiarism-check', requireAuth, requireRole('teacher'), plagia
 
 // 功能10：获取题目最近一次查重报告
 // GET /api/v1/problems/:id/plagiarism-report
-router.get('/:id/plagiarism-report', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/plagiarism-report', requireAuth, requirePermission('plagiarism.manage'), (req, res) => {
   const { getLatestTaskForProblem } = require('../../services/plagiarism');
   const task = getLatestTaskForProblem(parseInt(req.params.id));
   if (!task) {
@@ -73,7 +73,7 @@ router.get('/:id/plagiarism-report', requireAuth, requireRole('teacher'), (req, 
 // 功能12：AI 智能测试点生成器（teacher+）
 // POST /api/v1/problems/:id/ai-testdata
 // body: { samples: 3, edge_cases: 3 }  生成普通样例 + 边界测试点并写入 test_cases
-router.post('/:id/ai-testdata', requireAuth, requireRole('teacher'), aiTestdataRateLimit, async (req, res) => {
+router.post('/:id/ai-testdata', requireAuth, requirePermission('problem.testdata'), aiTestdataRateLimit, async (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -136,7 +136,7 @@ router.post('/:id/ai-testdata', requireAuth, requireRole('teacher'), aiTestdataR
 // 功能14：导出题目（JSON/ZIP，teacher+）
 // GET /api/v1/problems/:id/export?format=json|zip
 // 返回完整题目数据（含测试点/标签/分组），zip 模式附带 .in/.out 文件供重新导入
-router.get('/:id/export', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/export', requireAuth, requirePermission('problem.export'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
@@ -221,7 +221,7 @@ router.get('/:id/export', requireAuth, requireRole('teacher'), (req, res) => {
 
 // 功能15：导入题目（JSON 或 ZIP，teacher+）
 // POST /api/v1/problems/import  multipart file=problem.json|problem.zip
-router.post('/import', requireAuth, requireRole('teacher'), upload.single('file'), (req, res) => {
+router.post('/import', requireAuth, requirePermission('problem.create'), upload.single('file'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No file uploaded.' });
   }

@@ -1,9 +1,9 @@
 const express = require('express');
 const contestsRepo = require('../repositories/contests');
 const { makeVisibilityRouter, visibilityFilterFor, visibilityDeniedMessage, canView } = require('./_visibility');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { parsePageLimit } = require('../utils/pagination');
-const { isStaff } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 const { buildUpdates } = require('../utils/db');
 const { buildUserProblemMap, mergeBest, acceptedTotals, compareByScore, buildStandings, standingsPayload } = require('../utils/standings');
 const { sendCsv } = require('../utils/csv');
@@ -139,7 +139,7 @@ router.get('/', optionalAuth, (req, res) => {
   const params = [];
   const fuzzy = search ? '%' + search.replace(/\s+/g, '') + '%' : null;
   // 隐藏比赛仅对 teacher/admin/su 可见
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   if (!staff) {
     where = 'WHERE c.is_hidden = 0';
     // 实体可见性（用户组）：staff 条件为空 → 不过滤；其余按 public ∪ 命中绑定组过滤
@@ -165,14 +165,14 @@ router.get('/:id', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Contest not found.');
   }
   // 隐藏比赛仅对管理角色可见
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Contest not found.' });
   }
   // 实体可见性（用户组）：visibility='groups' 的比赛仅绑定组成员与 staff 可见
   if (!canView(req, 'contest', contest.id)) {
     return sendForbidden(res, visibilityDeniedMessage('contest'));
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   let problems;
   const hiddenFilter = staff ? '' : ' AND p.is_hidden = 0';
   if (staff) {
@@ -191,7 +191,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   res.json({ ...contest, problems, participant_count: participantCount });
 });
 
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const { title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public, team_mode, max_team_size } = req.body;
   if (!title || !start_time || !end_time) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'title, start_time, and end_time are required.' });
@@ -209,7 +209,7 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
   res.status(201).json(contest);
 });
 
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -246,7 +246,7 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(updated);
 });
 
-router.post('/:id/problems', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/problems', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -268,7 +268,7 @@ router.post('/:id/problems', requireAuth, requireRole('teacher'), (req, res) => 
   res.status(201).json({ message: 'Problem added to contest.' });
 });
 
-router.delete('/:id/problems/:pid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/problems/:pid', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -281,7 +281,7 @@ router.delete('/:id/problems/:pid', requireAuth, requireRole('teacher'), (req, r
   res.json({ message: 'Problem removed from contest.' });
 });
 
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -291,7 +291,7 @@ router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json({ message: 'Contest deleted.' });
 });
 
-router.post('/:id/invite', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/:id/invite', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -330,7 +330,7 @@ router.post('/:id/join', requireAuth, (req, res) => {
     return sendNotFound(res, 'Contest not found.');
   }
   // 10.3: 隐藏比赛不允许普通用户报名（仅 staff 可见/可操作）
-  if (contest.is_hidden && !isStaff(req.user.role)) {
+  if (contest.is_hidden && !hasPermission(req.user, 'contest.view_hidden')) {
     return sendNotFound(res, 'Contest not found.');
   }
   // 实体可见性（用户组）：组外用户不得报名（否则可借参赛名单探测组内比赛）
@@ -352,7 +352,7 @@ function contestTeamError(req, res) {
     sendNotFound(res, 'Contest not found.');
     return null;
   }
-  if (contest.is_hidden && !isStaff(req.user.role)) {
+  if (contest.is_hidden && !hasPermission(req.user, 'contest.view_hidden')) {
     sendNotFound(res, 'Contest not found.');
     return null;
   }
@@ -444,14 +444,14 @@ router.get('/:id/teams/mine', requireAuth, (req, res) => {
 router.get('/:id/teams', optionalAuth, (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) return sendNotFound(res, 'Contest not found.');
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return sendNotFound(res, 'Contest not found.');
   }
   if (!canView(req, 'contest', contest.id)) {
     return sendForbidden(res, visibilityDeniedMessage('contest'));
   }
   if (!contest.team_mode) return res.json({ team_mode: false, max_team_size: 0, teams: [] });
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   const myTeam = req.user ? contestsRepo.findUserTeam(contest.id, req.user.id) : null;
   const teams = contestsRepo.listTeams(contest.id).map((t) => {
     const member = req.user ? contestsRepo.teamMembers(t.id).find((m) => m.user_id === req.user.id) : null;
@@ -491,14 +491,14 @@ router.delete('/:id/teams/:tid', requireAuth, (req, res) => {
   if (!team || team.contest_id !== contest.id) {
     return sendNotFound(res, 'Team not found.');
   }
-  if (team.owner_id !== req.user.id && !isStaff(req.user.role)) {
+  if (team.owner_id !== req.user.id && !hasPermission(req.user, 'contest.view_hidden')) {
     return sendForbidden(res, 'Only the team owner can dissolve this team.');
   }
   contestsRepo.deleteTeam(team.id);
   res.json({ message: '队伍已解散。' });
 });
 
-router.get('/:id/participants', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/participants', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -507,7 +507,7 @@ router.get('/:id/participants', requireAuth, requireRole('teacher'), (req, res) 
   res.json({ total: participants.length, participants });
 });
 
-router.delete('/:id/participants/:uid', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id/participants/:uid', requireAuth, requirePermission('contest.manage'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -522,7 +522,7 @@ router.get('/:id/leaderboard', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Contest not found.');
   }
   // 10.3: 隐藏比赛排行榜仅 staff 可见
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return sendNotFound(res, 'Contest not found.');
   }
   // 实体可见性（用户组）：组外用户不得读榜（含题目 id 与排名）
@@ -535,7 +535,7 @@ router.get('/:id/leaderboard', optionalAuth, (req, res) => {
   const freezeAtIso = freezeAt ? freezeAt.toISOString() : null;
 
   // 仅参赛者可查看完整排行榜；教师/管理员/站长放行；非参赛者只返回冻结状态，不泄露排名
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   const participant = req.user
     ? contestsRepo.findParticipant(contest.id, req.user.id)
     : null;
@@ -558,14 +558,14 @@ router.get('/:id/export.csv', optionalAuth, (req, res) => {
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
   }
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return sendNotFound(res, 'Contest not found.');
   }
   if (!canView(req, 'contest', contest.id)) {
     return sendForbidden(res, visibilityDeniedMessage('contest'));
   }
 
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   const participant = req.user ? contestsRepo.findParticipant(contest.id, req.user.id) : null;
   if (!staff && !participant) {
     return sendForbidden(res, '仅参赛者可导出该比赛的排行榜。');
@@ -611,7 +611,7 @@ router.get('/:id/stats', optionalAuth, (req, res) => {
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
   // 隐藏比赛的统计仅 staff 可见（与排行榜一致）
   if (contest.is_hidden && !staff) {
     return sendNotFound(res, 'Contest not found.');
@@ -707,7 +707,7 @@ router.get('/:id/stats', optionalAuth, (req, res) => {
 });
 
 // 手动解冻排行榜 (admin)
-router.post('/:id/unfreeze', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/:id/unfreeze', requireAuth, requirePermission('contest.unfreeze'), (req, res) => {
   const contest = contestsRepo.get(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -732,7 +732,7 @@ router.get('/:id/announcements', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Contest not found.');
   }
   // 10.3: 隐藏比赛公告仅 staff 可见
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return sendNotFound(res, 'Contest not found.');
   }
   // 实体可见性（用户组）：公告与详情页同口径
@@ -759,7 +759,7 @@ router.post('/:id/virtual-start', requireAuth, (req, res) => {
 
 // 功能10：比赛一键全部查重（admin/teacher，异步）
 // POST /api/v1/contests/:id/plagiarism-check  对比赛所有题目依次发起查重
-router.post('/:id/plagiarism-check', requireAuth, requireRole('teacher'), plagiarismRateLimit, (req, res) => {
+router.post('/:id/plagiarism-check', requireAuth, requirePermission('plagiarism.manage'), plagiarismRateLimit, (req, res) => {
   const contest = contestsRepo.findContest(req.params.id);
   if (!contest) {
     return sendNotFound(res, 'Contest not found.');
@@ -783,7 +783,7 @@ router.get('/:id/discussions', optionalAuth, (req, res) => {
     return sendNotFound(res, 'Contest not found.');
   }
   // 10.3: 隐藏比赛讨论仅 staff 可见
-  if (contest.is_hidden && !(req.user && isStaff(req.user.role))) {
+  if (contest.is_hidden && !(req.user && hasPermission(req.user, 'contest.view_hidden'))) {
     return sendNotFound(res, 'Contest not found.');
   }
   // 实体可见性（用户组）：讨论列表与详情页同口径

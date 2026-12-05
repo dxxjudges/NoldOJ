@@ -1,8 +1,8 @@
 const express = require('express');
 const articlesRepo = require('../repositories/articles');
-const { requireAuth, requireRole, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { parsePageLimit } = require('../utils/pagination');
-const { isStaff, isAdminOrSu } = require('../utils/roles');
+const { hasPermission } = require('../utils/permissions');
 const { buildUpdates } = require('../utils/db');
 const { sanitizeText } = require('../utils/securityHelpers');
 
@@ -15,7 +15,7 @@ router.get('/', optionalAuth, (req, res) => {
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 20, 100);
   let where = '';
   let params = [];
-  if (!req.user || !isStaff(req.user.role)) {
+  if (!req.user || !hasPermission(req.user, 'article.view_hidden')) {
     where = 'WHERE a.is_published = 1 AND a.is_hidden = 0';
   }
   if (search) {
@@ -34,7 +34,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   if (!article) {
     return sendNotFound(res, 'Article not found.');
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'article.view_hidden');
   // 隐藏文章: 仅作者或管理角色可见
   if (article.is_hidden && !(staff || (req.user && req.user.id === article.author_id))) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Article not found.' });
@@ -45,7 +45,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   res.json(article);
 });
 
-router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
+router.post('/', requireAuth, requirePermission('article.manage'), (req, res) => {
   const { title, content, provider, is_published, is_hidden } = req.body;
   if (!title) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
@@ -57,12 +57,12 @@ router.post('/', requireAuth, requireRole('teacher'), (req, res) => {
   res.status(201).json(article);
 });
 
-router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('article.manage'), (req, res) => {
   const article = articlesRepo.get(req.params.id);
   if (!article) {
     return sendNotFound(res, 'Article not found.');
   }
-  if (req.user.id !== article.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== article.author_id && !hasPermission(req.user, 'article.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot edit other users\' articles.' });
   }
   const { title, content, provider, is_published, is_hidden } = req.body;
@@ -81,12 +81,12 @@ router.put('/:id', requireAuth, requireRole('teacher'), (req, res) => {
   res.json(updated);
 });
 
-router.delete('/:id', requireAuth, requireRole('teacher'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('article.manage'), (req, res) => {
   const article = articlesRepo.get(req.params.id);
   if (!article) {
     return sendNotFound(res, 'Article not found.');
   }
-  if (req.user.id !== article.author_id && !isAdminOrSu(req.user.role)) {
+  if (req.user.id !== article.author_id && !hasPermission(req.user, 'article.manage_all')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot delete other users\' articles.' });
   }
   articlesRepo.deleteSolutions(article.id);

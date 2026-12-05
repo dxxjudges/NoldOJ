@@ -4,7 +4,7 @@
 // ERR_INVALID_STATE，这里统一转成 400/403，系统组改不动也删不掉。
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const groupsRepo = require('../repositories/groups');
 const usersRepo = require('../repositories/users');
 const { getResourceGroups, listGroupResourceRefs, deleteGroupResourceRefs } = require('../repositories/resourceAccess');
@@ -168,7 +168,7 @@ function parseImportPayload(body) {
 }
 
 // 全部组（管理台用）：仅管理员，含系统组 + 成员数 / 已绑定实体数
-router.get('/', requireAuth, requireRole('admin'), (req, res) => {
+router.get('/', requireAuth, requirePermission('group.manage'), (req, res) => {
   res.json({ groups: groupsRepo.listGroups().map(groupView) });
 });
 
@@ -184,7 +184,7 @@ router.get('/mine', requireAuth, (req, res) => {
 });
 
 // 新建自定义组（系统组由触发器维护，不接受手工创建）
-router.post('/', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/', requireAuth, requirePermission('group.manage'), (req, res) => {
   const name = String((req.body && req.body.name) || '').trim();
   if (!name) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'name is required.' });
@@ -200,7 +200,7 @@ router.post('/', requireAuth, requireRole('admin'), (req, res) => {
 });
 
 // 改名 / 改描述：系统组不可改（403）
-router.put('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.put('/:id', requireAuth, requirePermission('group.manage'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);
@@ -222,7 +222,7 @@ router.put('/:id', requireAuth, requireRole('admin'), (req, res) => {
 
 // 删组：仍有实体绑定且未 force → 409 ERR_INVALID_STATE（message 列出受影响类型与数量）；
 // force=1 → 先把受影响实体回退为 public，再删组（成员关系与绑定一并清理）
-router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
+router.delete('/:id', requireAuth, requirePermission('group.manage'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);
@@ -257,7 +257,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), (req, res) => {
 });
 
 // 组成员分页：带 total（与 members 同一口径）
-router.get('/:id/members', requireAuth, requireRole('admin'), (req, res) => {
+router.get('/:id/members', requireAuth, requirePermission('group.manage'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);
@@ -275,7 +275,7 @@ router.get('/:id/members', requireAuth, requireRole('admin'), (req, res) => {
 
 // 加成员：全体组成员由触发器/回填维护 → 403；个人组只有 owner 本人可加
 // （他人加入由仓储抛 ERR_INVALID_STATE → 400，避免把个人组变成公共容器）
-router.post('/:id/members', requireAuth, requireRole('admin'), (req, res) => {
+router.post('/:id/members', requireAuth, requirePermission('group.manage'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);
@@ -299,7 +299,7 @@ router.post('/:id/members', requireAuth, requireRole('admin'), (req, res) => {
 });
 
 // 移出成员：系统组成员关系由触发器/回填维护，一律 403
-router.delete('/:id/members/:userId', requireAuth, requireRole('admin'), (req, res) => {
+router.delete('/:id/members/:userId', requireAuth, requirePermission('group.manage'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);
@@ -322,7 +322,7 @@ router.delete('/:id/members/:userId', requireAuth, requireRole('admin'), (req, r
 // 批量导入成员（Excel 已由前端解析为结构化行，后端只收 users 数组）
 // su-only：含自动注册建号，门槛与 POST /api/v1/users 一致（admin 调用 → 403）
 // 系统组（个人组 / 全体组）由触发器与回填维护成员关系，一律 403
-router.post('/:id/import', requireAuth, requireRole('su'), (req, res) => {
+router.post('/:id/import', requireAuth, requirePermission('group.import'), (req, res) => {
   const target = findGroupParam(req.params.id);
   if (!target) {
     return sendNotFound(res, NOT_FOUND);

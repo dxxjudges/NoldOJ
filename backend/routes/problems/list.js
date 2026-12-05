@@ -2,7 +2,7 @@
 const express = require('express');
 const { optionalAuth } = require('../../middleware/auth');
 const { parsePageLimit } = require('../../utils/pagination');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 // 题目可见性校验与提交接口共用（原为本文件私有，导致 POST /submissions 绕过校验）
 const { problemVisibilityError } = require('../../utils/visibility');
 const { visibilityFilterFor, visibilityDeniedMessage, canView } = require('../_visibility');
@@ -17,7 +17,7 @@ router.get('/', optionalAuth, (req, res) => {
   const { page = 1, limit = 50, search = '', tag = '', tags = '', category = '', difficulty = '', sort = '', order = 'desc' } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 50, 100);
   // 隐藏题目仅对 teacher/admin/su 可见；管理角色可加 include_hidden=1 在列表中查看
-  const isManager = !!(req.user && isStaff(req.user.role));
+  const isManager = !!(req.user && hasPermission(req.user, 'problem.view_hidden'));
   // 实体可见性（用户组）：非 staff 追加 public ∪ 命中绑定组的题目；staff 条件为空 → 不过滤
   const visibilityFilter = visibilityFilterFor(req, 'problem');
   const { total, problems } = repo.listProblems({
@@ -64,7 +64,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
   }
-  const isManager = !!(req.user && isStaff(req.user.role));
+  const isManager = !!(req.user && hasPermission(req.user, 'problem.view_hidden'));
   // R9-2/R10-2: 隐藏题/非公开题可见性统一校验
   const verr = problemVisibilityError(problem, req);
   if (verr) {

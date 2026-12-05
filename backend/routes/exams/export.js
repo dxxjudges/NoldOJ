@@ -5,7 +5,7 @@ const express = require('express');
 const { optionalAuth } = require('../../middleware/auth');
 const { resolveFreeze, toSqliteUtc } = require('../../utils/examWindow');
 const { pickBestAttempts, compareByScore, buildStandings } = require('../../utils/standings');
-const { isStaff } = require('../../utils/roles');
+const { hasPermission } = require('../../utils/permissions');
 const { sendCsv } = require('../../utils/csv');
 const repo = require('../../repositories/exams');
 const { visibilityDeniedMessage, canView } = require('../_visibility');
@@ -21,7 +21,7 @@ function guardExam(req, res) {
     sendNotFound(res, 'Exam not found.');
     return null;
   }
-  const staff = !!req.user && isStaff(req.user.role);
+  const staff = !!req.user && hasPermission(req.user, 'exam.grade');
   if (exam.is_hidden && !staff) {
     res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });
     return null;

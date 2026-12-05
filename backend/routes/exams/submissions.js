@@ -1,6 +1,7 @@
 // routes/exams/submissions.js —— 考生交卷 / 提交详情 / 提交列表（判分计算与落库事务）
 const express = require('express');
-const { requireAuth, requireRole } = require('../../middleware/auth');
+const { requireAuth, requirePermission } = require('../../middleware/auth');
+const { hasPermission } = require('../../utils/permissions');
 const { parsePageLimit } = require('../../utils/pagination');
 const { checkExamWindow } = require('../../utils/examWindow');
 const { checkExamTimeLimit, SUBMIT_GRACE_MS } = require('../../utils/examAttempts');
@@ -24,7 +25,7 @@ router.post('/:id/submit', requireAuth, (req, res) => {
   if (!exam.is_public) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam is not public.' });
   }
-  if (exam.is_hidden && !['teacher', 'admin', 'su'].includes(req.user.role)) {
+  if (exam.is_hidden && !hasPermission(req.user, 'exam.view_hidden')) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Exam not found.' });
   }
   // 实体可见性（用户组）：组外用户不得交卷
@@ -240,7 +241,7 @@ router.get('/:id/submission/:sid', requireAuth, (req, res) => {
 
   if (!submission) {
     // 检查是否是教师+查看他人提交
-    if (req.user && ['teacher', 'admin', 'su'].includes(req.user.role)) {
+    if (req.user && hasPermission(req.user, 'exam.view_hidden')) {
       const sub = repo.getSubmissionWithExam(req.params.sid, req.params.id);
       if (!sub) {
         return sendNotFound(res, 'Submission not found.');
@@ -266,7 +267,7 @@ router.get('/:id/submission/:sid', requireAuth, (req, res) => {
 });
 
 // 获取某试卷的所有提交（教师用）
-router.get('/:id/submissions', requireAuth, requireRole('teacher'), (req, res) => {
+router.get('/:id/submissions', requireAuth, requirePermission('exam.manage'), (req, res) => {
   const { page = 1, limit = 50 } = req.query;
   const { page: pageNum, limit: limitNum, offset } = parsePageLimit(page, limit, 50, 100);
 
