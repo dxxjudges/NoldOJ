@@ -857,4 +857,17 @@ CREATE TABLE IF NOT EXISTS user_permission_overrides (
 );
 CREATE INDEX IF NOT EXISTS idx_user_perm_overrides_user ON user_permission_overrides(user_id);
 
+-- ═══════════════════════════════════════════════════════
+-- 内置 Mod 系统状态表（启停状态与每 Mod 独立配置）
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS mods_state (
+  mod_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  installed_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+
 

@@ -889,6 +889,15 @@ async function initDB() {
   const { seedPresetRoles } = require('../utils/permissions');
   seedPresetRoles(sqlDb);
 
+  // 内置 Mod 系统状态表（老库自愈）
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS mods_state (
+    mod_id TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    installed_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+  )`);
+
   return sqlDb;
 }
 

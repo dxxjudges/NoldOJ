@@ -64,6 +64,7 @@ module.exports = [
         hasPerm: false,
         hasAnyPerm: false,
         hasAdminPanelAccess: false,
+        hydrateModNav: false,
         localInputToIso: false,
         renderMathDefaults: false,
         renderMarkdown: false,

@@ -11,6 +11,7 @@ const { normalizeSamples, normalizeTolerance } = require('./helpers');
 
 const { sendNotFound } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
+const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 
 const router = express.Router();
 
@@ -63,6 +64,7 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
   });
   if (samples && samples.length > 0) repo.replaceSamples(newId, samples);
   const problem = repo.getProblemById(newId);
+  ojEventBus.postSync(CORE_EVENTS.PROBLEM_AFTER_CREATE, { problemId: newId, title: problem.title, userId: req.user.id });
   res.status(201).json(problem);
 });
 
@@ -132,6 +134,7 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
   }
 
   const updated = repo.getProblemById(problem.id);
+  ojEventBus.postSync(CORE_EVENTS.PROBLEM_AFTER_UPDATE, { problemId: problem.id, title: updated.title, userId: req.user.id });
   res.json(updated);
 });
 
@@ -160,6 +163,7 @@ router.delete('/:id', requireAuth, requirePermission('problem.delete'), (req, re
     } catch (e) {
       logError('CRUD', `Failed to remove problem testdata dir for ${problem.id}:`, sanitizeLog(String(e.message || e)));
     }
+    ojEventBus.postSync(CORE_EVENTS.PROBLEM_AFTER_DELETE, { problemId: problem.id, userId: req.user.id });
     res.json({ message: 'Problem deleted.' });
   } catch (e) {
     logError('CRUD', `Failed to delete problem ${problem.id}:`, sanitizeLog(String(e.message || e)));

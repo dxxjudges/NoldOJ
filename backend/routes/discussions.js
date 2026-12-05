@@ -2,6 +2,7 @@ const express = require('express');
 const discussionsRepo = require('../repositories/discussions');
 const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { hasPermission } = require('../utils/permissions');
+const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 const { buildUpdates } = require('../utils/db');
 const { sanitizeText } = require('../utils/securityHelpers');
 
@@ -94,11 +95,21 @@ router.post('/', requireAuth, (req, res) => {
       }
     }
   }
+  const beforeDiscEvt = ojEventBus.postSync(CORE_EVENTS.DISCUSSION_BEFORE_CREATE, {
+    userId: req.user.id,
+    problemId: problem_id || null,
+    contestId: contest_id || null,
+    title: sanitizeText(title).trim()
+  }, { cancelable: true });
+  if (beforeDiscEvt.isCanceled()) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: beforeDiscEvt.getCancelReason() || '讨论发布已被扩展模组拦截。' });
+  }
   const isOfficial = hasPermission(req.user, 'discussion.moderate') ? (req.body.is_official ? 1 : 0) : 0;
   const result = discussionsRepo.insert(
     problem_id || null, contest_id || null, sanitizeText(title).trim(), sanitizeText(content).trim(), req.user.id, isOfficial
   );
   const disc = discussionsRepo.get(result.lastInsertRowid);
+  ojEventBus.postSync(CORE_EVENTS.DISCUSSION_AFTER_CREATE, { discussionId: disc.id, userId: req.user.id, title: disc.title });
   res.status(201).json(disc);
 });
 

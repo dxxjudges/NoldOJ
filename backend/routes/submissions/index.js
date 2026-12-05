@@ -13,6 +13,7 @@ const { checkHomeworkWindow } = require('../../utils/homeworkWindow');
 const { problemVisibilityError } = require('../../utils/visibility');
 const { visibilityDeniedMessage, canView } = require('../_visibility');
 const { hasPermission } = require('../../utils/permissions');
+const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 const { checkExamTimeLimit, startAttempt, SUBMIT_GRACE_MS } = require('../../utils/examAttempts');
 const config = require('../../config/config');
 const repo = require('../../repositories/submissions');
@@ -371,6 +372,16 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `Language '${language}' is not available.` });
   }
 
+  const beforeSubEvt = ojEventBus.postSync(CORE_EVENTS.SUBMISSION_BEFORE_CREATE, {
+    userId: req.user.id,
+    problemId: problem_id,
+    language,
+    sourceLength: (mainCode || '').length
+  }, { cancelable: true });
+  if (beforeSubEvt.isCanceled()) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: beforeSubEvt.getCancelReason() || '提交已被扩展模组拦截。' });
+  }
+
   const newId = repo.insertSubmissionWithFiles({
     userId: req.user.id,
     problemId: problem_id,
@@ -384,6 +395,13 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
     homeworkQuestionId: homeworkCtx ? homeworkCtx.questionId : null,
     homeworkAnswer: homeworkCtx,
     files: normalizedFiles
+  });
+
+  ojEventBus.postSync(CORE_EVENTS.SUBMISSION_AFTER_CREATE, {
+    submissionId: newId,
+    userId: req.user.id,
+    problemId: problem_id,
+    language
   });
 
   res.status(201).json({

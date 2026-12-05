@@ -343,6 +343,7 @@ function renderNav(activePage) {
               <a href="/pages/homeworks.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
               ${canAccessAdmin ? `<a href="/pages/admin.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
               ${canManageLanguages ? `<a href="/pages/languages.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
+              <span id="modNavDesktop" class="inline-flex items-center space-x-0.5"></span>
             </div>
           </div>
           <div class="flex items-center space-x-2 flex-shrink-0">
@@ -402,6 +403,7 @@ function renderNav(activePage) {
         <a href="/pages/homeworks.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
         ${canAccessAdmin ? `<a href="/pages/admin.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
         ${canManageLanguages ? `<a href="/pages/languages.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
+        <div id="modNavMobile"></div>
       </div>
     </div>
     <div id="passwordModal" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
@@ -429,6 +431,45 @@ function toggleMobileMenu() {
   // 仅同步 aria 状态（不影响渲染/行为）：折叠按钮需要 aria-expanded 让读屏软件知道菜单是否展开
   const btn = document.getElementById('mobileMenuBtn');
   if (btn && menu) btn.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
+}
+
+// 异步拉取已启用 Mod 注册的导航栏项并挂载到 #modNavDesktop / #modNavMobile
+async function hydrateModNav() {
+  if (typeof fetch !== 'function' || typeof document === 'undefined') return;
+  const desktop = document.getElementById('modNavDesktop');
+  const mobile = document.getElementById('modNavMobile');
+  if (!desktop && !mobile) return;
+  try {
+    const token = getToken();
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await fetch('/api/v1/mods/public/ui', { headers });
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = Array.isArray(data && data.navItems) ? data.navItems : [];
+    const curPath = (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
+    if (desktop) {
+      desktop.innerHTML = items.map(item => {
+        const href = String(item.href || '');
+        if (!href.startsWith('/mods/')) return '';
+        const active = curPath === href;
+        return `<a href="${escapeHtml(href)}" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
+      }).join('');
+    }
+    if (mobile) {
+      mobile.innerHTML = items.map(item => {
+        const href = String(item.href || '');
+        if (!href.startsWith('/mods/')) return '';
+        const active = curPath === href;
+        return `<a href="${escapeHtml(href)}" class="block px-3 py-2 rounded-md text-base font-medium ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
+      }).join('');
+    }
+  } catch { /* 静默降级，不影响核心导航 */ }
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => { hydrateModNav(); }, 0);
+  });
 }
 
 async function changePassword() {

@@ -213,6 +213,16 @@ async function main() {
   const dailyRoutes = require('../routes/daily');
   const messageRoutes = require('../routes/messages');
   const permissionRoutes = require('../routes/permissions');
+  const { router: modRoutes, createModFrontendMiddleware } = require('../routes/mods');
+  const { modLoader } = require('../mods/modLoader');
+  const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
+
+  // 初始化内置 Mod 系统（NeoForge 风格分阶段加载：发现→依赖解析→构造→注册→初始化）
+  try {
+    await modLoader.loadAll();
+  } catch (e) {
+    logError('MODS', `Mod 加载器初始化异常: ${sanitizeLog(String(e && e.message || e))}`);
+  }
 
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/problems', problemRoutes);
@@ -245,6 +255,8 @@ async function main() {
   app.use('/api/v1/daily', dailyRoutes);
   app.use('/api/v1/messages', messageRoutes);
   app.use('/api/v1/permissions', permissionRoutes);
+  app.use('/api/v1/mods', modRoutes);
+  app.use('/mods', createModFrontendMiddleware(injectNonce));
 
   const routeList = [
     ['/api/v1/auth', '认证'],
@@ -273,6 +285,7 @@ async function main() {
     ['/api/v1/daily', '每日一题'],
     ['/api/v1/messages', '私信'],
     ['/api/v1/permissions', '细化权限管理'],
+    ['/api/v1/mods', '内置 Mod 系统'],
   ];
   logInfo('ROUTER', `Registered ${routeList.length} route groups:`);
   for (const [path, name] of routeList) {
@@ -391,6 +404,7 @@ async function main() {
     logInfo('READY', `  URL: http://localhost:${config.port}`);
     logInfo('READY', `  初始管理员密码在数据库首次初始化时已显示，请勿在日志中明文记录凭据`);
     logInfo('READY', `==========================================`);
+    ojEventBus.post(CORE_EVENTS.SERVER_STARTED, { port: config.port }).catch(() => {});
   });
 
   setInterval(() => {
@@ -403,6 +417,7 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     logWarn('SHUTDOWN', `Received ${signal}, shutting down...`);
+    ojEventBus.postSync(CORE_EVENTS.SERVER_STOPPING, { signal });
     const db = require('../database/db');
     server.close(() => {
       logInfo('SHUTDOWN', 'Server closed.');

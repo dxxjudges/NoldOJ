@@ -7,7 +7,7 @@
     let adminContestsCache = [];
 
     function showTab(tab) {
-      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions'].forEach(t => {
+      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','mods'].forEach(t => {
         const panel = document.getElementById(`panel-${t}`);
         if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
@@ -25,6 +25,7 @@
       if (tab === 'tags') loadAdminTags();
       if (tab === 'announcements') loadAdminAnnouncements();
       if (tab === 'permissions') loadPermissionsPanel();
+      if (tab === 'mods') loadAdminMods();
     }
     function showCreateContest() {
       // 可见性控件仅 admin/su 可见；新建默认公开
@@ -2324,6 +2325,132 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       }
     }
 
+    // ── 内置 Mod 模组管理面板 ──
+    async function loadAdminMods() {
+      const box = document.getElementById('adminModsList');
+      if (!box) return;
+      try {
+        const data = await apiCall('GET', '/mods');
+        const mods = data.mods || [];
+        if (mods.length === 0) {
+          box.innerHTML = '<div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center text-gray-400 text-sm">当前未安装任何 Mod。可点击右上角上传 .nmod / .zip 模组包，或将 Mod 文件夹放入项目根目录的 mods/ 目录后点击「重新加载」。</div>';
+          return;
+        }
+        const statusBadge = (st) => {
+          if (st === 'loaded') return '<span class="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">已加载</span>';
+          if (st === 'disabled') return '<span class="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">已禁用</span>';
+          return '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">加载异常</span>';
+        };
+        box.innerHTML = mods.map(m => `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-base text-gray-900 dark:text-white">${escapeHtml(m.name)}</span>
+                  <code class="text-xs px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code>
+                  <span class="text-xs text-gray-400">v${escapeHtml(m.version)}</span>
+                  ${statusBadge(m.status)}
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">${escapeHtml(m.description || '无描述')}${m.authors && m.authors.length ? ` · 作者：${escapeHtml(m.authors.join(', '))}` : ''}</p>
+                ${m.error ? `<p class="text-xs text-red-600 dark:text-red-400 mt-1">错误：${escapeHtml(m.error)}</p>` : ''}
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <button onclick="toggleMod('${escapeHtml(m.modId)}', ${!m.enabled})" class="px-3 py-1.5 rounded-lg ${m.enabled ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' : 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'} hover:opacity-80">${m.enabled ? '禁用' : '启用'}</button>
+                <button onclick="editModConfig('${escapeHtml(m.modId)}')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:opacity-80">配置</button>
+                <button onclick="uninstallMod('${escapeHtml(m.modId)}', '${escapeHtml(m.name)}')" class="px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:opacity-80">卸载</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs pt-2 border-t border-gray-100 dark:border-gray-700">
+              <div>
+                <div class="text-gray-400 mb-1">后端接口 (${(m.routes || []).length})</div>
+                ${(m.routes || []).length ? m.routes.map(r => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(r.method)} ${escapeHtml(r.fullPath)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+              </div>
+              <div>
+                <div class="text-gray-400 mb-1">SQLite 表 (${(m.tables || []).length})</div>
+                ${(m.tables || []).length ? m.tables.map(t => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(t)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+              </div>
+              <div>
+                <div class="text-gray-400 mb-1">前端页面与导航 (${(m.pages || []).length} / ${(m.navItems || []).length})</div>
+                ${(m.pages || []).length ? m.pages.map(p => `<div><a href="${escapeHtml(p.url)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline font-mono text-[11px]">${escapeHtml(p.url)}</a></div>`).join('') : '<span class="text-gray-400">无</span>'}
+              </div>
+              <div>
+                <div class="text-gray-400 mb-1">后端事件钩子 (${(m.hooks || []).length})</div>
+                ${(m.hooks || []).length ? m.hooks.map(h => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(h.event)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-red-500 text-sm">${escapeHtml(err.message || '加载模组列表失败')}</p>`;
+      }
+    }
+
+    async function uploadModArchive(file) {
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/v1/mods/upload', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || '安装失败');
+        showToast(`Mod「${data.mod.name}」安装成功`, 'success');
+        await loadAdminMods();
+        if (typeof hydrateModNav === 'function') hydrateModNav();
+      } catch (err) {
+        showToast(err.message || '上传安装失败', 'error');
+      } finally {
+        const inp = document.getElementById('modUploadInput');
+        if (inp) inp.value = '';
+      }
+    }
+
+    async function reloadAllMods() {
+      try {
+        await apiCall('POST', '/mods/reload');
+        showToast('已重新加载全部 Mod', 'success');
+        await loadAdminMods();
+        if (typeof hydrateModNav === 'function') hydrateModNav();
+      } catch (err) { showToast(err.message || '重载失败', 'error'); }
+    }
+
+    async function toggleMod(modId, enabled) {
+      try {
+        await apiCall('PUT', `/mods/${encodeURIComponent(modId)}/toggle`, { enabled });
+        showToast(enabled ? 'Mod 已启用' : 'Mod 已禁用', 'success');
+        await loadAdminMods();
+        if (typeof hydrateModNav === 'function') hydrateModNav();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function editModConfig(modId) {
+      try {
+        const meta = await apiCall('GET', `/mods/${encodeURIComponent(modId)}/meta`);
+        const raw = prompt(`编辑 Mod "${modId}" 配置 JSON：`, JSON.stringify(meta.mod.config || {}, null, 2));
+        if (raw === null) return;
+        const parsed = JSON.parse(raw);
+        await apiCall('PUT', `/mods/${encodeURIComponent(modId)}/config`, { config: parsed });
+        showToast('配置已更新并热重载', 'success');
+        await loadAdminMods();
+      } catch (err) {
+        showToast(err.message || '配置格式非法或保存失败', 'error');
+      }
+    }
+
+    async function uninstallMod(modId, name) {
+      if (!confirm(`确定卸载 Mod「${name}」(${modId})？`)) return;
+      const dropTables = confirm(`是否同时删除该 Mod 创建的命名空间表 (mod_${modId}_*)？\n点「确定」删除数据表，点「取消」保留数据表。`);
+      try {
+        await apiCall('DELETE', `/mods/${encodeURIComponent(modId)}?drop_tables=${dropTables ? '1' : '0'}`);
+        showToast('Mod 已卸载', 'success');
+        await loadAdminMods();
+        if (typeof hydrateModNav === 'function') hydrateModNav();
+      } catch (err) { showToast(err.message || '卸载失败', 'error'); }
+    }
+
     // 按当前用户细化权限控制可见的管理标签
     (function initAdminTabsVisibility() {
       const tabPermMap = {
@@ -2336,7 +2463,8 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         categories: ['category.manage'],
         tags: ['tag.manage'],
         announcements: ['announcement.manage', 'announcement.manage_all'],
-        permissions: ['permission.manage']
+        permissions: ['permission.manage'],
+        mods: ['mod.manage']
       };
       let firstVisible = null;
       for (const [tab, perms] of Object.entries(tabPermMap)) {

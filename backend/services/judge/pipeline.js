@@ -5,6 +5,7 @@ const examProgram = require('../examProgram');
 const homeworkProgram = require('../homeworkProgram');
 const { evaluateTestCases } = require('./runner');
 const { logWarn, logError } = require('../../utils/logger');
+const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 
 // 魔法数字常量: 评分规则 / 日志截断 / 资源限制
 const RATING_DELTA_COMPILE_ERROR = -2;
@@ -62,6 +63,12 @@ async function judgeSubmission(submissionId) {
   }
 
   const timeLimitMs = problem.time_limit;
+  await ojEventBus.post(CORE_EVENTS.JUDGE_BEFORE_RUN, {
+    submissionId,
+    userId: submission.user_id,
+    problemId: submission.problem_id,
+    language: submission.language
+  });
   await evaluateTestCases(submission, submission.problem_id, testCases, timeLimitMs);
 
   try {
@@ -70,6 +77,18 @@ async function judgeSubmission(submissionId) {
 
     // 推送最终评测状态
     emitJudgeStatus(submissionId, submission.user_id, updated.status);
+
+    // 派发 Mod 判题完成事件钩子（非阻塞安全隔离）
+    await ojEventBus.post(CORE_EVENTS.JUDGE_AFTER_FINISH, {
+      submissionId,
+      userId: submission.user_id,
+      problemId: submission.problem_id,
+      language: submission.language,
+      status: updated.status,
+      score: updated.score,
+      examId: problem.exam_id || null,
+      homeworkId: submission.homework_id || null
+    });
 
     // 作业编程题：回填本次作答得分（作业提交仍正常计入成就/通知/统计）
     if (submission.homework_id) {

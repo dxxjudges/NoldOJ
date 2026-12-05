@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>留言板 - NoldOJ Mod</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-white">
+  <div id="nav"></div>
+  <main class="max-w-3xl mx-auto px-4 py-8 space-y-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold">留言板</h1>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">由内置 Mod <code id="modNsBadge">hello_board</code> 提供（独立命名空间隔离）</p>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 flex gap-3">
+      <input id="greetInput" placeholder="说点什么吧..." maxlength="200" class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+      <button onclick="postGreeting()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">发布</button>
+    </div>
+
+    <div id="greetList" class="space-y-3"></div>
+  </main>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('mod:hello_board');
+    if (window.NOLDOJ_MOD) {
+      document.getElementById('modNsBadge').textContent = window.NOLDOJ_MOD.namespace + '@' + window.NOLDOJ_MOD.version;
+    }
+
+    async function loadGreetings() {
+      const apiBase = (window.NOLDOJ_MOD && window.NOLDOJ_MOD.apiBase) || '/api/v1/mods/hello_board';
+      try {
+        const res = await fetch(apiBase + '/greetings');
+        const data = await res.json();
+        const box = document.getElementById('greetList');
+        const items = data.items || [];
+        if (!items.length) {
+          box.innerHTML = '<p class="text-center text-sm text-gray-400 py-8">还没有留言，来发第一条吧！</p>';
+          return;
+        }
+        box.innerHTML = items.map(it => `
+          <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex justify-between items-start gap-3">
+            <div>
+              <div class="text-sm font-medium">${escapeHtml(it.username)} ${it.kind === 'ac' ? '<span class="ml-1 px-1.5 py-0.5 text-[10px] rounded bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">AC 动态</span>' : ''}</div>
+              <p class="text-sm text-gray-700 dark:text-gray-300 mt-1">${escapeHtml(it.content)}</p>
+              <div class="text-xs text-gray-400 mt-1">${escapeHtml(it.created_at || '')}</div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        showToast(err.message || '加载失败', 'error');
+      }
+    }
+
+    async function postGreeting() {
+      const input = document.getElementById('greetInput');
+      const content = input.value.trim();
+      if (!content) return;
+      const token = getToken();
+      if (!token) { showToast('请先登录', 'warning'); return; }
+      const apiBase = (window.NOLDOJ_MOD && window.NOLDOJ_MOD.apiBase) || '/api/v1/mods/hello_board';
+      try {
+        const res = await fetch(apiBase + '/greetings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ content })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || '发布失败');
+        input.value = '';
+        await loadGreetings();
+      } catch (err) {
+        showToast(err.message || '发布失败', 'error');
+      }
+    }
+
+    loadGreetings();
+  </script>
+</body>
+</html>

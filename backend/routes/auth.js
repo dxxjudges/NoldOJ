@@ -11,6 +11,7 @@ const { generateAccessToken, generateRefreshToken } = require('../utils/tokens')
 const { isStrongPassword } = require('../utils/validation');
 const { sanitizeText } = require('../utils/securityHelpers');
 const { resolveUserAccess } = require('../utils/permissions');
+const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 
 const { sendNotFound } = require('../utils/apiErrors');
 
@@ -158,12 +159,21 @@ router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
   if (user.banned) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '此账号已被封禁，请联系管理员解封。' });
   }
+  const beforeLoginEvt = await ojEventBus.post(CORE_EVENTS.USER_BEFORE_LOGIN, {
+    userId: user.id,
+    username: user.username,
+    ip: req.ip
+  }, { cancelable: true });
+  if (beforeLoginEvt.isCanceled()) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: beforeLoginEvt.getCancelReason() || '登录已被扩展模组拦截。' });
+  }
   const accessToken = generateAccessToken(user.id);
   const refreshToken = generateRefreshToken(user.id);
 
   setRefreshCookie(res, refreshToken);
 
   const access = resolveUserAccess(user);
+  await ojEventBus.post(CORE_EVENTS.USER_AFTER_LOGIN, { userId: user.id, username: user.username, role: user.role });
   res.json({
     access_token: accessToken,
     user: {
@@ -240,6 +250,7 @@ router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha,
   setRefreshCookie(res, refreshToken);
 
   const regAccess = resolveUserAccess({ id: newId, role: 'user', role_id: null });
+  await ojEventBus.post(CORE_EVENTS.USER_AFTER_REGISTER, { userId: newId, username, nickname: safeNickname });
   res.status(201).json({
     access_token: accessToken,
     user: {
