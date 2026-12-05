@@ -7,13 +7,12 @@ require('./_testdb')('sandbox-attack');
 const db = require('../database/db');
 const sandbox = require('../sandbox/executor');
 
-// 与 sandbox.test.js 保持一致：无 g++ / 无 sandbox_runner.exe 时跳过真实执行
+// 与 sandbox.test.js 保持一致：无 g++ / 无可用沙箱内核时跳过真实执行
 const gpp = spawnSync('g++', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
 const SKIP_NO_GPP = gpp.status === 0 ? false : '未检测到 g++，跳过真实编译测试';
 
-const RUNNER_EXE = path.join(__dirname, '..', 'sandbox', 'sandbox_runner.exe');
-const SKIP_NO_RUNNER = process.platform === 'win32' && !fs.existsSync(RUNNER_EXE)
-  ? '未检测到 sandbox_runner.exe（Windows fail-closed），先运行 sandbox\\build.bat'
+const SKIP_NO_RUNNER = !sandbox.isSandboxAvailable()
+  ? '未检测到可用沙箱内核（dxx-judge-kernel / sandbox_runner.exe）'
   : false;
 const SKIP = SKIP_NO_GPP || SKIP_NO_RUNNER;
 

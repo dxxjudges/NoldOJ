@@ -167,7 +167,7 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         // 输出超限是独立状态: 若并入 SIGKILL 分支会被误报成 TLE
         else if (result.signal === 'OUTPUT_LIMIT') status = passed ? 'accepted' : 'wrong_answer';
         else if (result.signal === 'SIGKILL' || timeUsed >= tcTimeLimit) status = 'time_limit_exceeded';
-        else if (result.exitCode !== 0) status = 'runtime_error';
+        else if (result.signal === 'SECCOMP' || result.signal === 'PROC_LIMIT' || result.exitCode !== 0) status = 'runtime_error';
         // 比较器自身故障只能归为 system_error；放在最后表示仅在"其它原因都解释不了"时兜底
         else if (checkerError) status = 'system_error';
 

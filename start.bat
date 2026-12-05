@@ -56,28 +56,6 @@ if !errorlevel! neq 0 (
 for /f "tokens=*" %%i in ('node -v') do set NODE_VER=%%i
 echo [OK] Node.js: %NODE_VER%
 
-REM == Sandbox compile ======
-if exist "backend\sandbox\sandbox_runner.cpp" (
-    where g++ >nul 2>&1
-    if !errorlevel! equ 0 (
-        echo [..] Building sandbox_runner.exe
-        g++ -O2 -static -o "backend\sandbox\sandbox_runner.exe" "backend\sandbox\sandbox_runner.cpp" -lpsapi -luserenv 2>nul
-        if exist "backend\sandbox\sandbox_runner.exe" (
-            echo [OK] sandbox_runner.exe rebuilt
-        ) else (
-            echo [!!] sandbox_runner.exe build failed - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
-        )
-    ) else (
-        echo [!!] g++ not found - sandbox_runner.exe not rebuilt - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
-    )
-) else (
-    if exist "backend\sandbox\sandbox_runner.exe" (
-        echo [OK] sandbox_runner.exe kept
-    ) else (
-        echo [!!] sandbox_runner.exe missing - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
-    )
-)
-
 cd backend
 call npm ls --silent
 if !errorlevel! neq 0 (
@@ -91,6 +69,28 @@ if !errorlevel! neq 0 (
     echo [OK] Dependencies installed
 )
 cd ..
+
+REM == Sandbox check (dxx-judge-kernel primary, legacy sandbox_runner.exe fallback) ======
+if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows\dxx-judge-kernel.exe" (
+    echo [OK] Sandbox kernel: dxx-judge-kernel ready
+) else if exist "backend\sandbox\sandbox_runner.cpp" (
+    where g++ >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo [..] Building legacy sandbox_runner.exe
+        g++ -O2 -static -o "backend\sandbox\sandbox_runner.exe" "backend\sandbox\sandbox_runner.cpp" -lpsapi -luserenv 2>nul
+        if exist "backend\sandbox\sandbox_runner.exe" (
+            echo [OK] sandbox_runner.exe rebuilt
+        ) else (
+            echo [!!] sandbox_runner.exe build failed - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+        )
+    ) else (
+        echo [!!] Sandbox kernel missing and g++ not found - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+    )
+) else if exist "backend\sandbox\sandbox_runner.exe" (
+    echo [OK] Legacy sandbox_runner.exe kept
+) else (
+    echo [!!] Sandbox kernel missing - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+)
 
 REM == Generate timestamp for log folder ======
 for /f %%a in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "LOG_TS=%%a"
