@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "modId": "hello_board",
+  "namespace": "hello_board",
+  "name": "留言板示例 Mod",
+  "version": "1.0.0",
+  "description": "官方示例 Mod：演示独立命名空间、SQLite 建表、后端 API 接口、后端判题钩子、前端页面与导航栏扩展",
+  "authors": ["NoldOJ Team"],
+  "license": "MIT",
+  "noldojVersion": ">=2.0.0",
+  "entry": "backend/index.js",
+  "frontendDir": "frontend",
+  "dependencies": [],
+  "permissions": [
+    {
+      "action": "delete_any",
+      "name": "删除任意留言",
+      "description": "允许删除 hello_board 模组中任意用户的留言记录",
+      "defaultPresets": ["admin", "su"]
+    }
+  ],
+  "navItems": [
+    {
+      "id": "board",
+      "label": "留言板",
+      "page": "index.html",
+      "order": 100,
+      "requiresAuth": false
+    }
+  ],
+  "pages": [
+    {
+      "id": "index",
+      "path": "index.html",
+      "title": "留言板 - NoldOJ Mod"
+    }
+  ],
+  "tables": [
+    {
+      "name": "greetings",
+      "columns": [
+        { "name": "id", "type": "INTEGER PRIMARY KEY AUTOINCREMENT" },
+        { "name": "user_id", "type": "INTEGER NOT NULL" },
+        { "name": "username", "type": "TEXT NOT NULL" },
+        { "name": "content", "type": "TEXT NOT NULL" },
+        { "name": "kind", "type": "TEXT DEFAULT 'manual'" },
+        { "name": "created_at", "type": "TEXT DEFAULT (datetime('now'))" }
+      ]
+    }
+  ],
+  "defaultConfig": {
+    "maxLength": 200,
+    "recordAcEvents": true
+  }
+}

@@ -4,6 +4,7 @@ const { makeVisibilityRouter, visibilityFilterFor, visibilityDeniedMessage, canV
 const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { parsePageLimit } = require('../utils/pagination');
 const { hasPermission } = require('../utils/permissions');
+const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 const { buildUpdates } = require('../utils/db');
 const { buildUserProblemMap, mergeBest, acceptedTotals, compareByScore, buildStandings, standingsPayload } = require('../utils/standings');
 const { sendCsv } = require('../utils/csv');
@@ -206,6 +207,7 @@ router.post('/', requireAuth, requirePermission('contest.manage'), (req, res) =>
   const maxTeamSize = Math.min(10, Math.max(1, parseInt(max_team_size) || 3));
   const result = contestsRepo.insert(title, description || '', start_time, end_time, is_virtual ? 1 : 0, fm, is_hidden ? 1 : 0, req.user.id, stats_public ? 1 : 0, team_mode ? 1 : 0, maxTeamSize);
   const contest = contestsRepo.get(result.lastInsertRowid);
+  ojEventBus.postSync(CORE_EVENTS.CONTEST_AFTER_CREATE, { contestId: contest.id, title: contest.title, userId: req.user.id });
   res.status(201).json(contest);
 });
 

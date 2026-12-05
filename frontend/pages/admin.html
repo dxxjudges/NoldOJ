@@ -38,6 +38,7 @@
       <button role="tab" aria-selected="false" aria-controls="panel-tags" onclick="showTab('tags')" id="tab-tags" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">标签管理</button>
       <button role="tab" aria-selected="false" aria-controls="panel-announcements" onclick="showTab('announcements')" id="tab-announcements" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">公告管理</button>
       <button role="tab" aria-selected="false" aria-controls="panel-permissions" onclick="showTab('permissions')" id="tab-permissions" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">权限管理</button>
+      <button role="tab" aria-selected="false" aria-controls="panel-mods" onclick="showTab('mods')" id="tab-mods" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组管理</button>
       <a href="/pages/exams.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">试卷管理</a>
       <a href="/pages/status.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">系统状态</a>
     </div>
@@ -766,6 +767,23 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div id="panel-mods" class="hidden">
+      <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置 Mod 模组管理（NeoForge 风格命名空间隔离）</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400">每个 Mod 拥有独立命名空间：API 固定挂载于 <code>/api/v1/mods/&lt;modId&gt;/*</code>，前端页面于 <code>/mods/&lt;modId&gt;/*</code>，SQLite 表强制前缀 <code>mod_&lt;modId&gt;_*</code>。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold cursor-pointer hover:bg-indigo-700">
+            + 安装 Mod (.nmod / .zip)
+            <input id="modUploadInput" type="file" accept=".nmod,.zip" class="hidden" onchange="uploadModArchive(this.files[0])">
+          </label>
+          <button onclick="reloadAllMods()" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600">重新加载</button>
+        </div>
+      </div>
+      <div id="adminModsList" class="space-y-4"></div>
     </div>
   </div>
 
