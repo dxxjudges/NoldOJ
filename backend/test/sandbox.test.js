@@ -128,6 +128,7 @@ describe('C++ Sandbox & Executor Real Execution', () => {
     const prep = sandbox.prepareWorkDir('javascript', jsCode);
     try {
       const runRes = await sandbox.runCode(prep.workDir, prep.srcFile, prep.exeFile, prep.lang, '', 3000, 256, prep.isWindows, 'standard');
+      assert.equal(runRes.signal, null, `JS 运行不应触发异常信号，实测: ${JSON.stringify(runRes)}`);
       assert.equal(runRes.exitCode, 0, `JS 退出码应为 0，实测: ${JSON.stringify(runRes)}`);
       assert.equal(runRes.stdout.trim(), 'js-ok-42');
     } finally {

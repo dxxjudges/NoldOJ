@@ -274,9 +274,32 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
       return reject(new Error('dxx-judge-kernel 预编译二进制缺失或不支持当前平台'));
     }
 
-    const { execFile, execArgs } = resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows);
+    const resolvedCmd = resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows);
+    let execFile = resolvedCmd.execFile;
+    const execArgs = [...resolvedCmd.execArgs];
     const maxProcs = config.sandbox.maxProcesses || 64;
     const outputLimitBytes = config.sandbox.maxOutputSize || (16 * 1024 * 1024);
+    const requestedMemMb = Math.max(1, Number(memoryLimitMb) || 256);
+
+    // Linux 下 dxx-judge-kernel 按 memoryLimitMB 设置 RLIMIT_AS=2×mem 与 RLIMIT_STACK=1×mem；
+    // V8 (Node.js) 与 JVM 需保留多 GB 虚拟地址空间且 glibc 线程栈默认继承 RLIMIT_STACK，
+    // 会触发虚拟内存耗尽/线程初始化死锁直至 TLE。对非 Windows 的 .js/.java 改用运行时堆上限
+    // (--max-old-space-size / -Xmx) 配合进程回收后的物理峰值 memoryKB 复核实施 MLE 判定。
+    const isManagedRuntimeOnUnix = !isWindows && lang && (lang.ext === '.js' || lang.ext === '.java');
+    let kernelMemMb = requestedMemMb;
+    if (isManagedRuntimeOnUnix) {
+      kernelMemMb = 0;
+      if (lang.ext === '.js') {
+        if (execFile === 'node') execFile = process.execPath;
+        if (!execArgs.some(a => a.startsWith('--max-old-space-size'))) {
+          execArgs.unshift(`--max-old-space-size=${requestedMemMb}`);
+        }
+      } else if (lang.ext === '.java') {
+        if (!execArgs.some(a => a.startsWith('-Xmx'))) {
+          execArgs.unshift(`-Xmx${requestedMemMb}m`);
+        }
+      }
+    }
 
     const req = {
       exe: execFile,
@@ -284,7 +307,7 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
       cwd: workDir,
       stdin: stdin || '',
       timeLimitMs: Math.max(1, Number(timeLimitMs) || 2000),
-      memoryLimitMB: Math.max(1, Number(memoryLimitMb) || 256),
+      memoryLimitMB: kernelMemMb,
       maxProcesses: maxProcs,
       outputLimitBytes,
       trusted: false
@@ -387,15 +410,17 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
 
       const stdout = Buffer.from(res.stdout || '', 'base64').toString('utf8');
       const stderr = Buffer.from(res.stderr || '', 'base64').toString('utf8');
+      const memoryUsed = typeof res.memoryKB === 'number' ? res.memoryKB : 0;
+      const oomByPeak = isManagedRuntimeOnUnix && !rawSignal && memoryUsed > requestedMemMb * 1024;
       const outputExceeded = rawSignal === 'OUTPUT_LIMIT' || !!res.stdoutTruncated || !!res.stderrTruncated;
-      const signal = outputExceeded ? 'OUTPUT_LIMIT' : rawSignal;
+      const signal = outputExceeded ? 'OUTPUT_LIMIT' : (oomByPeak ? 'MEMORY_LIMIT' : rawSignal);
 
       doneResolve({
         stdout,
         stderr,
         exitCode: typeof res.exitCode === 'number' ? res.exitCode : -1,
         timeUsed: typeof res.timeMs === 'number' ? res.timeMs : (Date.now() - startTime),
-        memoryUsed: typeof res.memoryKB === 'number' ? res.memoryKB : 0,
+        memoryUsed,
         signal
       });
     });
