@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: NoldOJ API
   description: |
-    跨平台开源在线评测系统 API（支持 Windows / Linux / Android Termux）。基于 CliJudge 独立沙箱核心（`dxx-judge-kernel`）提供多语言代码评测，支持细粒度权限管理（4 套内置预设 + 自定义角色 + 单用户权限覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、内置 GitHub 模组商店、自定义计分脚本、比赛/试卷/作业、Rating 机制与 AI 代码安全审查等功能。
+    跨平台开源在线评测系统 API（支持 Windows / Linux / Android Termux）。基于 CliJudge 独立沙箱核心（`dxx-judge-kernel`）提供多语言代码评测，支持题目侧边 IDE、细粒度权限管理（4 套内置预设 + 自定义角色 + 单用户权限覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、内置 GitHub / Gitee 模组商店、自定义计分脚本、比赛/试卷/作业、Rating 机制与 AI 代码安全审查等功能。
 
     ## 认证
     大部分接口需携带 JWT Token：`Authorization: Bearer <access_token>`

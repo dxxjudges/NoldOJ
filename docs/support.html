@@ -240,13 +240,14 @@
         <div class="code-block">
           <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / Android Termux</span></div>
           <pre><code>git clone https://github.com/dxxjudges/NoldOJ.git
+# 国内镜像：git clone https://gitee.com/dxx114514/NoldOJ.git
 cd NoldOJ/backend &amp;&amp; npm install &amp;&amp; cd ..
 
-# Windows 启动 / 独立更新
+# Windows 启动 / 独立更新（支持 --gitee）
 start.bat
 update.bat
 
-# Linux / Android Termux 启动 / 独立更新
+# Linux / Android Termux 启动 / 独立更新（支持 --gitee）
 ./start.sh
 ./update.sh</code></pre>
         </div>
@@ -671,7 +672,9 @@ abs(@score - 50)</code></pre>
             <li><b>启动脚本与更新脚本分离</b>：新增独立更新脚本 <code>update.bat</code> / <code>update.sh</code> 及 Linux / Android 启动脚本 <code>start.sh</code>，<code>start.bat</code> 不再自动执行 <code>git pull</code></li>
             <li><b>细化权限管理</b>：原四级角色升级为 4 套内置预设（<code>user</code> / <code>teacher</code> / <code>admin</code> / <code>su</code>），拆分为 8 大组 49 项细粒度权限，支持自定义角色 CRUD 与单用户授予（grant）/ 禁止（deny）覆写，内置超管防自锁保护；管理后台新增「权限管理」页</li>
             <li><b>NeoForge 风格内置 Mod 系统</b>：支持拓扑排序依赖加载、<code>DeferredRegister</code>、优先级/可取消 <code>EventBus</code>，兼容 <code>noldoj.mod.json</code> 与 <code>META-INF/noldoj.mods.toml</code>；按 <code>modId</code> 强制独立命名空间隔离（API <code>/api/v1/mods/&lt;id&gt;/*</code>、页面 <code>/mods/&lt;id&gt;/*</code>、SQLite 表 <code>mod_&lt;id&gt;_*</code> 防跨表、权限 <code>mod:&lt;id&gt;:*</code>、顶部导航栏动态挂载），内置示例 Mod <code>mods/hello_board</code></li>
-            <li><b>内置 GitHub 模组商店（权限隔离）</b>：新增 <code>mod.store</code> 权限（仅授权用户可见与调用），默认直连新建官方商店仓库 <code>dxxjudges/noldoj-mod-store</code>，支持搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装</li>
+            <li><b>题目界面侧边 IDE</b>：题目详情页新增可拖拽分栏侧边 IDE 工作台（支持多源文件、草稿按题按语言自动保存、CodeMirror 高亮 + 离线降级、样例一键载入 / 批量测全部样例与期望输出自动比对、直接提交并实时回显判题结果）</li>
+            <li><b>Gitee 仓库全面支持</b>：内置模组商店原生支持粘贴 GitHub 与 Gitee 仓库主页 / <code>tree</code> / <code>blob</code> / <code>raw</code> 链接并自动在 <code>main</code> / <code>master</code> 分支间回退适配；独立更新脚本 <code>update.bat</code> / <code>update.sh</code> 新增 <code>--gitee</code> / <code>--set-gitee</code> 及 GitHub 失败自动回退 Gitee 镜像</li>
+            <li><b>内置 GitHub / Gitee 模组商店（权限隔离）</b>：新增 <code>mod.store</code> 权限（仅授权用户可见与调用），默认直连新建官方商店仓库 <code>dxxjudges/noldoj-mod-store</code>，支持添加自定义 GitHub / Gitee 仓库源、搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装</li>
             <li><b>配套工具生态</b>：独立仓库 <code>dxxjudges/noldoj-mod</code> 提供类 MCreator 网页可视化 Mod 制作器（<code>studio</code> 分支）与 VSCode 插件（<code>vscode-extension</code> 分支）</li>
           </ul>
         </div>
@@ -788,6 +791,7 @@ abs(@score - 50)</code></pre>
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
       <a href="https://dxxj.de5.net/" target="_blank" rel="noopener">dxxjudges 组织总站</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener">Gitee</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener">下载</a>
       <a href="mailto:dxx114514@hotmail.com">联系: dxx114514@hotmail.com</a>
     </p>
