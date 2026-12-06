@@ -35,15 +35,23 @@ function getKernelBinaryPath() {
   }
 }
 
+function isAndroidEnv() {
+  return process.platform === 'android'
+    || !!process.env.TERMUX_VERSION
+    || fs.existsSync('/system/bin/linker64')
+    || fs.existsSync('/system/bin/linker');
+}
+
 function getSandboxStatus() {
+  const platform = isAndroidEnv() ? 'android' : process.platform;
   const kernelBin = getKernelBinaryPath();
   if (kernelBin) {
-    return { available: true, engine: 'dxx-judge-kernel', binaryPath: kernelBin };
+    return { available: true, engine: 'dxx-judge-kernel', platform, arch: process.arch, binaryPath: kernelBin };
   }
   if (hasSandboxRunner) {
-    return { available: true, engine: 'sandbox_runner', binaryPath: SANDBOX_RUNNER_PATH };
+    return { available: true, engine: 'sandbox_runner', platform, arch: process.arch, binaryPath: SANDBOX_RUNNER_PATH };
   }
-  return { available: false, engine: 'none', binaryPath: null };
+  return { available: false, engine: 'none', platform, arch: process.arch, binaryPath: null };
 }
 
 function isSandboxAvailable() {
@@ -55,7 +63,7 @@ const LANG_MAP = {
   // 否则 Linux 下会拼成 .//home/... 的非法路径导致 spawn ENOENT。
   c: { compile: 'gcc -O2 -Wall -o "{exe}" "{src}"', run: '"{exe}"', ext: '.c', runUnix: '{exe}', compiled: true },
   cpp: { compile: 'g++ -O2 -Wall -std=c++17 -o "{exe}" "{src}"', run: '"{exe}"', ext: '.cpp', runUnix: '{exe}', compiled: true },
-  python3: { compile: '', run: 'python "{src}"', ext: '.py' },
+  python3: { compile: '', run: 'python "{src}"', runUnix: 'python3 "{src}"', ext: '.py' },
   java: { compile: 'javac "{src}" -d "{workdir}"', run: 'java -cp "{workdir}" Main', ext: '.java', compiled: true },
   javascript: { compile: '', run: 'node "{src}"', ext: '.js' }
 };
@@ -320,6 +328,11 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
     const kernelEnv = { ...process.env };
     if (isWindows && lang && lang.ext === '.js' && process.env.NoldOJ_FORCE_LOWIL !== '1') {
       kernelEnv.CLIJUDGE_NO_LOWIL = '1';
+    }
+    // Android (Termux) 非 root 环境内核/SELinux 通常禁止非特权 user namespace，
+    // 默认开启降级（仍完整保留 seccomp、RLIMIT 资源限制与进程组击杀），除非显式设为 0。
+    if (!isWindows && isAndroidEnv() && process.env.CLIJUDGE_SANDBOX_ALLOW_DEGRADED !== '0') {
+      kernelEnv.CLIJUDGE_SANDBOX_ALLOW_DEGRADED = '1';
     }
 
     const proc = spawn(kernelBin, [], {
@@ -752,5 +765,6 @@ module.exports = {
   loadLanguageConfig,
   cleanupOrphanProcesses,
   getSandboxStatus,
-  isSandboxAvailable
+  isSandboxAvailable,
+  isAndroidEnv
 };

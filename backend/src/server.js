@@ -14,6 +14,7 @@ const os = require('os');
 const crypto = require('crypto');
 const fs = require('fs');
 const config = require('../config/config');
+const pkg = require('../package.json');
 const { initDB } = require('../database/db');
 const db = require('../database/db');
 // 日志实现统一抽到 utils/logger.js（输出格式与历史逐字一致）
@@ -32,9 +33,11 @@ function injectNonce(html, nonce) {
 
 async function main() {
   logInfo('BOOT', '==========================================');
-  logInfo('BOOT', '  NoldOJ Server Starting');
+  logInfo('BOOT', `  NoldOJ Server v${pkg.version} Starting`);
   logInfo('BOOT', '==========================================');
-  logInfo('BOOT', `Platform: ${os.platform()} ${os.arch()}`);
+  const { isAndroidEnv } = require('../sandbox/executor');
+  const platTag = isAndroidEnv() ? 'android (Termux)' : os.platform();
+  logInfo('BOOT', `Platform: ${platTag} ${os.arch()}`);
   logInfo('BOOT', `Node.js: ${process.version}`);
   logInfo('BOOT', `CPU: ${os.cpus()[0]?.model || 'unknown'} (${os.cpus().length} cores)`);
   logInfo('BOOT', `Memory: ${(os.totalmem() / 1024 / 1024).toFixed(0)} MB total`);
