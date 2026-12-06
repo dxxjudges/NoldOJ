@@ -14,6 +14,16 @@
   <script src="/js/api.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" integrity="sha384-zaeBlB/vwYsDRSlFajnDd7OydJ0cWk+c2OWybl3eSUf6hW2EbhlCsQPqKr3gkznT" crossorigin="anonymous">
+  <link id="cm-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css" integrity="sha384-ccdJwIIg/K0Ab6aXF4MPACh7ckk61tvQFTrfkhXZEALgAETURNZIAuQLcS/aPbrM" crossorigin="anonymous">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js" integrity="sha384-ZYmwuq4n2gOcNxMSiJ6jyTj+BbIrilr7p6dlq6q5nmSWKmsH9UU4K1qqjycMkfmR" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js" integrity="sha384-o9m634t2Hy35pPNKd9Xe16ntbSw11jCOuKPDrzQGXI8k87L2JZthaA3rwmJjnF7Z" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js" integrity="sha384-Xy+2exU6lBoT4OpUOtnQb+cUpn+nlJQEHvRobWVtwz6wIsw4oNoO7xyd/l8rYgMy" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js" integrity="sha384-g0o+WW9mdIxA7LaaCKTkRm0M5TVT+Bb4s9eocxPsI2G0Xm0POG9iD6G6qP1IIsfS" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js" integrity="sha384-LjCI3E8qhhxXZvu7+FCvqx9eZYSowFvuJ7z54KsgI/BDPGKEuysqCg/vYiKHvC4Y" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js" integrity="sha384-69mJoUoPPF/C7qPs6lLjvXvrt6w225+rmxWqGO3a1glVjITdnnwPQOtG9FRTd2Ni" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js" integrity="sha384-hcxaXyAtJ30s2NeDu1OHWsQRiHiWuYLTbI596+YFb+f2pFhzO0mDuahZziRPPDxg" crossorigin="anonymous"></script>
+  <script src="/js/problem-ide.js"></script>
   <style type="text/tailwindcss">
     .sidebar-card { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-5; }
     .sidebar-label { @apply text-sm text-gray-500 dark:text-gray-400; }
@@ -23,10 +33,55 @@
     .stat-number { @apply text-2xl font-bold text-gray-900 dark:text-white; }
     .stat-label { @apply text-xs text-gray-500 dark:text-gray-400 mt-1; }
   </style>
+  <style>
+    .side-ide-file-tab.active { background: #6366f1; color: #ffffff; }
+    .side-ide-file-tab:not(.active) { background: #e5e7eb; color: #374151; }
+    .dark .side-ide-file-tab:not(.active) { background: #374151; color: #d1d5db; }
+    #sideIdeEditorHost .CodeMirror { height: 100%; font-size: 13px; text-align: left; }
+    #sideIdeEditorHost .CodeMirror-code { text-align: left !important; }
+    .dark #sideIdeEditorHost .CodeMirror { background: #282a36; color: #f8f8f2; }
+    @media (min-width: 1024px) {
+      #problemWorkbench.side-ide-open {
+        display: flex;
+        align-items: stretch;
+        height: calc(100vh - 5.25rem);
+      }
+      #problemWorkbench.side-ide-open #problemLeftPane {
+        flex: 0 0 auto;
+        overflow-y: auto;
+        padding-right: 0.75rem;
+        min-width: 320px;
+      }
+      #problemWorkbench.side-ide-open #problemLayoutGrid {
+        grid-template-columns: minmax(0, 1fr) !important;
+      }
+      #problemWorkbench.side-ide-open #problemMainCol,
+      #problemWorkbench.side-ide-open #problemMetaSidebar {
+        grid-column: auto !important;
+      }
+      #problemWorkbench.side-ide-open #problemMetaSidebar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      #problemWorkbench.side-ide-open #problemMetaSidebar > * {
+        margin-top: 0 !important;
+      }
+      #problemWorkbench.side-ide-open #sideIdePane {
+        flex: 1 1 0%;
+        min-width: 340px;
+        height: 100%;
+      }
+    }
+    @media (max-width: 1023px) {
+      #sideIdeResizer { display: none !important; }
+      #sideIdePane { margin-top: 1.5rem; height: 640px; }
+    }
+  </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
-  <div class="max-w-7xl mx-auto px-4 py-6">
+  <div id="problemPageContainer" class="max-w-7xl mx-auto px-4 py-6">
     <div id="content" aria-live="polite" class="text-center py-12 text-gray-400 dark:text-gray-500">加载中...</div>
   </div>
   <script>
@@ -34,6 +89,9 @@
     const params = new URLSearchParams(window.location.search);
     const pid = params.get('id');
     const contestId = params.get('contest_id');
+    const vcId = params.get('vc');
+    const homeworkId = params.get('hw');
+    const homeworkQId = params.get('hq');
     let currentProblem = null;
     let currentContest = null;
     let contestRunning = false;
@@ -99,198 +157,236 @@
 
         // IO mode
         const ioMode = p.problem_type === 'file_io' ? '文件IO' : '标准IO';
+        const problemSamples = Array.isArray(p.samples) && p.samples.length > 0
+          ? p.samples
+          : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);
 
         // Build main content
         document.getElementById('content').innerHTML = `
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Left: Problem Content -->
-            <div class="lg:col-span-2 space-y-6">
-              <!-- Header -->
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <div class="flex items-start justify-between mb-4">
-                  <h1 class="text-2xl font-bold text-gray-900 dark:text-white">#${p.id}、${escapeHtml(p.title)}</h1>
-                  <div class="flex items-center space-x-2 flex-shrink-0 ml-4">
-                    <button onclick="copyProblemMarkdown(this)" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="复制为 Markdown">
-                      📋 复制为 Markdown
-                    </button>
-                  </div>
-                </div>
-                ${currentContest ? `
-                <div class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                  <span>比赛:</span>
-                  <a href="/pages/contest.html?id=${currentContest.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">${escapeHtml(currentContest.title)}</a>
-                </div>
-                ` : ''}
-                <div class="flex flex-wrap gap-2 mt-2">
-                  ${categoriesHtml}
-                  ${tagsHtml}
-                </div>
-              </div>
-
-              <!-- Background (if exists) -->
-              ${p.background ? `
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目背景</h3>
-                <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.background)}</div>
-              </div>
-              ` : ''}
-
-              <!-- Description -->
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目描述</h3>
-                <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.description)}</div>
-              </div>
-
-              <!-- Input Format -->
-              ${p.input_desc ? `
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输入格式</h3>
-                <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.input_desc)}</div>
-              </div>
-              ` : ''}
-
-              <!-- Output Format -->
-              ${p.output_desc ? `
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输出格式</h3>
-                <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.output_desc)}</div>
-              </div>
-              ` : ''}
-
-              <!-- Samples -->
-              ${(function(){
-                const samples = Array.isArray(p.samples) && p.samples.length > 0
-                  ? p.samples
-                  : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);
-                if (samples.length === 0) return '';
-                return `
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">输入输出样例${samples.length > 1 ? `<span class="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">共 ${samples.length} 组</span>` : ''}</h3>
-                ${samples.map((s, idx) => {
-                  const sid = 'sample-' + p.id + '-' + idx;
-                  const multi = samples.length > 1;
-                  return `
-                  <div class="${multi ? 'mb-5 pb-5 border-b border-gray-100 dark:border-gray-700 last:border-0 last:mb-0 last:pb-0' : ''}">
-                    ${multi || s.note ? `<div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-2">${multi ? `样例 #${idx + 1}` : '样例'}${s.note ? `<span class="font-normal text-gray-500 dark:text-gray-400 ml-2">${escapeHtml(s.note)}</span>` : ''}</div>` : ''}
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      ${s.input ? `<div>
-                        <div class="flex items-center justify-between mb-1">
-                          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输入</span>
-                          <button onclick="copySample(this, '${sid}-in')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
-                        </div>
-                        <pre id="${sid}-in" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.input)}</pre>
-                      </div>` : ''}
-                      ${s.output ? `<div>
-                        <div class="flex items-center justify-between mb-1">
-                          <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输出</span>
-                          <button onclick="copySample(this, '${sid}-out')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
-                        </div>
-                        <pre id="${sid}-out" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.output)}</pre>
-                      </div>` : ''}
+          <div id="problemWorkbench">
+            <div id="problemLeftPane">
+              <div id="problemLayoutGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left: Problem Content -->
+                <div id="problemMainCol" class="lg:col-span-2 space-y-6">
+                  <!-- Header -->
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+                      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">#${p.id}、${escapeHtml(p.title)}</h1>
+                      <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                        <button id="toggleSideIdeBtn" onclick="toggleProblemSideIde()" aria-pressed="false" class="px-3.5 py-2 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 rounded-xl text-sm font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="开启/收起题目侧边 IDE">
+                          💻 侧边 IDE
+                        </button>
+                        <button onclick="copyProblemMarkdown(this)" class="px-3.5 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="复制为 Markdown">
+                          📋 复制为 Markdown
+                        </button>
+                      </div>
                     </div>
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400 mb-2">
+                      <span>⏱ ${p.time_limit} ms</span>
+                      <span>💾 ${p.memory_limit} MB</span>
+                      <span>📂 ${ioMode}</span>
+                      <span>🏷 ${escapeHtml(typeLabel)}</span>
+                    </div>
+                    ${currentContest ? `
+                    <div class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <span>比赛:</span>
+                      <a href="/pages/contest.html?id=${currentContest.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">${escapeHtml(currentContest.title)}</a>
+                    </div>
+                    ` : ''}
+                    <div class="flex flex-wrap gap-2 mt-2">
+                      ${categoriesHtml}
+                      ${tagsHtml}
+                    </div>
+                  </div>
+
+                  <!-- Background (if exists) -->
+                  ${p.background ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目背景</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.background)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Description -->
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目描述</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.description)}</div>
+                  </div>
+
+                  <!-- Input Format -->
+                  ${p.input_desc ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输入格式</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.input_desc)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Output Format -->
+                  ${p.output_desc ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输出格式</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.output_desc)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Samples -->
+                  ${(function(){
+                    const samples = problemSamples;
+                    if (samples.length === 0) return '';
+                    return `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">输入输出样例${samples.length > 1 ? `<span class="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">共 ${samples.length} 组</span>` : ''}</h3>
+                    ${samples.map((s, idx) => {
+                      const sid = 'sample-' + p.id + '-' + idx;
+                      const multi = samples.length > 1;
+                      return `
+                      <div class="${multi ? 'mb-5 pb-5 border-b border-gray-100 dark:border-gray-700 last:border-0 last:mb-0 last:pb-0' : ''}">
+                        ${multi || s.note ? `<div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-2">${multi ? `样例 #${idx + 1}` : '样例'}${s.note ? `<span class="font-normal text-gray-500 dark:text-gray-400 ml-2">${escapeHtml(s.note)}</span>` : ''}</div>` : ''}
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          ${s.input ? `<div>
+                            <div class="flex items-center justify-between mb-1">
+                              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输入</span>
+                              <div class="flex items-center gap-2">
+                                <button onclick="loadSampleIntoSideIde(${idx}, false)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:underline" title="将此样例填入侧边 IDE 自测">⚡ 载入调试</button>
+                                <button onclick="copySample(this, '${sid}-in')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
+                              </div>
+                            </div>
+                            <pre id="${sid}-in" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.input)}</pre>
+                          </div>` : ''}
+                          ${s.output ? `<div>
+                            <div class="flex items-center justify-between mb-1">
+                              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输出</span>
+                              <button onclick="copySample(this, '${sid}-out')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
+                            </div>
+                            <pre id="${sid}-out" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.output)}</pre>
+                          </div>` : ''}
+                        </div>
+                      </div>`;
+                    }).join('')}
                   </div>`;
-                }).join('')}
-              </div>`;
-              })()}
+                  })()}
 
-              <!-- Hint -->
-              ${p.hint ? `
-              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">提示</h3>
-                <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.hint)}</div>
-              </div>
-              ` : ''}
-            </div>
-
-            <!-- Right: Sidebar -->
-            <div class="lg:col-span-1 space-y-4">
-              <!-- Statistics -->
-              <div class="sidebar-card">
-                <div class="grid grid-cols-2 gap-4">
-                  ${statsHtml}
-                </div>
-              </div>
-
-              <!-- Problem Info -->
-              <div class="sidebar-card">
-                <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目信息</h3>
-                <div class="space-y-1">
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">👤 题目提供者</span>
-                    <span class="sidebar-value">${p.provider ? escapeHtml(p.provider) : '<span class="text-gray-400">-</span>'}</span>
+                  <!-- Hint -->
+                  ${p.hint ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">提示</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.hint)}</div>
                   </div>
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">📅 发布时间</span>
-                    <span class="sidebar-value">${new Date(p.created_at).toLocaleDateString('zh-CN')}</span>
-                  </div>
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">⏱️ 时间限制</span>
-                    <span class="sidebar-value">${p.time_limit} ms</span>
-                  </div>
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">💾 内存限制</span>
-                    <span class="sidebar-value">${p.memory_limit} MB</span>
-                  </div>
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">🔀 比对方式</span>
-                    <span class="sidebar-value">${compareLabel}</span>
-                  </div>
-                  <div class="sidebar-row">
-                    <span class="sidebar-label">📂 IO方式</span>
-                    <span class="sidebar-value">${ioMode}</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tags -->
-              ${(tagsHtml || categoriesHtml) ? `
-              <div class="sidebar-card">
-                <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目标签</h3>
-                <div class="flex flex-wrap gap-2">
-                  ${categoriesHtml}
-                  ${tagsHtml}
-                </div>
-              </div>
-              ` : ''}
-
-              <!-- Actions -->
-              <div class="sidebar-card">
-                <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">操作</h3>
-                <div class="space-y-3">
-                  <div class="flex gap-2">
-                    <button id="favBtn" onclick="toggleFavorite(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition">
-                      ☆ 收藏
-                    </button>
-                    <button id="hintBtn" onclick="getAiHint(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition hidden">
-                      💡 AI 提示
-                    </button>
-                  </div>
-                  <a href="/pages/submit.html?id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition text-center">📝 提交代码</a>
-                  <a href="/pages/submissions.html?problem_id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition text-center">📊 数据统计</a>
-                  ${contestId ? `
-                  <a href="/pages/contest.html?id=${contestId}" class="block w-full px-4 py-2 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition text-center">← 返回比赛</a>
                   ` : ''}
                 </div>
+
+                <!-- Right: Sidebar -->
+                <div id="problemMetaSidebar" class="lg:col-span-1 space-y-4">
+                  <!-- Statistics -->
+                  <div class="sidebar-card">
+                    <div class="grid grid-cols-2 gap-4">
+                      ${statsHtml}
+                    </div>
+                  </div>
+
+                  <!-- Problem Info -->
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目信息</h3>
+                    <div class="space-y-1">
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">👤 题目提供者</span>
+                        <span class="sidebar-value">${p.provider ? escapeHtml(p.provider) : '<span class="text-gray-400">-</span>'}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">📅 发布时间</span>
+                        <span class="sidebar-value">${new Date(p.created_at).toLocaleDateString('zh-CN')}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">⏱️ 时间限制</span>
+                        <span class="sidebar-value">${p.time_limit} ms</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">💾 内存限制</span>
+                        <span class="sidebar-value">${p.memory_limit} MB</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">🔀 比对方式</span>
+                        <span class="sidebar-value">${compareLabel}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">📂 IO方式</span>
+                        <span class="sidebar-value">${ioMode}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Tags -->
+                  ${(tagsHtml || categoriesHtml) ? `
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目标签</h3>
+                    <div class="flex flex-wrap gap-2">
+                      ${categoriesHtml}
+                      ${tagsHtml}
+                    </div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Actions -->
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">操作</h3>
+                    <div class="space-y-3">
+                      <div class="flex gap-2">
+                        <button id="favBtn" onclick="toggleFavorite(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition">
+                          ☆ 收藏
+                        </button>
+                        <button id="hintBtn" onclick="getAiHint(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition hidden">
+                          💡 AI 提示
+                        </button>
+                      </div>
+                      <button id="sidebarToggleIdeBtn" onclick="toggleProblemSideIde()" class="block w-full px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition text-center">💻 打开侧边 IDE</button>
+                      <a href="/pages/submit.html?id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition text-center">📝 提交代码</a>
+                      <a href="/pages/submissions.html?problem_id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition text-center">📊 数据统计</a>
+                      ${contestId ? `
+                      <a href="/pages/contest.html?id=${contestId}" class="block w-full px-4 py-2 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition text-center">← 返回比赛</a>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Solutions Section -->
+              <div id="solutions"></div>
+
+              <!-- 通过代码（作者开启公开后可见）-->
+              <div id="acCodeSection" class="mt-6"></div>
+
+              <!-- Discussions Section -->
+              <div id="discussionsSection" class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                <div class="flex items-center justify-between mb-4">
+                  <h3 class="text-lg font-bold text-gray-900 dark:text-white">💬 讨论</h3>
+                  <a href="/pages/discussion-edit.html?problem_id=${p.id}" class="px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">+ 发帖</a>
+                </div>
+                <div id="discussionsList" class="space-y-3">加载中...</div>
+                <div id="discussionsPager" class="mt-4 flex justify-center gap-2"></div>
               </div>
             </div>
-          </div>
 
-          <!-- Solutions Section -->
-          <div id="solutions"></div>
-
-          <!-- 通过代码（作者开启公开后可见）-->
-          <div id="acCodeSection" class="mt-6"></div>
-
-          <!-- Discussions Section -->
-          <div id="discussionsSection" class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-            <div class="flex items-center justify-between mb-4">
-              <h3 class="text-lg font-bold text-gray-900 dark:text-white">💬 讨论</h3>
-              <a href="/pages/discussion-edit.html?problem_id=${p.id}" class="px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">+ 发帖</a>
+            <!-- Resizer Divider -->
+            <div id="sideIdeResizer" class="hidden w-2.5 flex-shrink-0 cursor-col-resize group items-center justify-center select-none" title="左右拖动调整分栏宽度（双击恢复默认）">
+              <div class="w-1 h-12 rounded-full bg-gray-300 dark:bg-gray-600 group-hover:bg-indigo-500 transition"></div>
             </div>
-            <div id="discussionsList" class="space-y-3">加载中...</div>
-            <div id="discussionsPager" class="mt-4 flex justify-center gap-2"></div>
+
+            <!-- Right: Side IDE Workbench -->
+            <div id="sideIdePane" class="hidden"></div>
           </div>
         `;
+
+        // 初始化侧边 IDE 工作台
+        if (typeof initProblemSideIde === 'function') {
+          initProblemSideIde({
+            problem: p,
+            samples: problemSamples,
+            contestId,
+            vcId,
+            homeworkId,
+            homeworkQId
+          }).catch(() => {});
+        }
 
         // Load solutions
         try {
@@ -338,7 +434,7 @@
           }
         } catch {}
 
-        renderMathDefaults(document.getElementById('content'));
+        renderMathDefaults(document.getElementById('problemLeftPane') || document.getElementById('content'));
         loadDiscussions(1);
       } catch (err) {
         document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载题目失败'}</p>`;

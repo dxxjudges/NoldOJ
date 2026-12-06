@@ -2452,7 +2452,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       } catch (err) { showToast(err.message || '卸载失败', 'error'); }
     }
 
-    // ── 内置模组商店（GitHub 源，仅 mod.store 权限用户可见）──
+    // ── 内置模组商店（GitHub / Gitee 源，仅 mod.store 权限用户可见）──
     let modStoreCatalogCache = { mods: [], sources: [], categories: [] };
 
     async function loadModStore(forceRefresh) {
@@ -2461,7 +2461,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       const srcBtn = document.getElementById('btnModStoreSources');
       if (srcBtn) srcBtn.classList.toggle('hidden', !hasPerm('mod.manage'));
       if (!grid) return;
-      grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">正在从 GitHub 模组商店拉取目录...</div>';
+      grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">正在从模组商店拉取目录...</div>';
       try {
         const qs = forceRefresh ? '?refresh=1' : '';
         const data = await apiCall('GET', `/mods/store/catalog${qs}`);
@@ -2481,7 +2481,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           const errs = (modStoreCatalogCache.sources || []).filter(s => !s.ok);
           statusEl.innerHTML = errs.length
             ? `<span class="text-amber-600 dark:text-amber-400">商店源 ${okCount}/${totalSrc} 可用（${escapeHtml(errs[0].error || '部分拉取失败')}）</span>`
-            : `已连接 ${okCount}/${totalSrc} 个 GitHub 商店源 · 共 ${(modStoreCatalogCache.mods || []).length} 个模组`;
+            : `已连接 ${okCount}/${totalSrc} 个商店源 · 共 ${(modStoreCatalogCache.mods || []).length} 个模组`;
         }
         renderModStoreCards();
       } catch (err) {
@@ -2540,7 +2540,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
               </div>
               <div class="text-[11px] text-gray-400 space-y-0.5 pt-2 border-t border-gray-100 dark:border-gray-700">
                 <div>作者：${escapeHtml((m.authors || []).join(', ') || '匿名')}${kb ? ` · 包体积 ${escapeHtml(kb)}` : ''}</div>
-                <div>来源：${escapeHtml(m.sourceName || 'GitHub')} · SHA-256 校验</div>
+                <div>来源：${escapeHtml(m.sourceName || '模组商店')} · SHA-256 校验</div>
                 ${(m.tables || []).length ? `<div class="truncate">数据表：<code>${escapeHtml(m.tables.join(', '))}</code></div>` : ''}
                 ${(m.permissions || []).length ? `<div class="truncate">注册权限：<code>${escapeHtml(m.permissions.join(', '))}</code></div>` : ''}
               </div>
@@ -2590,11 +2590,18 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           box.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">暂无商店源，可点击「恢复官方源」。</p>';
           return;
         }
-        box.innerHTML = list.map(s => `
+        box.innerHTML = list.map(s => {
+          const providerTag = s.provider === 'gitee'
+            ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">Gitee</span>'
+            : (s.provider === 'github'
+              ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">GitHub</span>'
+              : '<span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">自定义</span>');
+          return `
           <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
             <div class="min-w-0">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-sm font-medium text-gray-900 dark:text-white">${escapeHtml(s.name)}</span>
+                ${providerTag}
                 ${s.is_official ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">官方源</span>' : ''}
                 ${s.enabled ? '<span class="text-[11px] text-green-600 dark:text-green-400">已启用</span>' : '<span class="text-[11px] text-gray-400">已停用</span>'}
               </div>
@@ -2605,7 +2612,8 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
               <button onclick="deleteModStoreSource(${s.id})" class="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:opacity-80">删除</button>
             </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
       } catch (err) {
         box.innerHTML = `<p class="text-xs text-red-500">${escapeHtml(err.message || '加载失败')}</p>`;
       }
@@ -2614,7 +2622,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     async function addModStoreSource() {
       const name = (document.getElementById('storeSourceNameInput')?.value || '').trim();
       const url = (document.getElementById('storeSourceUrlInput')?.value || '').trim();
-      if (!name || !url) return showToast('请填写商店源名称与 GitHub 地址', 'warning');
+      if (!name || !url) return showToast('请填写商店源名称与 GitHub / Gitee 地址', 'warning');
       try {
         await apiCall('POST', '/mods/store/sources', { name, url });
         document.getElementById('storeSourceNameInput').value = '';

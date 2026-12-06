@@ -1,4 +1,4 @@
-// mods/modStore.js —— 内置模组商店服务（基于 GitHub 商店源仓库 registry.json）
+// mods/modStore.js —— 内置模组商店服务（基于 GitHub / Gitee 商店源仓库 registry.json）
 // 安全设计：
 //   1. 所有商店接口均由路由层严格要求 mod.store 权限（仅授权用户可见与可操作）。
 //   2. 商店源地址与下载地址强制校验 HTTPS + 阻断私网/回环/元数据地址（防 SSRF），并逐跳校验重定向。
@@ -27,10 +27,28 @@ function allowLocalStore() {
 }
 
 function getDefaultStoreUrl() {
-  return process.env.NOLDOJ_MOD_STORE_URL || DEFAULT_OFFICIAL_STORE_URL;
+  const envUrl = process.env.NOLDOJ_MOD_STORE_URL;
+  if (!envUrl) return DEFAULT_OFFICIAL_STORE_URL;
+  try {
+    return normalizeStoreSourceUrl(envUrl);
+  } catch {
+    return envUrl;
+  }
 }
 
-// 支持将 GitHub 仓库主页 / tree / blob URL 自动规范化为 raw.githubusercontent.com 的 registry.json 地址
+// 识别商店源平台类型（github / gitee / custom）
+function detectStoreProvider(rawUrl) {
+  try {
+    const host = new URL(String(rawUrl || '').trim()).hostname.toLowerCase();
+    if (host === 'gitee.com' || host === 'www.gitee.com') return 'gitee';
+    if (host === 'github.com' || host === 'www.github.com' || host === 'raw.githubusercontent.com') return 'github';
+    return 'custom';
+  } catch {
+    return 'custom';
+  }
+}
+
+// 支持将 GitHub 与 Gitee 仓库主页 / .git / tree / blob / raw URL 自动规范化为可直拉的 registry.json 地址
 function normalizeStoreSourceUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
   if (!s) throw new Error('商店源地址不能为空。');
@@ -41,24 +59,85 @@ function normalizeStoreSourceUrl(rawUrl) {
     throw new Error('商店源地址不是合法的 URL。');
   }
 
-  if (u.hostname.toLowerCase() === 'github.com') {
-    const segs = u.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-    if (segs.length === 2) {
-      return `https://raw.githubusercontent.com/${segs[0]}/${segs[1]}/main/registry.json`;
-    }
-    if (segs.length >= 4 && segs[2] === 'tree') {
-      const branch = segs[3];
-      const sub = segs.slice(4).join('/');
-      const suffix = sub ? `${sub.replace(/\/+$/, '')}/registry.json` : 'registry.json';
-      return `https://raw.githubusercontent.com/${segs[0]}/${segs[1]}/${branch}/${suffix}`;
-    }
-    if (segs.length >= 5 && segs[2] === 'blob') {
-      const branch = segs[3];
-      const filePath = segs.slice(4).join('/');
-      return `https://raw.githubusercontent.com/${segs[0]}/${segs[1]}/${branch}/${filePath}`;
+  const host = u.hostname.toLowerCase();
+  const segs = u.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+
+  if (host === 'github.com' || host === 'www.github.com') {
+    if (segs.length >= 2) {
+      const owner = segs[0];
+      const repo = segs[1].replace(/\.git$/i, '');
+      if (segs.length === 2) {
+        return `https://raw.githubusercontent.com/${owner}/${repo}/main/registry.json`;
+      }
+      if (segs.length >= 4 && segs[2] === 'tree') {
+        const branch = segs[3];
+        const sub = segs.slice(4).join('/');
+        const suffix = sub ? `${sub.replace(/\/+$/, '')}/registry.json` : 'registry.json';
+        return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${suffix}`;
+      }
+      if (segs.length >= 5 && (segs[2] === 'blob' || segs[2] === 'raw')) {
+        const branch = segs[3];
+        const filePath = segs.slice(4).join('/');
+        return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
+      }
     }
   }
+
+  if (host === 'gitee.com' || host === 'www.gitee.com') {
+    if (segs.length >= 2) {
+      const owner = segs[0];
+      const repo = segs[1].replace(/\.git$/i, '');
+      if (segs.length === 2) {
+        return `https://gitee.com/${owner}/${repo}/raw/main/registry.json`;
+      }
+      if (segs.length >= 4 && segs[2] === 'tree') {
+        const branch = segs[3];
+        const sub = segs.slice(4).join('/');
+        const suffix = sub ? `${sub.replace(/\/+$/, '')}/registry.json` : 'registry.json';
+        return `https://gitee.com/${owner}/${repo}/raw/${branch}/${suffix}`;
+      }
+      if (segs.length >= 5 && (segs[2] === 'blob' || segs[2] === 'raw')) {
+        const branch = segs[3];
+        const filePath = segs.slice(4).join('/');
+        return `https://gitee.com/${owner}/${repo}/raw/${branch}/${filePath}`;
+      }
+    }
+  }
+
   return u.toString();
+}
+
+// Gitee 仓库常以 master 为默认分支，GitHub 镜像多为 main；404 时在 main <-> master 间自动回退一次
+function getBranchFallbackUrl(urlStr) {
+  let u;
+  try {
+    u = new URL(String(urlStr || '').trim());
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  const segs = u.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+
+  if (host === 'raw.githubusercontent.com' && segs.length >= 4) {
+    const branch = segs[2];
+    if (branch === 'main' || branch === 'master') {
+      const alt = branch === 'main' ? 'master' : 'main';
+      return `${u.origin}/${segs[0]}/${segs[1]}/${alt}/${segs.slice(3).join('/')}${u.search}`;
+    }
+  }
+
+  // gitee.com/<owner>/<repo>/raw/<branch>/... （以及测试模式下本地模拟 /<owner>/<repo>/raw/<branch>/...）
+  const isGitee = host === 'gitee.com' || host === 'www.gitee.com';
+  const isLocalMock = allowLocalStore() && (host === '127.0.0.1' || host === 'localhost');
+  if ((isGitee || isLocalMock) && segs.length >= 5 && segs[2] === 'raw') {
+    const branch = segs[3];
+    if (branch === 'main' || branch === 'master') {
+      const alt = branch === 'main' ? 'master' : 'main';
+      return `${u.origin}/${segs[0]}/${segs[1]}/raw/${alt}/${segs.slice(4).join('/')}${u.search}`;
+    }
+  }
+
+  return null;
 }
 
 function isBlockedHostname(hostname) {
@@ -132,7 +211,9 @@ async function fetchBufferSafe(rawUrl, maxBytes) {
       }
 
       if (!res.ok) {
-        throw new Error(`拉取商店资源失败 (HTTP ${res.status})`);
+        const httpErr = new Error(`拉取商店资源失败 (HTTP ${res.status})`);
+        httpErr.httpStatus = res.status;
+        throw httpErr;
       }
 
       const contentLen = Number(res.headers.get('content-length') || 0);
@@ -165,7 +246,7 @@ async function fetchBufferSafe(rawUrl, maxBytes) {
       return Buffer.concat(chunks);
     } catch (err) {
       if (err && err.name === 'AbortError') {
-        throw new Error('连接 GitHub 模组商店超时，请稍后重试。', { cause: err });
+        throw new Error('连接模组商店超时，请稍后重试。', { cause: err });
       }
       throw err;
     } finally {
@@ -196,6 +277,7 @@ function listSources() {
       id: r.id,
       name: r.name,
       url: r.url,
+      provider: detectStoreProvider(r.url),
       enabled: r.enabled === 1,
       is_official: r.is_official === 1,
       created_at: r.created_at,
@@ -285,7 +367,12 @@ function normalizeRegistryEntry(raw, source) {
 
   let resolvedDownloadUrl;
   try {
-    resolvedDownloadUrl = validateStoreUrl(new URL(rawDl, source.url).toString()).toString();
+    let candidate = new URL(rawDl, source.url).toString();
+    // 兼容 registry.json 中直接填写 GitHub / Gitee 的 /blob/ 文件链接，自动转为直链
+    if (/^https:\/\/(www\.)?(github|gitee)\.com\/[^/]+\/[^/]+\/(blob|raw)\//i.test(candidate)) {
+      candidate = normalizeStoreSourceUrl(candidate);
+    }
+    resolvedDownloadUrl = validateStoreUrl(candidate).toString();
   } catch {
     return null;
   }
@@ -319,30 +406,42 @@ function normalizeRegistryEntry(raw, source) {
 }
 
 async function fetchSourceRegistry(source, forceRefresh = false) {
-  const cached = catalogCache.get(source.url);
+  const normalizedUrl = normalizeStoreSourceUrl(source.url);
+  const cached = catalogCache.get(normalizedUrl);
   if (!forceRefresh && cached && (Date.now() - cached.fetchedAt) < CACHE_TTL_MS) {
     return cached.data;
   }
-  const buf = await fetchBufferSafe(source.url, MAX_REGISTRY_BYTES);
+  let effectiveUrl = normalizedUrl;
+  let buf;
+  try {
+    buf = await fetchBufferSafe(normalizedUrl, MAX_REGISTRY_BYTES);
+  } catch (err) {
+    const fallbackUrl = (err && err.httpStatus === 404) ? getBranchFallbackUrl(normalizedUrl) : null;
+    if (!fallbackUrl) throw err;
+    buf = await fetchBufferSafe(fallbackUrl, MAX_REGISTRY_BYTES);
+    effectiveUrl = fallbackUrl;
+  }
   let parsed;
   try {
     parsed = JSON.parse(buf.toString('utf8'));
   } catch {
-    throw new Error('商店索引 registry.json 不是合法的 JSON 格式。');
+    throw new Error('商店索引 registry.json 不是合法的 JSON 格式（请确认仓库公开且存在 registry.json）。');
   }
   if (!parsed || !Array.isArray(parsed.mods)) {
     throw new Error('商店索引缺少 mods 数组。');
   }
+  const effectiveSource = effectiveUrl === source.url ? source : { ...source, url: effectiveUrl };
   const entries = parsed.mods
-    .map(item => normalizeRegistryEntry(item, source))
+    .map(item => normalizeRegistryEntry(item, effectiveSource))
     .filter(Boolean);
   const data = {
     storeName: String(parsed.storeName || source.name),
     repo: String(parsed.repo || ''),
     updatedAt: String(parsed.updatedAt || ''),
+    resolvedUrl: effectiveUrl,
     entries
   };
-  catalogCache.set(source.url, { fetchedAt: Date.now(), data });
+  catalogCache.set(normalizedUrl, { fetchedAt: Date.now(), data });
   return data;
 }
 
@@ -360,6 +459,7 @@ async function getStoreCatalog({ q = '', category = '', refresh = false } = {}) 
         id: src.id,
         name: src.name,
         url: src.url,
+        provider: src.provider || detectStoreProvider(src.url),
         is_official: src.is_official,
         ok: true,
         count: reg.entries.length,
@@ -376,6 +476,7 @@ async function getStoreCatalog({ q = '', category = '', refresh = false } = {}) 
         id: src.id,
         name: src.name,
         url: src.url,
+        provider: src.provider || detectStoreProvider(src.url),
         is_official: src.is_official,
         ok: false,
         error: err && err.message ? err.message : String(err),
@@ -472,7 +573,9 @@ async function installFromStore({ modId, sourceId = null, forceRefresh = false, 
 module.exports = {
   DEFAULT_OFFICIAL_STORE_NAME,
   DEFAULT_OFFICIAL_STORE_URL,
+  detectStoreProvider,
   normalizeStoreSourceUrl,
+  getBranchFallbackUrl,
   validateStoreUrl,
   compareSemver,
   clearStoreCache,

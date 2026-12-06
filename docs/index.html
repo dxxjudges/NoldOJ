@@ -265,6 +265,9 @@
       <a class="btn btn-ghost" href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitHub 仓库
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
       </a>
+      <a class="btn btn-ghost" href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener">Gitee 镜像
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+      </a>
       <a class="btn btn-ghost" href="support.html">支持中心
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
       </a>
@@ -276,7 +279,7 @@
     <div class="hero-stats">
       <div class="stat"><b class="c1">v3.0</b><span>跨平台大版本</span></div>
       <div class="stat"><b class="c2">3 平台</b><span>Win / Linux / Android</span></div>
-      <div class="stat"><b class="c3">378</b><span>自动化测试</span></div>
+      <div class="stat"><b class="c3">384</b><span>自动化测试</span></div>
       <div class="stat"><b class="c4">49</b><span>细粒度权限</span></div>
     </div>
   </div>
@@ -312,12 +315,12 @@
       </div>
       <div class="card reveal">
         <div class="ico i-purple"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
-        <h3>在线 IDE</h3>
+        <h3>在线 IDE 与题目侧边 IDE</h3>
         <ul>
-          <li>浏览器内编辑器，语法高亮，自定义输入</li>
-          <li>审查 → 编译 → 运行三阶段实时状态</li>
-          <li>与提交评测同一套队列机制</li>
-          <li>显示退出码、耗时、峰值内存</li>
+          <li>题目页可拖拽分栏侧边 IDE，边读题边写代码、草稿自动保存</li>
+          <li>样例一键载入自测 / 一键测全部样例并自动比对期望输出</li>
+          <li>侧边栏直接提交评测并实时回显测试点与得分</li>
+          <li>独立 IDE 页面同样支持审查 → 编译 → 运行三阶段实时状态</li>
         </ul>
       </div>
       <div class="card reveal">
@@ -426,7 +429,7 @@
         <ul>
           <li>强制按 <code>modId</code> 独立命名空间隔离（API/页面/表/权限）</li>
           <li>DeferredRegister、EventBus 钩子与双格式清单</li>
-          <li>内置 GitHub 模组商店（仅授权用户可用，SHA-256 校验）</li>
+          <li>内置 GitHub / Gitee 模组商店（仅授权用户可用，SHA-256 校验，自动兼容 main/master）</li>
           <li>配套 <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color:var(--accent-2);">类 MCreator 制作器与 VSCode 插件</a></li>
         </ul>
       </div>
@@ -437,7 +440,7 @@
           <li>Windows（x64 / ARM64）：<code>start.bat</code> + <code>update.bat</code></li>
           <li>Linux（x64 / ARM64 glibc）：<code>./start.sh</code> + <code>./update.sh</code></li>
           <li>Android Termux（ARM64）：开箱自动适配沙箱降级</li>
-          <li>启动脚本与更新脚本彻底分离，运维更可控</li>
+          <li>启动脚本与更新脚本彻底分离，<code>--gitee</code> 支持 Gitee 镜像更新与失败自动回退</li>
         </ul>
       </div>
     </div>
@@ -527,17 +530,18 @@
     <div class="setup reveal">
       <div class="code-block">
         <div class="bar"><i></i><i></i><i></i></div>
-        <pre><code># 1. 克隆仓库并安装依赖（自动安装 dxx-judge-kernel 沙箱内核）
+        <pre><code># 1. 克隆仓库（GitHub 主库或 Gitee 国内镜像）并安装依赖（自动安装 dxx-judge-kernel 沙箱内核）
 git clone https://github.com/dxxjudges/NoldOJ.git
+# 国内镜像：git clone https://gitee.com/dxx114514/NoldOJ.git
 cd NoldOJ/backend && npm install && cd ..
 
-# 2a. Windows 启动 / 独立更新
+# 2a. Windows 启动 / 独立更新（支持 --gitee 指定 Gitee 镜像）
 start.bat
-update.bat
+update.bat          # 或 update.bat --gitee
 
 # 2b. Linux 启动 / 独立更新（Ubuntu 24.04 等受限环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
 ./start.sh
-./update.sh
+./update.sh         # 或 ./update.sh --gitee
 
 # 2c. Android (Termux ARM64) 准备与启动
 pkg install nodejs clang python git
@@ -612,11 +616,11 @@ pkg install nodejs clang python git
       </details>
       <details>
         <summary>如何更新 NoldOJ？</summary>
-        <p>v3.0.0 起更新脚本已独立，启动脚本不再自动拉取代码。请先停止服务，然后运行 <code>update.bat</code>（Windows）或 <code>./update.sh</code>（Linux / Android Termux）即可自动 <code>git pull --ff-only</code> 并同步后端依赖。</p>
+        <p>v3.0.0 起更新脚本已独立，启动脚本不再自动拉取代码。请先停止服务，然后运行 <code>update.bat</code>（Windows）或 <code>./update.sh</code>（Linux / Android Termux）；国内网络可直接加 <code>--gitee</code> 从 Gitee 镜像拉取（GitHub 失败时也会自动回退 Gitee）。</p>
       </details>
       <details>
         <summary>如何开发或安装扩展 Mod？</summary>
-        <p>拥有 <code>mod.store</code> 权限的用户可在管理后台「模组商店」一键安装官方 GitHub 商店（<code>dxxjudges/noldoj-mod-store</code>）中的模组；也可使用 <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">noldoj-mod</a> 提供的类 MCreator 网页制作器或 VSCode 插件制作 <code>.nmod</code> 包后上传热安装。</p>
+        <p>拥有 <code>mod.store</code> 权限的用户可在管理后台「模组商店」一键安装官方商店（<code>dxxjudges/noldoj-mod-store</code>）或自定义 GitHub / Gitee 仓库源中的模组；也可使用 <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">noldoj-mod</a> 提供的类 MCreator 网页制作器或 VSCode 插件制作 <code>.nmod</code> 包后上传热安装。</p>
       </details>
       <details>
         <summary>如何在题目描述中使用公式？</summary>
@@ -645,6 +649,7 @@ pkg install nodejs clang python git
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
       <a href="https://dxxj.de5.net/" target="_blank" rel="noopener" style="color: var(--accent-2);">dxxjudges 组织总站</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">GitHub</a>
+      <a href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">Gitee 镜像</a>
       <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">Mod 开发工具</a>
       <a href="https://github.com/dxxjudges/noldoj-mod-store" target="_blank" rel="noopener" style="color: var(--accent-2);">模组商店源</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener" style="color: var(--accent-2);">下载</a>

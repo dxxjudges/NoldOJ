@@ -72,7 +72,7 @@ const BUILTIN_PERMISSIONS = [
   { key: 'system.status', group: '系统与扩展', name: '查看系统运行状态', description: '查看服务器状态、资源占用与判题队列仪表盘', defaultPresets: ['admin', 'su'] },
   { key: 'system.settings', group: '系统与扩展', name: '系统全局开关', description: '切换注册总开关、代码提交总开关等系统配置', defaultPresets: ['su'] },
   { key: 'mod.manage', group: '系统与扩展', name: 'Mod 模组管理', description: '安装、启停、配置和卸载内置 Mod', defaultPresets: ['su'] },
-  { key: 'mod.store', group: '系统与扩展', name: '模组商店浏览与安装', description: '访问内置模组商店并从 GitHub 商店源一键安装/更新 Mod', defaultPresets: ['su'] },
+  { key: 'mod.store', group: '系统与扩展', name: '模组商店浏览与安装', description: '访问内置模组商店并从 GitHub / Gitee 商店源一键安装/更新 Mod', defaultPresets: ['su'] },
 ];
 
 // 运行期权限注册表（内置 + Mod 动态注册）
