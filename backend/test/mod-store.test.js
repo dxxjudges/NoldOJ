@@ -57,7 +57,7 @@ module.exports = function init(mod) {
   return zip.toBuffer();
 }
 
-describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
+describe('内置模组商店（GitHub / Gitee 源 + mod.store 权限隔离）', () => {
   let appServer;
   let apiBase;
   let mockStoreServer;
@@ -68,6 +68,7 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
   let userToken;
   let storeDemoVersion = '1.0.0';
   let storeDemoZip;
+  let giteeDemoZip;
   let tamperedZip;
   let hijackZip;
 
@@ -105,6 +106,7 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
 
     // 构建测试 .nmod 包
     storeDemoZip = buildModZip({ modId: 'store_demo', name: '商店示例模组', version: '1.0.0' });
+    giteeDemoZip = buildModZip({ modId: 'gitee_demo', name: 'Gitee 镜像示例模组', version: '1.0.0' });
     tamperedZip = buildModZip({ modId: 'tampered_mod', name: '被篡改模组', version: '1.0.0' });
     hijackZip = buildModZip({ modId: 'real_other_mod', name: '冒名模组', version: '1.0.0' });
 
@@ -178,6 +180,37 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
         response.writeHead(200, { 'Content-Type': 'application/zip' });
         return response.end(hijackZip);
       }
+      // 模拟仅存在 master 分支的 Gitee 仓库源（main 返回 404，自动回退到 master）
+      if (url === '/dxx114514/gitee-store/raw/master/registry.json') {
+        const giteeSha = crypto.createHash('sha256').update(giteeDemoZip).digest('hex');
+        const reg = {
+          schemaVersion: 1,
+          storeName: 'Mock Gitee Store',
+          repo: 'https://gitee.com/dxx114514/gitee-store',
+          updatedAt: '2026-12-06T12:00:00Z',
+          mods: [
+            {
+              modId: 'gitee_demo',
+              namespace: 'gitee_demo',
+              name: 'Gitee 镜像示例模组',
+              version: '1.0.0',
+              description: '验证 Gitee master 分支自动回退与相对路径解析',
+              authors: ['dxxjudges'],
+              category: '镜像测试',
+              tags: ['gitee', 'mirror'],
+              downloadUrl: 'packages/gitee_demo-1.0.0.nmod',
+              sha256: giteeSha,
+              sizeBytes: giteeDemoZip.length
+            }
+          ]
+        };
+        response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return response.end(JSON.stringify(reg));
+      }
+      if (url === '/dxx114514/gitee-store/raw/master/packages/gitee_demo-1.0.0.nmod') {
+        response.writeHead(200, { 'Content-Type': 'application/zip' });
+        return response.end(giteeDemoZip);
+      }
       response.writeHead(404);
       response.end('Not found');
     });
@@ -203,15 +236,62 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
     try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch { /* ignore */ }
   });
 
-  it('store 为系统保留命名空间，且 GitHub URL 规范化与 SSRF 防护生效', () => {
+  it('store 为系统保留命名空间，且 GitHub / Gitee URL 规范化、分支回退与 SSRF 防护生效', () => {
     assert.equal(validateModId('store').ok, false);
     assert.equal(
       modStore.normalizeStoreSourceUrl('https://github.com/dxxjudges/noldoj-mod-store'),
       'https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'
     );
     assert.equal(
+      modStore.normalizeStoreSourceUrl('https://github.com/dxxjudges/noldoj-mod-store.git'),
+      'https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'
+    );
+    assert.equal(
       modStore.normalizeStoreSourceUrl('https://github.com/dxxjudges/noldoj-mod-store/blob/dev/registry.json'),
       'https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/dev/registry.json'
+    );
+
+    // Gitee 仓库主页 / .git / tree / blob / raw 规范化
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitee.com/dxx114514/noldoj-mod-store'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitee.com/dxx114514/noldoj-mod-store.git'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://www.gitee.com/dxx114514/noldoj-mod-store/tree/master'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitee.com/dxx114514/noldoj-mod-store/tree/dev/sub'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/dev/sub/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitee.com/dxx114514/noldoj-mod-store/blob/master/registry.json'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'
+    );
+
+    // 平台识别与 main <-> master 自动回退
+    assert.equal(modStore.detectStoreProvider('https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'), 'gitee');
+    assert.equal(modStore.detectStoreProvider('https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'), 'github');
+    assert.equal(modStore.detectStoreProvider('https://mods.example.edu/registry.json'), 'custom');
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'),
+      'https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'),
+      'https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/master/registry.json'
     );
 
     delete process.env.NOLDOJ_MOD_STORE_ALLOW_LOCAL;
@@ -220,6 +300,7 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
     assert.throws(() => modStore.validateStoreUrl('https://169.254.169.254/latest/meta-data'), /本地或内网/);
     assert.throws(() => modStore.validateStoreUrl('https://10.0.0.5/registry.json'), /本地或内网/);
     assert.doesNotThrow(() => modStore.validateStoreUrl('https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'));
+    assert.doesNotThrow(() => modStore.validateStoreUrl('https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'));
   });
 
   it('默认已初始化官方 GitHub 商店源，且严格按 mod.store 权限隔离（无权限返回 401/403）', async () => {
@@ -320,5 +401,39 @@ describe('内置模组商店（GitHub 源 + mod.store 权限隔离）', () => {
     const ping2 = await req('GET', '/api/v1/mods/store_demo/ping');
     assert.equal(ping2.status, 200);
     assert.equal(ping2.json.version, '1.1.0');
+  });
+
+  it('Gitee 商店源在 main 分支 404 时自动回退 master 并正确解析相对包地址完成热安装', async () => {
+    process.env.NOLDOJ_MOD_STORE_ALLOW_LOCAL = '1';
+
+    const addGitee = await req('POST', '/api/v1/mods/store/sources', {
+      token: suToken,
+      body: {
+        name: '模拟 Gitee 商店',
+        url: `${mockStoreBase}/dxx114514/gitee-store/raw/main/registry.json`
+      }
+    });
+    assert.equal(addGitee.status, 201, JSON.stringify(addGitee.json));
+    const giteeSourceId = addGitee.json.source.id;
+
+    const catRes = await req('GET', '/api/v1/mods/store/catalog?refresh=1', { token: storeOnlyToken });
+    assert.equal(catRes.status, 200);
+    const giteeEntry = catRes.json.mods.find(m => m.modId === 'gitee_demo');
+    assert.ok(giteeEntry, '应通过 main -> master 回退拉取到 gitee_demo');
+    assert.equal(
+      giteeEntry.downloadUrl,
+      `${mockStoreBase}/dxx114514/gitee-store/raw/master/packages/gitee_demo-1.0.0.nmod`
+    );
+
+    const instRes = await req('POST', '/api/v1/mods/store/install', {
+      token: storeOnlyToken,
+      body: { modId: 'gitee_demo', sourceId: giteeSourceId }
+    });
+    assert.equal(instRes.status, 201, JSON.stringify(instRes.json));
+    assert.equal(instRes.json.mod.modId, 'gitee_demo');
+
+    const ping = await req('GET', '/api/v1/mods/gitee_demo/ping');
+    assert.equal(ping.status, 200);
+    assert.equal(ping.json.modId, 'gitee_demo');
   });
 });

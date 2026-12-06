@@ -129,7 +129,9 @@ npm start
 | `NoldOJ_ALLOW_NO_SANDBOX` | 未设置 | 沙箱内核不可用时**默认 fail-closed 拒绝判题**；设为 `1` 才允许无沙箱回退（不安全，仅限本地开发） |
 | `CLIJUDGE_SANDBOX_ALLOW_DEGRADED` | Linux 未设置 / Android Termux 自动 `1` | 设为 `1` 时在禁用了非特权 user namespace 的 Linux/Android 环境启用降级沙箱（仍保留 seccomp 与 RLIMIT） |
 | `NOLDOJ_MODS_DIR` | `<项目根>/mods` | 自定义内置 Mod 存放目录 |
-| `NOLDOJ_MOD_STORE_URL` | 官方 `dxxjudges/noldoj-mod-store` `registry.json` | 覆盖默认模组商店源索引地址 |
+| `NOLDOJ_MOD_STORE_URL` | 官方 `dxxjudges/noldoj-mod-store` `registry.json` | 覆盖默认模组商店源索引地址（支持 GitHub 与 Gitee 仓库地址，自动适配 `main`/`master`） |
+| `NOLDOJ_UPDATE_SOURCE` | 未设置 | `update.bat` / `update.sh` 指定更新源（`gitee` 或 `github`） |
+| `NOLDOJ_GITEE_URL` | `https://gitee.com/dxx114514/NoldOJ.git` | 覆盖独立更新脚本使用的 Gitee 镜像仓库地址 |
 | `OJ_LOG_DIR` | `start.bat` 生成的 `log/<时间戳>/` | 运行日志与管理员操作日志（`admin.log`）、沙箱诊断目录 |
 | `TRUST_PROXY` | 未设置 | `1`/`true` 时信任 `X-Forwarded-For` 首跳（仅 1 跳），用于反向代理后取真实 IP |
 | `COOKIE_SECURE` | `false` | `true` 时 Token Cookie 带 `Secure`，对外 HTTPS 部署必设 |
@@ -170,10 +172,12 @@ v3.0.0 起，更新操作已从启动脚本拆分为独立的 `update.bat`（Win
 # 3. 执行独立更新脚本（自动 git pull --ff-only + 同步 npm 依赖与沙箱内核）
 
 # Windows:
-update.bat
+update.bat              # 默认拉取 origin；若 GitHub 拉取失败自动回退 Gitee 镜像
+update.bat --gitee      # 直接从 Gitee 镜像拉取（加 --set-gitee 可永久切换 origin）
 
 # Linux / Android (Termux):
-./update.sh
+./update.sh             # 默认拉取 origin；若 GitHub 拉取失败自动回退 Gitee 镜像
+./update.sh --gitee     # 直接从 Gitee 镜像拉取（加 --set-gitee 可永久切换 origin）
 
 # 4. 重新启动服务
 start.bat   # 或 ./start.sh

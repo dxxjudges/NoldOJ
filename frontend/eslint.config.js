@@ -87,6 +87,9 @@ module.exports = [
         updateUserGroupImportStrength: false,
         submitUserGroupImport: false,
         // ── 由三方 <script> 注入的全局 ───────────────────────────
+        CodeMirror: false, // codemirror.min.js
+        statusColor: false, // js/api.js
+        statusText: false, // js/api.js
         DOMPurify: false, // js/purify.min.js
         XLSX: false, // js/xlsx.full.min.js
         io: false, // js/socket.io-client.min.js

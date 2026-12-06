@@ -790,7 +790,7 @@
     <div id="panel-modstore" class="hidden">
       <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
         <div>
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置模组商店（GitHub 源）</h2>
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置模组商店（GitHub / Gitee 源）</h2>
           <p class="text-xs text-gray-500 dark:text-gray-400">仅对拥有 <code>mod.store</code> 权限的用户开放；安装前自动校验 SHA-256 完整性与独立命名空间边界。</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
@@ -813,15 +813,15 @@
       <div id="modStoreSourcesModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
           <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">GitHub 模组商店源管理</h3>
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">模组商店源管理（GitHub / Gitee）</h3>
             <button onclick="closeModStoreSourcesModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
           </div>
           <div class="p-6 overflow-y-auto flex-1 space-y-4">
             <div class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-4 space-y-3 border border-gray-200 dark:border-gray-700">
-              <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">添加自定义 GitHub 商店源（支持直接粘贴仓库地址或 raw registry.json 链接）</div>
+              <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">添加自定义 GitHub / Gitee 商店源（支持直接粘贴仓库地址、tree/blob 链接或 raw registry.json，自动适配 main / master 分支）</div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input id="storeSourceNameInput" placeholder="源名称（如 校内私有商店）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-                <input id="storeSourceUrlInput" placeholder="https://github.com/owner/repo 或 raw registry.json" class="sm:col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+                <input id="storeSourceNameInput" placeholder="源名称（如 Gitee 镜像商店）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+                <input id="storeSourceUrlInput" placeholder="https://github.com/owner/repo 或 https://gitee.com/owner/repo" class="sm:col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
               </div>
               <div class="flex justify-between items-center">
                 <button type="button" onclick="resetOfficialModStoreSource()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:opacity-80">恢复官方源</button>
