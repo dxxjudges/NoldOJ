@@ -226,26 +226,33 @@
       </div>
       <div class="card">
         <h4><span class="tag">Step 1</span>安装依赖（手动安装时）</h4>
-        <p>请先安装以下软件并加入系统 PATH：</p>
+        <p>NoldOJ v3.0.0 支持 <b>Windows 10+（x64 / ARM64）</b>、<b>Linux（x64 / ARM64 glibc）</b> 与 <b>Android 7+（Termux ARM64）</b>，请先安装以下软件并加入系统 PATH：</p>
         <ul>
-          <li><b>Node.js</b> ≥ 24.x（需内置 <code>node:sqlite</code>，运行后端服务）</li>
-          <li><b>MinGW-w64</b>（C/C++ 编译，任意版本）</li>
-          <li><b>Git</b></li>
+          <li><b>Node.js</b> ≥ 24.x（需内置 <code>node:sqlite</code>，运行后端服务；<code>npm install</code> 会自动安装对应平台的 <code>dxx-judge-kernel</code> 沙箱内核）</li>
+          <li><b>C/C++ 编译器</b>：Windows 用 MinGW-w64（<code>g++</code>），Linux 用 <code>g++</code>，Android Termux 用 <code>pkg install clang</code></li>
+          <li><b>Git</b>（拉取源码与通过独立更新脚本升级）</li>
           <li><b>Python 3</b> / <b>JDK</b>（可选，如需评测对应语言）</li>
           <li><b>Ollama</b>（可选，AI 代码安全审查，需加载 <code>qwen3:1.7b</code> 模型）</li>
         </ul>
       </div>
       <div class="card">
-        <h4><span class="tag">Step 2</span>克隆并启动</h4>
+        <h4><span class="tag">Step 2</span>克隆并启动（启动与更新已拆分）</h4>
         <div class="code-block">
-          <div class="bar"><i></i><i></i><i></i><span class="lbl">cmd</span></div>
+          <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / Android Termux</span></div>
           <pre><code>git clone https://github.com/dxxjudges/NoldOJ.git
-cd NoldOJ
-start.bat</code></pre>
+cd NoldOJ/backend &amp;&amp; npm install &amp;&amp; cd ..
+
+# Windows 启动 / 独立更新
+start.bat
+update.bat
+
+# Linux / Android Termux 启动 / 独立更新
+./start.sh
+./update.sh</code></pre>
         </div>
-        <p>启动后浏览器访问 <code>http://localhost:3000</code>。首次启动会自动初始化数据库、编译沙箱运行器并生成默认配置。</p>
+        <p>启动后浏览器访问 <code>http://localhost:3000</code>。首次启动会自动初始化数据库、加载 <code>dxx-judge-kernel</code> 沙箱内核并生成默认配置。启动脚本不再自动执行 <code>git pull</code>，需要更新时请停服后单独运行 <code>update.bat</code> 或 <code>./update.sh</code>。</p>
         <div class="notice info">
-          <b>首次启动自动迁移：</b>若根目录存在 <code>problems/</code> 且 <code>backend/data/problems/</code> 不存在，<code>start.bat</code> 会自动将其移动到 <code>backend/data/problems/</code>（与数据库同级），便于整体备份。
+          <b>首次启动自动迁移：</b>若根目录存在 <code>problems/</code> 且 <code>backend/data/problems/</code> 不存在，启动脚本会自动将其移动到 <code>backend/data/problems/</code>（与数据库同级），便于整体备份。
         </div>
       </div>
       <div class="notice danger">
@@ -253,7 +260,7 @@ start.bat</code></pre>
         登录后请<b>立即修改管理员密码</b>。
       </div>
       <div class="notice warn">
-        <b>安全提示：</b>本项目基于 Windows 原生 Job Objects 实现沙箱隔离，Windows 桌面系统并非为绝对隔离设计。请勿在存有核心机密或敏感数据的个人主力机上以公网暴露形式运行。建议部署在虚拟机或专用测试机中。
+        <b>安全提示：</b>v3.0.0 基于 CliJudge 独立沙箱内核（<code>dxx-judge-kernel</code>）实现跨平台隔离，但桌面/移动系统并非为绝对隔离设计。请勿在存有核心机密或敏感数据的主力设备上以公网暴露形式运行，建议部署在虚拟机或专用测试机中。
       </div>
 
       <h3 class="block" id="requirements">环境要求</h3>
@@ -261,12 +268,12 @@ start.bat</code></pre>
         <table>
           <thead><tr><th>依赖</th><th>版本要求</th><th>用途</th></tr></thead>
           <tbody>
+            <tr><td>操作系统</td><td>Windows 10+ / Linux（glibc）/ Android 7+（Termux）</td><td>支持 x64 与 ARM64（Android 为 ARM64）</td></tr>
             <tr><td>Node.js</td><td>≥ 24.x</td><td>运行后端服务，内置 SQLite 引擎（<code>node:sqlite</code>）</td></tr>
-            <tr><td>MinGW-w64</td><td>任意版本</td><td>C / C++ 编译</td></tr>
-            <tr><td>Python 3</td><td>任意版本</td><td>Python 代码执行（可选）</td></tr>
+            <tr><td>C/C++ 编译器</td><td>MinGW-w64 / g++ / Termux clang</td><td>C / C++ 题目代码编译（沙箱内核已随 npm 预编译，无需手动编译）</td></tr>
+            <tr><td>Python 3</td><td>任意版本</td><td>Python 代码执行（可选；Linux / Android 自动使用 <code>python3</code>）</td></tr>
             <tr><td>JDK</td><td>任意版本</td><td>Java 编译和执行（可选）</td></tr>
-            <tr><td>操作系统</td><td>Windows 10 及以上</td><td>主要支持平台（沙箱最低 Win8+，整体以 Node 要求为准）</td></tr>
-            <tr><td>Ollama</td><td>任意版本</td><td>AI 代码安全审查（可选）</td></tr>
+            <tr><td>Ollama</td><td>任意版本</td><td>AI 代码安全审查 / 提示 / 测试数据生成（可选）</td></tr>
           </tbody>
         </table>
       </div>
@@ -274,17 +281,20 @@ start.bat</code></pre>
       <h3 class="block" id="update-uninstall">更新与卸载</h3>
       <div class="grid">
         <div class="card">
-          <h4>更新</h4>
+          <h4>独立更新脚本（推荐）</h4>
+          <p style="margin-bottom: 10px;">v3.0.0 起更新脚本已独立，请先停止正在运行的 NoldOJ 服务，再执行：</p>
           <div class="code-block">
-            <div class="bar"><i></i><i></i><i></i><span class="lbl">cmd</span></div>
-            <pre><code>git pull
-cd backend
-npm install</code></pre>
+            <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / Android</span></div>
+            <pre><code># Windows
+update.bat
+
+# Linux / Android Termux
+./update.sh</code></pre>
           </div>
         </div>
         <div class="card">
           <h4>卸载</h4>
-          <p>将 <code>NoldOJ</code> 目录整体删除，然后进入「设置 → 应用管理」删除所安装的依赖项（Node.js / MinGW-w64 等）。</p>
+          <p>将 <code>NoldOJ</code> 目录整体删除即可；如使用过 Windows 一键安装包，可在「设置 → 应用管理」中卸载不需要的运行依赖（Node.js / MinGW-w64 等）。</p>
         </div>
       </div>
     </div>
@@ -510,45 +520,28 @@ abs(@score - 50)</code></pre>
         </div>
       </div>
 
-      <h3 class="block" id="sandbox">沙箱编译与开关</h3>
+      <h3 class="block" id="sandbox">CliJudge 沙箱核心（dxx-judge-kernel）与开关</h3>
       <div class="card">
-        <h4>编译沙箱运行器</h4>
-        <div class="code-block">
-          <div class="bar"><i></i><i></i><i></i><span class="lbl">cmd · 需 MinGW</span></div>
-          <pre><code>cd backend\sandbox
-build.bat</code></pre>
-        </div>
-        <p>start.bat 每次启动都会从 <code>sandbox_runner.cpp</code> 重新编译（需 g++）；编译不可用且无已有 exe 时 Windows 判题 fail-closed 拒绝执行（显式设 <code>NoldOJ_ALLOW_NO_SANDBOX=1</code> 才回退传统模式 spawn，不安全）。可用以下环境变量控制沙箱行为：</p>
+        <h4>跨平台预编译沙箱内核</h4>
+        <p>v3.0.0 默认集成 CliJudge 独立沙箱内核 npm 包 <code>dxx-judge-kernel</code>，内置 Windows（x64 / ARM64）、Linux（x64 / ARM64）与 Android（Termux ARM64）预编译二进制。执行 <code>cd backend &amp;&amp; npm install</code> 后即可直接启用，<b>不再需要手动运行 <code>build.bat</code> 编译 <code>sandbox_runner.exe</code></b>（后者仅作为 Windows 旧兼容兜底保留）。</p>
+        <p style="margin-top: 8px;">沙箱默认采用 <b>fail-closed</b> 策略：内核缺失或隔离初始化失败时拒绝判题，绝不静默裸跑。</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>环境变量</th><th>默认</th><th>作用</th></tr></thead>
           <tbody>
-            <tr><td><code>NoldOJ_ALLOW_NO_SANDBOX</code></td><td>0</td><td>Windows 缺沙箱运行器时 =1 才允许回退传统裸跑（不安全，仅限本地开发）；默认 fail-closed 拒绝判题</td></tr>
-            <tr><td><code>NoldOJ_NO_APPCONTAINER</code></td><td>0</td><td>=1 完全跳过 AppContainer 容器路径</td></tr>
-            <tr><td><code>NoldOJ_FORCE_CONTAINER</code></td><td>0</td><td>=1 无特权也尝试容器路径（仅管理员排查用）</td></tr>
-            <tr><td><code>NoldOJ_EXEC_MODE</code></td><td>0</td><td>0/1 受限令牌+Low IL；2 裸进程（诊断）；3 受限令牌不带 CREATE_NO_WINDOW</td></tr>
-            <tr><td><code>NoldOJ_NO_LOWIL</code></td><td>0</td><td>=1 关闭 Low Integrity 降级</td></tr>
-            <tr><td><code>NoldOJ_NO_RELABEL</code></td><td>0</td><td>=1 跳过 workDir 完整性标签降级（排查用）</td></tr>
-            <tr><td><code>NoldOJ_ROOT</code></td><td>exe 位置推导</td><td>指定项目根目录（沙箱日志路径）</td></tr>
-            <tr><td><code>NoldOJ_SANDBOX_VERBOSE</code></td><td>0</td><td>=1 沙箱诊断日志同时输出到 stderr（排查用）</td></tr>
+            <tr><td><code>CLIJUDGE_SANDBOX_ALLOW_DEGRADED</code></td><td>Linux 0 / Android Termux 自动 1</td><td>在禁止非特权 user namespace 的加固 Linux（如 Ubuntu 24.04 AppArmor）或非 root Android Termux 中设为 <code>1</code> 启用安全降级（仍保留 seccomp、RLIMIT 与进程组击杀）</td></tr>
+            <tr><td><code>NoldOJ_FORCE_LOWIL</code></td><td>0</td><td>Windows 下设为 <code>1</code> 强制对 Node.js 提交也启用 Low IL（默认对 Windows `.js` 跳过 Low IL 以避免 Node 24 DLL 初始化报错，仍保留 Job Object + 受限令牌）</td></tr>
+            <tr><td><code>NoldOJ_ALLOW_NO_SANDBOX</code></td><td>0</td><td>沙箱内核不可用时设为 <code>1</code> 才允许回退无沙箱裸跑（不安全，仅限本地开发）</td></tr>
+            <tr><td><code>NOLDOJ_MODS_DIR</code></td><td><code>&lt;项目根&gt;/mods</code></td><td>自定义内置 Mod 存放目录</td></tr>
+            <tr><td><code>NOLDOJ_MOD_STORE_URL</code></td><td>官方 GitHub 商店源</td><td>覆盖内置模组商店默认拉取的 <code>registry.json</code> 地址（默认指向 <code>dxxjudges/noldoj-mod-store</code>）</td></tr>
+            <tr><td><code>NoldOJ_ROOT</code></td><td>自动推导</td><td>指定项目根目录（用于日志定位）</td></tr>
           </tbody>
         </table>
       </div>
-<div class="notice info">
-            <b>权限说明：</b>以管理员 / 服务身份运行时额外启用 AppContainer（文件系统 + 网络隔离）；普通用户运行时自动回退到受限令牌 + Low Integrity + Job Object（仍具备进程隔离与高危特权剥离），不会裸奔执行。
-          </div>
-
-          <h4>低完整性级别 + Job Object + 受限令牌 三层隔离</h4>
-          <p>新架构移除了 Sandboxie，改用 Windows 原生三层隔离：</p>
-          <ul class="list-disc list-inside text-sm text-gray-600 dark:text-gray-400 mt-2 space-y-1">
-            <li><b>低完整性级别</b>：workDir 强制标记为 LOW IL（no-write-up），禁止向高完整性对象写入</li>
-            <li><b>Job Object</b>：进程树隔离、CPU/内存/进程数限制、KILL_ON_JOB_CLOSE 自动清理</li>
-            <li><b>受限令牌</b>：剥离 SeDebug/SeImpersonate 等高危特权、禁用 Administrators 等特权组</li>
-            <li><b>AppContainer（可选）</b>：管理员/服务运行时尝试，文件系统+网络隔离，失败自动回退</li>
-            <li><b>文件IO题目模式</b>：<code>problem_type = file_io</code> 时强制 workDir 降为 LOW IL</li>
-          </ul>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-2"><b>已移除 Sandboxie</b>：新架构无需安装 Sandboxie，无需配置 <code>config/sandboxie.txt</code>（该文件已废弃）。</p>
+      <div class="notice info">
+        <b>跨平台隔离说明：</b>Windows 侧使用 Job Object + 受限令牌（LUA + WRITE_RESTRICTED）+ Low IL + 最小环境变量白名单；Linux 侧使用 namespaces（user/mnt/pid/net/ipc/uts）+ 只读根 + seccomp + RLIMIT；Android Termux 侧保留 seccomp + RLIMIT + 进程组整组击杀。
+      </div>
 
       <h3 class="block" id="migrate">数据库迁移（sql.js → node:sqlite）</h3>
       <div class="card">
@@ -672,6 +665,16 @@ build.bat</code></pre>
       <h2 class="sec-title"><span class="n">6</span>更新日志</h2>
       <p class="sec-desc">版本演进记录。</p>
       <div class="card changelog">
+        <div class="ver"><b>v3.0.0</b>
+          <ul>
+            <li><b>跨平台沙箱内核升级（CliJudge 核心）</b>：集成 <code>dxx-judge-kernel</code> 预编译内核，通过异步 spawn 通信不阻塞主事件循环；正式支持 <b>Windows（x64/ARM64）</b>、<b>Linux（x64/ARM64）</b> 与 <b>Android（Termux ARM64）</b>，免手动编译沙箱</li>
+            <li><b>启动脚本与更新脚本分离</b>：新增独立更新脚本 <code>update.bat</code> / <code>update.sh</code> 及 Linux / Android 启动脚本 <code>start.sh</code>，<code>start.bat</code> 不再自动执行 <code>git pull</code></li>
+            <li><b>细化权限管理</b>：原四级角色升级为 4 套内置预设（<code>user</code> / <code>teacher</code> / <code>admin</code> / <code>su</code>），拆分为 8 大组 49 项细粒度权限，支持自定义角色 CRUD 与单用户授予（grant）/ 禁止（deny）覆写，内置超管防自锁保护；管理后台新增「权限管理」页</li>
+            <li><b>NeoForge 风格内置 Mod 系统</b>：支持拓扑排序依赖加载、<code>DeferredRegister</code>、优先级/可取消 <code>EventBus</code>，兼容 <code>noldoj.mod.json</code> 与 <code>META-INF/noldoj.mods.toml</code>；按 <code>modId</code> 强制独立命名空间隔离（API <code>/api/v1/mods/&lt;id&gt;/*</code>、页面 <code>/mods/&lt;id&gt;/*</code>、SQLite 表 <code>mod_&lt;id&gt;_*</code> 防跨表、权限 <code>mod:&lt;id&gt;:*</code>、顶部导航栏动态挂载），内置示例 Mod <code>mods/hello_board</code></li>
+            <li><b>内置 GitHub 模组商店（权限隔离）</b>：新增 <code>mod.store</code> 权限（仅授权用户可见与调用），默认直连新建官方商店仓库 <code>dxxjudges/noldoj-mod-store</code>，支持搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装</li>
+            <li><b>配套工具生态</b>：独立仓库 <code>dxxjudges/noldoj-mod</code> 提供类 MCreator 网页可视化 Mod 制作器（<code>studio</code> 分支）与 VSCode 插件（<code>vscode-extension</code> 分支）</li>
+          </ul>
+        </div>
         <div class="ver"><b>v2.1.0</b>
           <ul>
             <li><b>新增试卷系统</b>：支持选择题、判断题、填空题（客观/主观）、大题四种题型</li>
@@ -781,13 +784,14 @@ build.bat</code></pre>
 <footer>
   <div class="wrap">
     <a class="brand" href="index.html" style="justify-content: center; margin-bottom: 10px;"><span class="logo">OJ</span> NoldOJ</a>
-    <p style="margin-top: 8px;">Windows 在线评测系统 · 开源 · MIT License</p>
+    <p style="margin-top: 8px;">v3.0.0 · 跨平台开源在线评测系统（Windows / Linux / Android） · MIT License</p>
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
+      <a href="https://dxxj.de5.net/" target="_blank" rel="noopener">dxxjudges 组织总站</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener">下载</a>
       <a href="mailto:dxx114514@hotmail.com">联系: dxx114514@hotmail.com</a>
     </p>
-    <p style="margin-top: 12px; font-size: 12px;">© 2024 NoldOJ. All rights reserved.</p>
+    <p style="margin-top: 12px; font-size: 12px;">© 2024–2026 NoldOJ. All rights reserved.</p>
   </div>
 </footer>
 

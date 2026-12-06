@@ -18,7 +18,7 @@ const { EventBus, ojEventBus, CORE_EVENTS } = require('./eventBus');
 const { DeferredRegister } = require('./deferredRegister');
 const { createScopedDb } = require('./scopedDb');
 
-const NOLDOJ_VERSION = pkg.version || '2.1.0';
+const NOLDOJ_VERSION = pkg.version || '3.0.0';
 const ALLOWED_HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
 
 function getModsDir() {

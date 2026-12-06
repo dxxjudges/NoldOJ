@@ -3,6 +3,8 @@ const os = require('os');
 const fs = require('fs');
 const statusRepo = require('../repositories/status');
 const config = require('../config/config');
+const pkg = require('../package.json');
+const { getSandboxStatus } = require('../sandbox/executor');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 
 const router = express.Router();
@@ -28,13 +30,20 @@ router.get('/status', requireAuth, requirePermission('system.status'), (req, res
   const today = new Date().toISOString().slice(0, 10);
   const todayStats = statusRepo.getTodayStats(today);
 
+  const sandboxStatus = getSandboxStatus();
+
   res.json({
     ok: true,
+    version: pkg.version,
     ts: Date.now(),
     uptime_ms: uptimeMs,
     started_at: new Date(BOOT_TIME).toISOString(),
     hostname: os.hostname(),
-    platform: `${os.platform()} ${os.arch()} (${os.release()})`,
+    platform: `${sandboxStatus.platform} ${os.arch()} (${os.release()})`,
+    sandbox: {
+      available: sandboxStatus.available,
+      engine: sandboxStatus.engine
+    },
     cpu_cores: os.cpus().length,
     cpu_model: os.cpus()[0]?.model || '',
     loadavg: os.loadavg(),

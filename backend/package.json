@@ -1,7 +1,7 @@
 {
   "name": "NoldOJ-backend",
-  "version": "2.1.0",
-  "description": "Windows Online Judge System Backend",
+  "version": "3.0.0",
+  "description": "Cross-Platform Online Judge System Backend (Windows / Linux / Android)",
   "main": "src/server.js",
   "engines": {
     "node": ">=24.0.0"

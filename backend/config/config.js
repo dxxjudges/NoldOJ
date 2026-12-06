@@ -8,7 +8,11 @@ const { logInfo, logError } = require('../utils/logger');
 // 默认继承宽松 DACL（Authenticated Users 可读）。统一用 icacls 收紧——
 // 只保留当前用户 + SYSTEM + Administrators，移除 Everyone/Users 读权限。
 function hardenConfigFileAcl(filePath) {
-  if (process.platform !== 'win32') return;
+  if (!fs.existsSync(filePath)) return;
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(filePath, 0o600); } catch { /* Linux/Android 尽力收紧权限至 0600 */ }
+    return;
+  }
   const { execFileSync } = require('child_process');
   try {
     const user = `${process.env.USERDOMAIN || 'BUILTIN'}\\${process.env.USERNAME || 'Administrator'}`;

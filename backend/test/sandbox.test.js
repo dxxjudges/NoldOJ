@@ -25,6 +25,9 @@ describe('C++ Sandbox & Executor Real Execution', () => {
     assert.equal(status.available, true);
     assert.equal(status.engine, 'dxx-judge-kernel');
     assert.ok(status.binaryPath && status.binaryPath.length > 0);
+    assert.ok(['win32', 'linux', 'android', 'darwin'].includes(status.platform));
+    assert.ok(typeof status.arch === 'string' && status.arch.length > 0);
+    assert.equal(typeof sandbox.isAndroidEnv, 'function');
   });
   it('正确执行简单 C++ 程序并捕获标准输出与内存', { skip: SKIP }, async () => {
     const code = `

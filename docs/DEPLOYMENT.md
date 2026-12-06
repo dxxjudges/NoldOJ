@@ -1,16 +1,16 @@
 # 部署文档
 
-本文档面向需要在 Windows 上部署 NoldOJ 的运维/管理员，覆盖从零部署、配置、反向代理、环境变量、备份与升级、常见问题。
+本文档面向需要在 Windows、Linux 或 Android（Termux）上部署 NoldOJ v3.0.0 的运维/管理员，覆盖从零部署、配置、反向代理、环境变量、备份与独立升级、常见问题。
 功能说明与架构见 [README.md](README.md)，贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全前提见 [SECURITY.md](SECURITY.md)。
 
 ## 1. 环境要求
 
 | 依赖 | 版本要求 | 用途 |
 |------|---------|------|
-| **Windows** | 10 及以上 | 运行平台（Node 24 官方构建最低 Win10；沙箱运行器最低 Win8+） |
+| **操作系统** | Windows 10+（x64/ARM64）/ Linux（x64/ARM64 glibc）/ Android 7+（Termux ARM64） | 跨平台运行环境（Node 24 + `dxx-judge-kernel` 预编译内核） |
 | **Node.js** | >= 24.x（需内置 `node:sqlite`） | 后端服务与依赖 |
-| **MinGW (g++)** | 任意版本，需在 `PATH` 中 | 编译 `sandbox_runner.exe` 判题沙箱 |
-| **Git** | 任意版本 | 拉取代码与升级（可选，`start.bat` 会尝试 `git pull`） |
+| **C/C++ 编译器** | Windows：MinGW-w64 (`g++`)；Linux：`g++`；Android Termux：`pkg install clang` | 编译 C/C++ 提交代码（沙箱内核由 `dxx-judge-kernel` 预编译，无需手动编译） |
+| **Git** | 任意版本 | 拉取代码与通过 `update.bat` / `update.sh` 升级 |
 | Python 3 / JDK | 可选 | Python / Java 判题 |
 | Ollama | 可选 | AI 代码安全审查 / AI 提示 / 测试数据生成 |
 
@@ -20,39 +20,29 @@
 
 ### 2.1 获取代码
 
-```batch
+```bash
 git clone https://github.com/dxxjudges/NoldOJ.git
 cd NoldOJ
 ```
 
 Gitee 镜像：https://gitee.com/dxx114514/NoldOJ
 
-### 2.2 编译判题沙箱
+### 2.2 安装依赖与沙箱内核（`dxx-judge-kernel`）
 
-```batch
-cd backend\sandbox
-build.bat
-cd ..\..
-```
-
-`build.bat` 内部执行
-`g++ -O2 -static -o sandbox_runner.exe sandbox_runner.cpp -lpsapi -luserenv`，
-要求 g++ 已在 `PATH` 中。`start.bat` 每次启动也会自动重新编译。
-
-> 未编译时 Windows **默认 fail-closed 拒绝判题**（不静默裸跑）。只有显式设置 `NoldOJ_ALLOW_NO_SANDBOX=1`
-> 才回退到不安全的传统模式，**仅限本地开发**。
-
-### 2.3 安装依赖
-
-```batch
+```bash
 cd backend
 npm ci
 cd ..
 ```
 
-`npm ci` 依据 `backend/package-lock.json` 锁定版本，生产环境建议用它；`start.bat` 在检测到依赖缺失时会自动执行 `npm install`。
+v3.0.0 起内置 CliJudge 独立沙箱内核 `dxx-judge-kernel`，`npm ci` / `npm install` 会自动安装 Windows（x64 / ARM64）、Linux（x64 / ARM64）与 Android（Termux ARM64）预编译二进制，**无需再手动运行 `build.bat` 编译 `sandbox_runner.exe`**。
 
-### 2.4 配置 `config/` 目录
+> 沙箱内核不可用时系统**默认 fail-closed 拒绝判题**（不静默裸跑）。
+> - 在禁用非特权 user namespace 的加固 Linux 环境（如 Ubuntu 24.04 AppArmor 默认策略）下，可设置 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 启用安全降级（仍保留 seccomp 与 RLIMIT 限额）。
+> - Android（Termux）非 root 环境启动时会自动启用降级模式。
+> - 只有显式设置 `NoldOJ_ALLOW_NO_SANDBOX=1` 才回退到不安全的传统裸跑模式，**仅限本地开发**。
+
+### 2.3 配置 `config/` 目录
 
 ```batch
 copy example-config\* config\
@@ -90,19 +80,21 @@ copy example-config\* config\
 
 ### 2.6 启动服务
 
-方式一（推荐，一键脚本）：
+方式一（推荐，一键启动脚本——不再自动执行 `git pull`）：
 
-```batch
+```bash
+# Windows
 start.bat
+
+# Linux / Android (Termux)
+./start.sh
 ```
 
-`start.bat` 会依次：尝试 `git pull --ff-only` 更新 → 迁移根目录 `problems/` 到 `backend/data/problems/`
-→ 检查 Node → 重新编译 `sandbox_runner.exe` → 按需 `npm install` → 创建日志目录 →
-启动服务并把全部输出重定向到 `log/<时间戳>/server.log` → 打开 `http://localhost:3000`。
+启动脚本会依次：迁移根目录 `problems/` 到 `backend/data/problems/` → 检查 Node 24+ → 按需同步 `backend/node_modules` → 检查 `dxx-judge-kernel` 沙箱内核 → 创建日志目录 → 启动服务并将输出写入 `log/<时间戳>/server.log`。
 
 方式二（手动）：
 
-```batch
+```bash
 cd backend
 npm start
 ```
@@ -134,7 +126,10 @@ npm start
 | `SANDBOX_TEMP` | 系统临时目录下 `NoldOJ-sandbox` | 沙箱判题临时工作目录（每次判题独立子目录，结束后删除） |
 | `NoldOJ_PROBLEMS_DIR` | `backend/data/problems` | 题目测试数据目录（与库同级，便于整体备份） |
 | `NoldOJ_JUDGE_THREADS` | `(CPU 核数 + 1) / 2`，最小 1 | 判题并发线程数；`config/judge.txt` 的 `MAX_THREADS=` 优先级高于本变量 |
-| `NoldOJ_ALLOW_NO_SANDBOX` | 未设置 | Windows 缺 `sandbox_runner.exe` 时**默认 fail-closed 拒绝判题**；设为 `1` 才允许无沙箱回退（不安全，仅限本地开发） |
+| `NoldOJ_ALLOW_NO_SANDBOX` | 未设置 | 沙箱内核不可用时**默认 fail-closed 拒绝判题**；设为 `1` 才允许无沙箱回退（不安全，仅限本地开发） |
+| `CLIJUDGE_SANDBOX_ALLOW_DEGRADED` | Linux 未设置 / Android Termux 自动 `1` | 设为 `1` 时在禁用了非特权 user namespace 的 Linux/Android 环境启用降级沙箱（仍保留 seccomp 与 RLIMIT） |
+| `NOLDOJ_MODS_DIR` | `<项目根>/mods` | 自定义内置 Mod 存放目录 |
+| `NOLDOJ_MOD_STORE_URL` | 官方 `dxxjudges/noldoj-mod-store` `registry.json` | 覆盖默认模组商店源索引地址 |
 | `OJ_LOG_DIR` | `start.bat` 生成的 `log/<时间戳>/` | 运行日志与管理员操作日志（`admin.log`）、沙箱诊断目录 |
 | `TRUST_PROXY` | 未设置 | `1`/`true` 时信任 `X-Forwarded-For` 首跳（仅 1 跳），用于反向代理后取真实 IP |
 | `COOKIE_SECURE` | `false` | `true` 时 Token Cookie 带 `Secure`，对外 HTTPS 部署必设 |
@@ -165,23 +160,27 @@ npm start
 
 恢复：停服 → 用备份覆盖回 `backend/data/`（以及需要时的根 `data/`、`config/`）→ 启动，schema 迁移会在启动时自动执行。
 
-## 5. 升级流程
+## 5. 升级流程（独立更新脚本）
 
-```batch
-:: 1. 停止服务（关闭 start.bat 窗口）
-:: 2. 备份 backend/data/ 整目录（见上节）
-git pull
-cd backend
-npm ci
-cd ..
-cd backend\sandbox
-build.bat
-cd ..\..
-start.bat
+v3.0.0 起，更新操作已从启动脚本拆分为独立的 `update.bat`（Windows）与 `update.sh`（Linux / Android Termux）：
+
+```bash
+# 1. 停止正在运行的 NoldOJ 服务
+# 2. 备份 backend/data/ 整目录（见上节）
+# 3. 执行独立更新脚本（自动 git pull --ff-only + 同步 npm 依赖与沙箱内核）
+
+# Windows:
+update.bat
+
+# Linux / Android (Termux):
+./update.sh
+
+# 4. 重新启动服务
+start.bat   # 或 ./start.sh
 ```
 
-- `start.bat` 默认会自动 `git pull --ff-only` 与重新编译沙箱；存在本地改动时拉取失败会继续用当前版本启动。
-- 数据库 schema **在启动时自动迁移**（新增列/表，幂等），无需手工执行 SQL；务必先停服再升级，避免文件占用。
+- 启动脚本（`start.bat` / `start.sh`）不再自动拉取代码，避免启动时意外变更版本。
+- 数据库 schema **在启动时自动迁移**（新增列/表与权限预设，幂等），无需手工执行 SQL；务必先停服再升级，避免文件占用。
 - 版本跨度较大时（如 sql.js → node:sqlite），请先按 README「数据库迁移」章节操作：停服 → 更新 →
   `node scripts\migrate-sqlite.js` 备份校验 → 启动。
 - 升级后检查启动日志中的 WARN（如沙箱未编译、`CORS_RESTRICTED=false` 等高风险状态）。

@@ -3,16 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NoldOJ - 专为 Windows 设计的在线评测系统</title>
-<meta name="description" content="NoldOJ 是一套专为 Windows 平台设计的轻量级在线评测系统（OJ）。支持多语言判题、安全沙箱、比赛、Rating、AI 代码安全审查等功能。">
+<title>NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / Android）</title>
+<meta name="description" content="NoldOJ v3.0.0 是一套跨平台开源在线评测系统（OJ），基于 CliJudge 沙箱核心，支持 Windows / Linux / Android（Termux）。提供多语言判题、细粒度权限管理、NeoForge 风格内置 Mod 系统与模组商店、比赛与 Rating、AI 代码安全审查等功能。">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="NoldOJ - 专为 Windows 设计的在线评测系统">
-<meta property="og:description" content="多语言判题、Job Object 安全沙箱、比赛与 Rating、AI 代码安全审查……开箱即用，一条命令启动。">
+<meta property="og:title" content="NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / Android）">
+<meta property="og:description" content="基于 CliJudge 沙箱核心（dxx-judge-kernel），支持 Windows / Linux / Android：多语言判题、细粒度权限、内置 Mod 生态与模组商店、比赛与 Rating、AI 代码安全审查。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nold.dxxj.de5.net/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="NoldOJ - 专为 Windows 设计的在线评测系统">
-<meta name="twitter:description" content="多语言判题、Job Object 安全沙箱、比赛与 Rating、AI 代码安全审查……开箱即用，一条命令启动。">
+<meta name="twitter:title" content="NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / Android）">
+<meta name="twitter:description" content="基于 CliJudge 沙箱核心（dxx-judge-kernel），支持 Windows / Linux / Android：多语言判题、细粒度权限、内置 Mod 生态与模组商店、比赛与 Rating、AI 代码安全审查。">
 <style>
   :root {
     --bg: #0b1020;
@@ -253,9 +253,9 @@
 
 <header id="top">
   <div class="wrap">
-    <div class="hero-badge"><span class="dot"></span>专为 Windows 平台设计的开源在线评测系统</div>
-    <h1>让代码评测<span class="grad">更快 · 更安全 · 更简单</span></h1>
-    <p class="hero-sub">NoldOJ 是一套轻量级的 Windows 在线评测系统：多语言判题、Job Object 安全沙箱、比赛与 Rating、AI 代码安全审查……开箱即用，一条命令启动。</p>
+    <div class="hero-badge"><span class="dot"></span>v3.0.0 · Windows / Linux / Android 跨平台开源在线评测系统（CliJudge 沙箱核心）</div>
+    <h1>让代码评测<span class="grad">更快 · 更安全 · 更易扩展</span></h1>
+    <p class="hero-sub">NoldOJ v3.0.0 采用 CliJudge 同源沙箱内核（<code>dxx-judge-kernel</code>），原生支持 Windows / Linux / Android（Termux）三平台：多语言判题、细粒度权限预设、NeoForge 风格内置 Mod 与模组商店、比赛与 Rating、AI 代码安全审查……开箱即用。</p>
     <div class="hero-cta">
 <a class="btn btn-primary" href="https://github.com/dxxjudges/NoldOJ/releases/download/1.0/OJDependenciesSetup.exe" target="_blank" rel="noopener">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -274,10 +274,10 @@
       </a>
     </div>
     <div class="hero-stats">
-      <div class="stat"><b class="c1">49</b><span>前端页面</span></div>
-      <div class="stat"><b class="c2">155</b><span>API 端点</span></div>
-      <div class="stat"><b class="c3">345</b><span>单元测试</span></div>
-      <div class="stat"><b class="c4">5</b><span>评测语言</span></div>
+      <div class="stat"><b class="c1">v3.0</b><span>跨平台大版本</span></div>
+      <div class="stat"><b class="c2">3 平台</b><span>Win / Linux / Android</span></div>
+      <div class="stat"><b class="c3">378</b><span>自动化测试</span></div>
+      <div class="stat"><b class="c4">49</b><span>细粒度权限</span></div>
     </div>
   </div>
 </header>
@@ -302,12 +302,12 @@
       </div>
 <div class="card reveal">
         <div class="ico i-cyan"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg></div>
-        <h3>安全沙箱</h3>
+        <h3>CliJudge 跨平台安全沙箱</h3>
         <ul>
-          <li>Job Object 进程树隔离，杜绝逃逸</li>
-          <li>低完整性级别 + 受限令牌剥离高危特权</li>
-          <li>AppContainer 文件系统 + 网络隔离</li>
-          <li>普通用户运行自动降级，拒绝裸奔</li>
+          <li>内置 <code>dxx-judge-kernel</code> 预编译内核，免手动编译</li>
+          <li>Windows：Job Object + 受限令牌 + Low IL</li>
+          <li>Linux / Android：namespaces + seccomp + RLIMIT</li>
+          <li>异步非阻塞调度，默认 fail-closed 拒绝裸跑</li>
         </ul>
       </div>
       <div class="card reveal">
@@ -410,6 +410,36 @@
           <li>图床限额管理，文件审计</li>
         </ul>
       </div>
+      <div class="card reveal">
+        <div class="ico i-indigo"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg></div>
+        <h3>细化权限管理</h3>
+        <ul>
+          <li>原四级角色升级为 4 套内置预设</li>
+          <li>8 大分组共 49 项细粒度权限点</li>
+          <li>支持自定义角色与单人授予/禁止覆写</li>
+          <li>超管防自锁保护，支持 Mod 权限接入</li>
+        </ul>
+      </div>
+      <div class="card reveal">
+        <div class="ico i-purple"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"/></svg></div>
+        <h3>NeoForge 风格 Mod 与商店</h3>
+        <ul>
+          <li>强制按 <code>modId</code> 独立命名空间隔离（API/页面/表/权限）</li>
+          <li>DeferredRegister、EventBus 钩子与双格式清单</li>
+          <li>内置 GitHub 模组商店（仅授权用户可用，SHA-256 校验）</li>
+          <li>配套 <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color:var(--accent-2);">类 MCreator 制作器与 VSCode 插件</a></li>
+        </ul>
+      </div>
+      <div class="card reveal">
+        <div class="ico i-green"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg></div>
+        <h3>三平台部署与独立更新</h3>
+        <ul>
+          <li>Windows（x64 / ARM64）：<code>start.bat</code> + <code>update.bat</code></li>
+          <li>Linux（x64 / ARM64 glibc）：<code>./start.sh</code> + <code>./update.sh</code></li>
+          <li>Android Termux（ARM64）：开箱自动适配沙箱降级</li>
+          <li>启动脚本与更新脚本彻底分离，运维更可控</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -418,34 +448,34 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="tag">Security</span>
-      <h2>纵深防御的安全沙箱</h2>
-      <p>基于 Windows 原生 Job Objects 构建的多层隔离，让不可信代码在受控环境中运行。</p>
+      <h2>基于 CliJudge 核心的跨平台安全沙箱</h2>
+      <p>v3.0.0 直接集成 CliJudge 独立评测内核（<code>dxx-judge-kernel</code>），在 Windows、Linux 与 Android（Termux）上均提供多层进程隔离。</p>
     </div>
     <div class="spotlight reveal">
       <div class="grid g3">
         <div class="sec-item">
           <div class="n">01</div>
-          <div><h4>进程树隔离</h4><p>CREATE_SUSPENDED + Job Object 绑定，杜绝竞态逃逸。</p></div>
+          <div><h4>Windows 进程树隔离</h4><p>CREATE_SUSPENDED + Job Object 绑定，KILL_ON_JOB_CLOSE 强杀整棵进程树并禁用 BREAKAWAY。</p></div>
         </div>
         <div class="sec-item">
           <div class="n">02</div>
-          <div><h4>强制回收</h4><p>KILL_ON_JOB_CLOSE，主进程结束则整棵进程树被系统强制秒杀。</p></div>
+          <div><h4>权限与完整性降级</h4><p>Windows 受限令牌剥离 SeDebug / SeImpersonate 等高危特权，配合 Low IL 与最小环境变量白名单。</p></div>
         </div>
         <div class="sec-item">
           <div class="n">03</div>
-          <div><h4>禁止脱离</h4><p>禁用 BREAKAWAY，子进程无法脱离沙箱。</p></div>
+          <div><h4>Linux 命名空间隔离</h4><p>namespaces（user/mnt/pid/net/ipc/uts）+ 只读根文件系统 + seccomp 拦截危险系统调用 + RLIMIT 限额。</p></div>
         </div>
-<div class="sec-item">
+        <div class="sec-item">
           <div class="n">04</div>
-          <div><h4>权限降级</h4><p>低完整性级别 + 受限令牌剥离 SeDebug / SeImpersonate 等高危特权。</p></div>
+          <div><h4>Android Termux 适配</h4><p>内置 android-arm64 预编译内核，非 root Termux 自动降级 userns 并保留 seccomp、RLIMIT 与进程组击杀。</p></div>
         </div>
         <div class="sec-item">
           <div class="n">05</div>
-          <div><h4>资源限制</h4><p>内存上限、CPU 时间限制、进程数限制双重保障。</p></div>
+          <div><h4>资源与输出硬上限</h4><p>CPU / 墙钟超时、峰值内存、进程数与输出体积多重限制；异步 spawn 调内核不阻塞主事件循环。</p></div>
         </div>
         <div class="sec-item">
           <div class="n">06</div>
-          <div><h4>数据隔离</h4><p>每次判题独立临时目录，结束后暴力删除。</p></div>
+          <div><h4>失败即拒绝（Fail-Closed）</h4><p>内核不可用或未建立合规隔离时默认拒绝判题，不静默裸跑；每次判题独立临时目录，结束后彻底清理。</p></div>
         </div>
       </div>
     </div>
@@ -489,40 +519,38 @@
       </div>
     </div>
 
-    <!-- 方式二：手动安装 -->
+    <!-- 方式二：跨平台手动安装（Windows / Linux / Android Termux） -->
     <div class="sec-head reveal" style="margin-top: 20px;">
-      <h2 style="font-size: 24px;">或手动安装</h2>
-      <p>适合已有开发环境或需要自定义配置的用户。<br>前提：Windows 10+、Node.js 24+、MinGW-w64（C/C++）、Git。可选 Python 3 / JDK / Ollama。</p>
+      <h2 style="font-size: 24px;">或跨平台手动安装（Windows / Linux / Android Termux）</h2>
+      <p>支持 Windows 10+（x64 / ARM64）、Linux（x64 / ARM64 glibc）与 Android 7+（Termux ARM64）。<br>前提：Node.js 24+、g++ / clang++（C/C++）、Git；沙箱内核随 <code>npm install</code> 自动安装，无需手动编译。</p>
     </div>
     <div class="setup reveal">
       <div class="code-block">
         <div class="bar"><i></i><i></i><i></i></div>
-        <pre><code># 1. 克隆仓库
+        <pre><code># 1. 克隆仓库并安装依赖（自动安装 dxx-judge-kernel 沙箱内核）
 git clone https://github.com/dxxjudges/NoldOJ.git
+cd NoldOJ/backend && npm install && cd ..
 
-# 2. 安装后端依赖
-cd NoldOJ/backend
-npm install
-
-# 3. 返回项目根目录并启动
-cd ..
+# 2a. Windows 启动 / 独立更新
 start.bat
+update.bat
 
-# 4. 浏览器访问
-# http://localhost:3000
+# 2b. Linux 启动 / 独立更新（Ubuntu 24.04 等受限环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
+./start.sh
+./update.sh
 
-# 更新
-git pull
-cd backend
-npm install</code></pre>
+# 2c. Android (Termux ARM64) 准备与启动
+pkg install nodejs clang python git
+./start.sh
+
+# 3. 浏览器访问 http://localhost:3000</code></pre>
       </div>
       <ol>
-        <li>安装 <a href="https://nodejs.org/" target="_blank" rel="noopener" style="color: var(--accent-2);">Node.js 24+</a>、<a href="https://www.mingw-w64.org/" target="_blank" rel="noopener" style="color: var(--accent-2);">MinGW-w64</a> 和 <a href="https://git-scm.com/" target="_blank" rel="noopener" style="color: var(--accent-2);">Git</a></li>
-        <li>在任意目录打开 cmd，克隆仓库</li>
-        <li>进入 <code>backend</code> 目录执行 <code>npm install</code></li>
-        <li>返回项目根目录运行 <code>start.bat</code></li>
-        <li>浏览器打开 <code>http://localhost:3000</code></li>
-        <li>管理员账号 <code>admin</code>，初始密码随机生成，首次启动时在启动日志 <code>log/&lt;时间戳&gt;/server.log</code> 中显示一次，登录后请立即修改</li>
+        <li>准备 <a href="https://nodejs.org/" target="_blank" rel="noopener" style="color: var(--accent-2);">Node.js 24+</a>、C/C++ 编译器（Windows 用 MinGW-w64，Linux 用 g++，Android Termux 用 <code>pkg install clang</code>）与 Git</li>
+        <li>进入 <code>backend</code> 执行 <code>npm install</code>，自动拉取对应平台的 <code>dxx-judge-kernel</code> 预编译二进制</li>
+        <li>Windows 运行 <code>start.bat</code>，Linux / Android Termux 运行 <code>./start.sh</code> 启动服务</li>
+        <li>需要更新版本时，停服后单独运行 <code>update.bat</code> 或 <code>./update.sh</code>（启动脚本不再自动执行 <code>git pull</code>）</li>
+        <li>浏览器打开 <code>http://localhost:3000</code>，管理员账号 <code>admin</code> 初始密码在首次启动日志 <code>log/&lt;时间戳&gt;/server.log</code> 中显示一次</li>
       </ol>
     </div>
   </div>
@@ -532,34 +560,34 @@ npm install</code></pre>
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="tag">Permissions</span>
-      <h2>四级角色体系</h2>
-      <p>从普通用户到超级管理员，权限清晰分层。</p>
+      <h2>细化权限与四套预设</h2>
+      <p>v3.0.0 将原四级角色升级为 4 套可定制预设 + 自定义角色 + 单用户授予/禁止覆写（49 项内置权限，并支持 Mod 动态注册命名空间权限）。</p>
     </div>
     <div class="table-wrap reveal">
       <table>
         <thead>
-          <tr><th>角色</th><th>定位</th><th>核心权限</th></tr>
+          <tr><th>内置预设</th><th>定位</th><th>默认核心权限</th></tr>
         </thead>
         <tbody>
           <tr>
-            <td class="role-name">用户</td>
+            <td class="role-name">用户 (user)</td>
             <td>普通注册用户</td>
-            <td>做题、提交、IDE、查看提交、加入比赛、资料、讨论、虚拟参赛、题单</td>
+            <td>做题、提交、IDE、查看提交、加入比赛、资料、讨论、虚拟参赛、题单；可经单人覆写单独授权任意能力</td>
           </tr>
           <tr>
-            <td class="role-name">教师</td>
-            <td>题目管理者</td>
-            <td>题目 / 测试点管理、创建比赛、重测、发布文章、文件上传图床、公告、官方题解、代码查重</td>
+            <td class="role-name">教师 (teacher)</td>
+            <td>教学与出题者</td>
+            <td>题目 / 测试点管理、创建比赛、试卷 / 作业管理与批改、重测、发布文章、图床、公告、官方题解、代码查重</td>
           </tr>
           <tr>
-            <td class="role-name">管理员</td>
-            <td>用户管理者</td>
-            <td>封禁 / 解封 / 强制登出、删除提交、删除任意讨论</td>
+            <td class="role-name">管理员 (admin)</td>
+            <td>站点运营管理者</td>
+            <td>教师全部权限 + 用户封禁 / 强制登出、用户组与可见性管理、删除任意提交 / 文章 / 讨论、分类管理、系统状态</td>
           </tr>
           <tr>
-            <td class="role-name">超级管理员</td>
-            <td>最高权限</td>
-            <td>全部权限 + 修改角色、重置密码、免密登录、语言管理、设置 Rating、图床限额</td>
+            <td class="role-name">超级管理员 (su)</td>
+            <td>最高权限（防自锁）</td>
+            <td>全部权限 + 细化权限与自定义角色管理、Mod 模组管理（<code>mod.manage</code>）、内置模组商店（<code>mod.store</code>）、语言管理、系统开关、重置密码与免密登录</td>
           </tr>
         </tbody>
       </table>
@@ -576,11 +604,19 @@ npm install</code></pre>
     <div class="reveal">
       <details open>
         <summary>代码提交后一直显示"评测中"？</summary>
-        <p>检查启动日志 <code>log/&lt;时间戳&gt;/server.log</code> 是否有报错（start.bat 将服务输出写入该文件）。可能是编译器未安装或路径未配置。</p>
+        <p>检查启动日志 <code>log/&lt;时间戳&gt;/server.log</code> 是否有报错。通常是对应语言的编译器未安装或不在 PATH 中，或在加固 Linux 环境（禁止非特权 user namespace，如 Ubuntu 24.04）下未设置 <code>CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1</code>。</p>
       </details>
       <details>
-        <summary>内存显示 0KB？</summary>
-        <p>沙箱模式下内存由 Job Object 测量。回退模式（无 sandbox_runner.exe）在 Windows 上每 150ms 用 tasklist 轮询内存、超限即杀。若显示 0KB，通常是非 Windows 回退或 tasklist 无采样（进程过早退出），不代表回退模式不测内存。确认 backend/sandbox/sandbox_runner.exe 存在（start.bat 每次启动都会从源码重新编译，需 g++）。</p>
+        <summary>v3.0.0 支持哪些平台？还需要手动编译 sandbox_runner.exe 吗？</summary>
+        <p>不再需要。v3.0.0 默认使用 CliJudge 独立的 <code>dxx-judge-kernel</code> npm 包，内置 Windows（x64 / ARM64）、Linux（x64 / ARM64）与 Android（Termux ARM64）预编译沙箱二进制，执行 <code>npm install</code> 即可开箱使用。</p>
+      </details>
+      <details>
+        <summary>如何更新 NoldOJ？</summary>
+        <p>v3.0.0 起更新脚本已独立，启动脚本不再自动拉取代码。请先停止服务，然后运行 <code>update.bat</code>（Windows）或 <code>./update.sh</code>（Linux / Android Termux）即可自动 <code>git pull --ff-only</code> 并同步后端依赖。</p>
+      </details>
+      <details>
+        <summary>如何开发或安装扩展 Mod？</summary>
+        <p>拥有 <code>mod.store</code> 权限的用户可在管理后台「模组商店」一键安装官方 GitHub 商店（<code>dxxjudges/noldoj-mod-store</code>）中的模组；也可使用 <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">noldoj-mod</a> 提供的类 MCreator 网页制作器或 VSCode 插件制作 <code>.nmod</code> 包后上传热安装。</p>
       </details>
       <details>
         <summary>如何在题目描述中使用公式？</summary>
@@ -605,9 +641,12 @@ npm install</code></pre>
 <footer>
   <div class="wrap">
     <a class="brand" href="#top"><span class="logo">OJ</span> NoldOJ</a>
-    <p style="margin-top: 12px;">Windows 在线评测系统 · 开源 · MIT License</p>
+    <p style="margin-top: 12px;">v3.0.0 · 跨平台开源在线评测系统（Windows / Linux / Android） · MIT License</p>
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
+      <a href="https://dxxj.de5.net/" target="_blank" rel="noopener" style="color: var(--accent-2);">dxxjudges 组织总站</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">GitHub</a>
+      <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">Mod 开发工具</a>
+      <a href="https://github.com/dxxjudges/noldoj-mod-store" target="_blank" rel="noopener" style="color: var(--accent-2);">模组商店源</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener" style="color: var(--accent-2);">下载</a>
       <a href="mailto:dxx114514@hotmail.com" style="color: var(--accent-2);">联系: dxx114514@hotmail.com</a>
     </p>

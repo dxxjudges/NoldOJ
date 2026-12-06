@@ -5,29 +5,12 @@ setlocal enabledelayedexpansion
 title NoldOJ
 
 echo ==========================================
-echo       NoldOJ - Windows Online Judge
+echo   NoldOJ v3.0.0 - Online Judge (Windows)
 echo ==========================================
 echo.
+echo [..] Tip: Run update.bat when you want to pull updates.
 
 cd /d "%~dp0"
-
-REM == Auto git pull (if git is available) ======
-where git >nul 2>&1
-if !errorlevel! equ 0 (
-    if exist ".git" (
-        echo [..] Checking for updates (git pull)
-        git pull --ff-only 2>nul
-        if !errorlevel! equ 0 (
-            echo [OK] Up to date.
-        ) else (
-            echo [!!] git pull failed or has conflicts, using current version.
-        )
-    ) else (
-        echo [..] Not a git repository, skipping update check.
-    )
-) else (
-    echo [..] Git not found, skipping update check.
-)
 
 REM == Auto-migrate problems/ to backend/data/problems/ ======
 if exist "problems" (
@@ -47,7 +30,7 @@ if exist "problems" (
 
 where node >nul 2>&1
 if !errorlevel! neq 0 (
-    echo [ERROR] Node.js not found. Please install Node.js first.
+    echo [ERROR] Node.js not found. Please install Node.js 24+ first.
     echo Download: https://nodejs.org/
     pause
     exit /b 1
@@ -57,8 +40,7 @@ for /f "tokens=*" %%i in ('node -v') do set NODE_VER=%%i
 echo [OK] Node.js: %NODE_VER%
 
 cd backend
-call npm ls --silent
-if !errorlevel! neq 0 (
+if not exist "node_modules" (
     echo [..] Installing dependencies
     call npm install
     if !errorlevel! neq 0 (
@@ -67,12 +49,26 @@ if !errorlevel! neq 0 (
         exit /b 1
     )
     echo [OK] Dependencies installed
+) else (
+    call npm ls --silent >nul 2>&1
+    if !errorlevel! neq 0 (
+        echo [..] Syncing missing dependencies
+        call npm install
+        if !errorlevel! neq 0 (
+            echo [FAIL] Failed to install dependencies
+            pause
+            exit /b 1
+        )
+        echo [OK] Dependencies synced
+    )
 )
 cd ..
 
-REM == Sandbox check (dxx-judge-kernel primary, legacy sandbox_runner.exe fallback) ======
+REM == Sandbox check (CliJudge dxx-judge-kernel primary, legacy sandbox_runner.exe fallback) ======
 if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows\dxx-judge-kernel.exe" (
-    echo [OK] Sandbox kernel: dxx-judge-kernel ready
+    echo [OK] Sandbox kernel: dxx-judge-kernel (Windows x64) ready
+) else if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows-arm64\dxx-judge-kernel-windows-arm64.exe" (
+    echo [OK] Sandbox kernel: dxx-judge-kernel (Windows ARM64) ready
 ) else if exist "backend\sandbox\sandbox_runner.cpp" (
     where g++ >nul 2>&1
     if !errorlevel! equ 0 (

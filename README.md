@@ -1,28 +1,19 @@
-# NoldOJ - Windows 在线评测系统
+# NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / Android）
 
 > ⚠️ **安全警告与免责声明**
 >
-> 本项目基于 Windows 原生 Job Objects 实现沙箱隔离，旨在提供轻量级的本地判题环境。但 Windows 桌面系统并非为绝对隔离设计，请勿在存有核心机密或敏感数据的个人主力机上以公网暴露的形式运行本项目。建议部署在虚拟机或专用测试机中。
+> NoldOJ v3.0.0 默认基于 **CliJudge 独立沙箱内核（`dxx-judge-kernel`）** 实现跨平台进程隔离（支持 Windows x64/ARM64、Linux x64/ARM64 与 Android Termux ARM64），旨在提供轻量级本地/自建判题环境。但桌面/移动系统并非为绝对隔离设计，请勿在存有核心机密或敏感数据的个人主力设备上以公网暴露的形式运行本项目。建议部署在虚拟机或专用测试机中。
 >
-> 沙箱安全特性：
-> - **进程隔离**：`CREATE_SUSPENDED` + Job Object 绑定，杜绝竞态逃逸
-> - **进程树清理**：`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`，主进程结束则整棵进程树被系统强制秒杀
-> - **禁止脱离**：禁用 `BREAKAWAY`，子进程无法脱离沙箱
-> - **权限降级**：`CreateRestrictedToken` 剥离 `SeDebugPrivilege`、`SeImpersonatePrivilege` 等高危特权
-> - **资源限制**：内存上限、CPU 时间限制、进程数限制
-> - **数据隔离**：每次判题使用独立临时目录，判题结束后暴力删除；SQLite 启用 WAL 模式防止锁死
-> - **三层安全架构（低完整性级别 + Job Object + 受限令牌/AppContainer）**：低完整性级别强制 workDir 标记为 LOW IL，禁止向高完整性对象写入；Job Object 兜底 CPU/内存/进程数限制；受限令牌剥离 19 项高危特权（含 `SeCreateGlobalPrivilege`）、禁用 Administrators 等特权组，并启用 `WRITE_RESTRICTED`（写访问只认用户 SID 与登录会话 SID）+ `LUA_TOKEN`（C++/Java/JS 生效；CPython 因启动依赖组写权限自动豁免，可用 `NoldOJ_WRITE_RESTRICTED=1` 强制）；以管理员/服务运行时额外尝试 AppContainer 文件系统+网络隔离（容器令牌在独立子进程构建，API 崩溃时自动安全回退到受限令牌，不影响输出捕获）
->
-> 编译沙箱运行器（需要 MinGW）：
-> ```bat
-> cd backend\sandbox
-> build.bat
-> ```
-> 未编译时 Windows 默认 fail-closed 拒绝判题（不再静默裸跑）；本地开发可显式设 `NoldOJ_ALLOW_NO_SANDBOX=1` 回退传统模式（spawn，安全性较低）。
+> 沙箱安全特性（`dxx-judge-kernel`）：
+> - **Windows 隔离**：`CREATE_SUSPENDED` + Job Object 绑定（`KILL_ON_JOB_CLOSE` + 禁用 `BREAKAWAY`）+ 受限令牌（`LUA_TOKEN` + `WRITE_RESTRICTED`）+ Low IL + 最小环境变量白名单
+> - **Linux 隔离**：namespaces（`user/mount/pid/net/ipc/uts`）+ 只读根文件系统 + seccomp 拦截危险系统调用 + `RLIMIT_*` 资源限制（在禁用非特权 userns 的加固环境可设 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 安全降级）
+> - **Android Termux 隔离**：内置 `android-arm64` 预编译内核，自动启用降级模式并保留 seccomp、RLIMIT 与进程组整组击杀
+> - **异步非阻塞与 Fail-Closed**：后端通过异步 `spawn` 调用内核不阻塞主事件循环；沙箱不可用时默认 fail-closed 拒绝判题（本地开发确需无沙箱裸跑须显式设 `NoldOJ_ALLOW_NO_SANDBOX=1`）
+> - **零手动编译**：`cd backend && npm install` 自动安装各平台预编译二进制，无需再手工编译 `sandbox_runner.exe`（Windows 下旧 `sandbox_runner.exe` 仅作回退保留）。
 
-专为 Windows 平台设计的在线评测系统，支持多语言代码评测、安全沙箱执行、自定义计分脚本、比赛管理、文章系统、Rating 机制、AI 代码安全审查、私人令牌（PAT）、黑夜模式、SVG 图形验证码、模糊搜索、公告系统、题目标签与难度、代码 Diff 对比、多文件提交、WebSocket 实时推送、排行榜冻结、题单训练计划、讨论/题解区、虚拟比赛、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
+跨平台开源在线评测系统（支持 Windows / Linux / Android Termux），内置 CliJudge 沙箱核心、细粒度权限管理（4 套内置预设 + 自定义角色 + 单人覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、权限隔离的 GitHub 内置模组商店，以及多语言代码评测、自定义计分脚本、比赛/试卷/作业、文章系统、Rating 与成就、AI 代码安全审查/提示/测试数据生成、私人令牌（PAT）、黑夜模式、SVG 图形验证码、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
 
-官网：https://nold.dxxj.de5.net/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ 下载：https://github.com/dxxjudges/NoldOJ/releases/latest
+官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
 
 ## 功能特性
 
@@ -237,57 +228,67 @@
 
 | 依赖 | 版本要求 | 用途 |
 |------|---------|------|
-| **Node.js** | >= 24.x（需内置 node:sqlite） | 运行后端服务，内置 SQLite 引擎 |
-| **Mingw64** | 任意版本 | C/C++ 编译 |
-| **Python 3** | 任意版本 | Python 代码执行（可选） |
-| **JDK** | 任意版本 | Java 编译和执行（可选；一键安装包内为 Java 26） |
-| **Git** | 任意版本 | 源码安装时拉取仓库（一键安装包中为可选项） |
+| **操作系统** | Windows 10+（x64/ARM64）/ Linux（x64/ARM64 glibc）/ Android 7+（Termux ARM64） | 跨平台运行环境（内置 `dxx-judge-kernel` 预编译二进制） |
+| **Node.js** | >= 24.x（需内置 `node:sqlite`） | 运行后端服务，内置 SQLite 引擎 |
+| **C/C++ 编译器** | Windows：MinGW-w64 / Linux：`g++` / Android Termux：`pkg install clang` | C/C++ 提交代码编译（沙箱无需手动编译） |
+| **Python 3** | 任意版本 | Python 代码执行（可选；Linux / Android 自动调用 `python3`） |
+| **JDK** | 任意版本 | Java 编译和执行（可选；Windows 一键安装包内为 Java 26） |
+| **Git** | 任意版本 | 源码安装及运行 `update.bat` / `update.sh` 升级 |
 | **Cloudflared** | 最新版 | Cloudflare Tunnel 公网穿透（可选；仅局域网使用无需安装） |
-| **操作系统** | Windows 10 及以上 | 主要支持平台（Node 24 官方构建最低要求 Win10；沙箱运行器最低需 Win8+，整体以 Node 要求为准） |
-| **Ollama** | 任意版本 | AI 代码安全审查（可选，需加载 qwen3:1.7b 模型） |
+| **Ollama** | 任意版本 | AI 代码安全审查 / 提示 / 测试数据生成（可选，默认 `qwen3:1.7b`） |
 
 ## 快速开始
 
-### 安装
+### 安装与启动
 
-#### 方式一：一键安装包（推荐）
+#### 方式一：Windows 一键安装包（推荐）
 
 从 [Releases](https://github.com/dxxjudges/NoldOJ/releases/latest) 下载 `OJDependenciesSetup.exe`（约 424MB），需要管理员权限：
 
-- **必选**：NoldOJ 本体（安装包内含最新版本）、MinGW64、Node.js
+- **必选**：NoldOJ 本体、MinGW64、Node.js
 - **可选**：Git、Java 26 (JDK)、Python、Cloudflared
 - **仅局域网内使用请勿勾选 Cloudflared**：它只用于通过 Cloudflare Tunnel 把站点暴露到公网，不选时快捷方式指向 `start.bat`，勾选后指向 `st.bat`
 - 默认安装到 `C:\NoldOJ\`，安装后约 1.89GB（只装必选约 1.01GB），安装时无需联网
 
-#### 方式二：源码安装
+#### 方式二：跨平台源码安装（Windows / Linux / Android Termux）
 
-自行安装 Node.js 24+、MinGW-w64、Git（可选 Python 3 / JDK），在目标目录打开 cmd：
-
-```batch
+```bash
+# 1. 克隆仓库并安装后端依赖（自动拉取 dxx-judge-kernel 沙箱内核）
 git clone https://github.com/dxxjudges/NoldOJ.git
-cd NoldOJ\backend
+cd NoldOJ/backend
 npm install
 cd ..
+
+# 2a. Windows 启动
 start.bat
+
+# 2b. Linux 启动（Ubuntu 24.04 等禁用非特权 userns 的环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
+./start.sh
+
+# 2c. Android (Termux ARM64) 安装运行环境并启动
+pkg install nodejs clang python git
+./start.sh
 ```
 
 国内镜像：`git clone https://gitee.com/dxx114514/NoldOJ.git`
 
 **首次启动时自动迁移 problems/ 目录**：
-- 若根目录存在 `problems/` 且 `backend/data/problems/` 不存在，`start.bat` 会自动将其移动到 `backend/data/problems/`
+- 若根目录存在 `problems/` 且 `backend/data/problems/` 不存在，启动脚本会自动将其移动到 `backend/data/problems/`
 - 迁移成功后，测试数据与数据库同级（`backend/data/`），便于整体备份
 
-### 更新与卸载
+### 更新与卸载（独立更新脚本）
 
-- **更新**：
-```batch
-git pull
-cd backend
-npm install
+v3.0.0 起更新脚本已独立，**`start.bat` / `start.sh` 不再自动 `git pull`**。升级前请先停服，然后执行：
+
+```bash
+# Windows 独立更新
+update.bat
+
+# Linux / Android Termux 独立更新
+./update.sh
 ```
 
-- **卸载**
-将NoldOJ整体删除、进入设置-》应用管理-》删除你安装的依赖项（如 Node.js / Mingw64 等）
+- **卸载**：将 `NoldOJ` 目录整体删除；如使用过 Windows 一键安装包，可在「设置 → 应用管理」删除不再需要的运行依赖。
 
 ### 默认管理员账户
 
@@ -305,7 +306,7 @@ npm run lint        :: ESLint 静态检查
 npm run test:server :: 黑盒安全/登录测试（需服务已启动，见下）
 ```
 
-- `npm test` 覆盖计分脚本解释器、输出比较、限流、查重、考试/比赛、问卷、Excel 导入、沙箱真实编译、初始管理员口令策略、私人令牌等共 29 个文件、345 项用例。
+- `npm test` 覆盖计分脚本解释器、输出比较、限流、查重、考试/比赛、问卷、Excel 导入、沙箱真实编译、初始管理员口令策略、私人令牌、细化权限管理、内置 Mod 系统与模组商店等共 31 个测试文件、378 项用例。
 - 需要数据库的测试自动使用 `%TEMP%\NoldOJ-test\` 下的独立库，**不读写生产库** `backend/data/NoldOJ.db`，测试中断也不会留下脏数据。
 - `sandbox.test.js` 会真实调用 g++ 编译 C++，未安装 MinGW 的环境自动跳过这 3 个用例。
 - 三处 Excel 导入均提供站内示例文件（含列说明与可照抄的示例行，放在 `frontend/pages/` 由静态服务以根路径提供）：
@@ -488,16 +489,24 @@ NoldOJ/
 └── data/                   # 上传文件等运行时数据（自动创建）
 ```
 
-## 角色权限说明
+## 角色权限说明（v3.0.0 四套内置预设 + 自定义角色 + 单人覆写）
 
-| 角色 | 说明 | 权限范围 |
+| 内置预设 | 说明 | 默认权限范围 |
 |------|------|---------|
-| **用户** | 普通注册用户 | 做题、提交代码、使用 IDE（需登录）、查看提交记录、加入比赛、查看他人资料、发帖/回复讨论、虚拟参赛、查看题单 |
-| **教师** | 题目管理者 | 创建/编辑题目、管理测试点、创建比赛、邀请用户、重测提交、发布文章、文件上传/图床、管理公告、置顶/加精/锁定讨论、发起代码查重、创建题单 |
-| **管理员** | 用户管理者 | 管理权限低于自己或自己的用户（封禁/解封/强制登出）、删除提交、删除任意讨论 |
-| **超级管理员** | 最高权限 | 所有权限 + 修改角色、重置密码、免密登录、管理语言、设置 Rating、自删除、设置图床限额 |
+| **用户 (`user`)** | 普通注册用户 | 做题、提交代码、使用 IDE（需登录）、查看提交记录、加入比赛、查看他人资料、发帖/回复讨论、虚拟参赛、查看题单；可单人额外授权 |
+| **教师 (`teacher`)** | 题目与教学管理者 | 创建/编辑题目、管理测试点、创建比赛、试卷/作业管理与批改、重测提交、发布文章、文件上传/图床、管理公告、讨论治理、发起代码查重、创建题单 |
+| **管理员 (`admin`)** | 站点运营管理者 | 教师全部权限 + 封禁/解封/强制登出用户、用户组与可见性管理、删除提交与任意讨论/文章、分类管理、查看系统状态 |
+| **超级管理员 (`su`)** | 最高权限（防自锁） | 全部权限 + 细化权限与自定义角色管理、Mod 模组管理（`mod.manage`）、内置模组商店（`mod.store`）、重置密码、免密登录、管理语言、系统全局开关 |
 
 ## 更新日志
+
+### v3.0.0
+- **跨平台沙箱核心（CliJudge `dxx-judge-kernel`）**：集成 `dxx-judge-kernel@^1.2.1` 作为主沙箱引擎，通过异步 `spawn` + JSON stdin/stdout 协议运行不阻塞主事件循环；正式支持 **Windows（x64 / ARM64）**、**Linux（x64 / ARM64）** 与 **Android（Termux ARM64）**，免手动编译 `sandbox_runner.exe`；修复 Windows Node.js Low-IL 及 Linux 下 V8/JVM 虚拟内存限制兼容，Linux/Android 自动调用 `python3` 并对配置密钥文件执行 `chmod 0600`
+- **独立更新脚本与跨平台启动脚本**：新增 `update.bat` / `update.sh` 独立更新脚本与 `start.sh`（Linux / Android Termux 启动脚本），`start.bat` 移除自动 `git pull`
+- **细化权限管理**：原四级硬编码角色升级为 4 套内置预设（`user` / `teacher` / `admin` / `su`），拆出 8 大分组共 49 项细粒度权限，支持自定义角色 CRUD、内置预设调整与一键还原、单用户级 `grant` / `deny` 独立覆写，内置 `su` 防自锁保护；管理后台新增「权限管理」页
+- **NeoForge 风格内置 Mod 系统**：实现完整生命周期（发现 → 拓扑排序依赖解析 → 构造 → `DeferredRegister` → `COMMON_SETUP` → 就绪/卸载）与优先级可取消 `EventBus`，同时兼容 `noldoj.mod.json` 与 `META-INF/noldoj.mods.toml`；按 `modId` 强制独立命名空间隔离（API `/api/v1/mods/<id>/*`、页面 `/mods/<id>/*` 自动注入 CSP nonce 与 `window.NOLDOJ_MOD`、SQLite 表 `mod_<id>_*` 经 `ScopedDB` 拦截跨表 SQL、权限 `mod:<id>:*`、顶部导航栏动态挂载），内置示例 Mod `mods/hello_board`；配套独立仓库 `dxxjudges/noldoj-mod`（`studio` 类 MCreator 网页制作器 + `vscode-extension` 插件）
+- **内置模组商店（权限隔离）**：新增细粒度权限 `mod.store`（仅授权用户可见与调用），默认直连新建官方商店仓库 `dxxjudges/noldoj-mod-store` 的 `registry.json`，支持搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装，管理员（`mod.manage`）可自定义/启停/重置 GitHub 商店源
+- **测试**：新增 `permissions.test.js`、`mods.test.js`、`mod-store.test.js` 及跨平台沙箱用例，`npm test` 378 项全通过
 
 ### 新增：私人令牌（PAT）/ 隐私政策与用户协议
 - **私人令牌**：新增 `personal_access_tokens` 表与 `/users/me/tokens` 系列接口（列表 / 创建 / 吊销），权限范围 `read` / `submit` / `write` / `account`，有效期支持预设、自定义与永久（上限 3650 天），每人最多 20 个，创建限流 10 次/小时；明文仅创建时返回一次，库中只存 SHA-256 摘要与前缀索引
