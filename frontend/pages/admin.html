@@ -41,6 +41,8 @@
       <button role="tab" aria-selected="false" aria-controls="panel-mods" onclick="showTab('mods')" id="tab-mods" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组管理</button>
       <button role="tab" aria-selected="false" aria-controls="panel-modstore" onclick="showTab('modstore')" id="tab-modstore" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组商店</button>
       <a href="/pages/exams.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">试卷管理</a>
+      <a href="/pages/homeworks.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">作业管理</a>
+      <a href="/pages/problem-sets.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">题单管理</a>
       <a href="/pages/status.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">系统状态</a>
     </div>
 
@@ -52,75 +54,7 @@
             📥 导入题目
             <input id="importProblemInput" type="file" aria-label="导入题目文件" accept=".zip,.json" class="hidden" onchange="importProblem(this.files[0])">
           </label>
-          <button onclick="showCreateProblem()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建题目</button>
-        </div>
-      </div>
-
-      <div id="createProblemForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <h3 class="font-semibold mb-3" id="problemFormTitle">新建题目</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-          <input id="pTitle" aria-label="题目标题" placeholder="题目标题" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <select id="pType" aria-label="题目类型" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <option value="traditional">传统题</option>
-            <option value="interactive">交互题</option>
-            <option value="communication">通信题</option>
-            <option value="submit_answer">提交答案</option>
-          </select>
-          <input id="pTimeLimit" type="number" value="1000" aria-label="时限 (ms)" placeholder="时限 (ms)" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="pMemLimit" type="number" value="256" aria-label="内存限制 (MB)" placeholder="内存限制 (MB)" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <select id="pCompare" aria-label="判题比较方式" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <option value="text_strict">严格比较</option>
-            <option value="text_relaxed">宽松比较</option>
-            <option value="real_number">浮点比较</option>
-            <option value="spj">Special Judge</option>
-          </select>
-          <select id="pSubtask" aria-label="计分模式" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <option value="simple">简单模式</option>
-            <option value="advanced">分组模式</option>
-          </select>
-          <select id="pDifficulty" aria-label="难度等级" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <option value="0">☆ 入门</option>
-            <option value="1">★ 简单</option>
-            <option value="2">★★ 普通</option>
-            <option value="3">★★★ 中等</option>
-            <option value="4">★★★★ 较难</option>
-            <option value="5">★★★★★ 困难</option>
-          </select>
-        </div>
-        <textarea id="pDesc" rows="3" aria-label="题目描述" placeholder="题目描述（支持 Markdown 和 KaTeX 公式）" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-        <textarea id="pBg" rows="2" aria-label="题目背景" placeholder="题目背景（选填，支持 Markdown）" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-        <textarea id="pInput" rows="2" aria-label="输入格式" placeholder="输入格式" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-        <textarea id="pOutput" rows="2" aria-label="输出格式" placeholder="输出格式" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-        <textarea id="pHint" rows="2" aria-label="提示与说明" placeholder="提示/说明（支持 Markdown）" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-2 text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-        <p class="text-xs text-orange-500 dark:text-orange-400 mb-3">提示：请在输入输出格式或提示中说明数据范围（如 $1 \\leq n \\leq 10^5$），方便选手选择合适的算法。</p>
-        <input id="pProvider" aria-label="提供者（选填）" placeholder="提供者（选填）" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white">
-        <div class="mb-3">
-          <label for="pCategories" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">分类归属 (按住 Ctrl/Cmd 多选)</label>
-          <select id="pCategories" multiple class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white min-h-[80px]"></select>
-        </div>
-        <div class="mb-3">
-          <label for="pTags" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">标签 (按住 Ctrl/Cmd 多选)</label>
-          <select id="pTags" multiple class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white min-h-[80px]"></select>
-        </div>
-        <div id="pVisibilityBox" class="hidden mb-3">
-          <label class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">可见性（仅管理员/超级管理员可设置）</label>
-          <div class="flex items-center gap-4 mb-2">
-            <label class="flex items-center gap-2"><input type="radio" name="pVisibility" value="public" checked onchange="syncVisibilityGroupsInput('pVisibility', 'pVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
-            <label class="flex items-center gap-2"><input type="radio" name="pVisibility" value="groups" onchange="syncVisibilityGroupsInput('pVisibility', 'pVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
-          </div>
-          <select id="pVisibilityGroups" multiple data-visibility-radio="pVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
-          <p class="text-xs text-gray-400 mt-1">选“仅指定用户组”时至少勾选一个组；未设置可见性时题目保持公开。</p>
-        </div>
-        <div class="mb-3">
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs text-gray-500 dark:text-gray-400">输入输出样例 (支持多组)</label>
-            <button onclick="addSampleRow()" type="button" class="text-xs px-3 py-1 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50">+ 添加样例</button>
-          </div>
-          <div id="sampleRows" aria-live="polite" class="space-y-3"></div>
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateProblem()" class="px-4 py-2 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="saveProblem()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="problemSaveBtn">创建</button>
+          <a href="/pages/problem-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建题目</a>
         </div>
       </div>
 
@@ -471,37 +405,7 @@
     <div id="panel-contests" class="hidden">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-lg font-semibold">比赛管理</h2>
-        <button onclick="showCreateContest()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建比赛</button>
-      </div>
-      <div id="createContestForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-          <input id="cTitle" aria-label="比赛标题" placeholder="比赛标题" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="cStart" type="datetime-local" aria-label="比赛开始时间" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="cEnd" type="datetime-local" aria-label="比赛结束时间" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="cFreeze" type="number" min="0" aria-label="冻结时长（分钟，0=不冻结）" placeholder="冻结时长(分钟，0=不冻结)" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <label class="flex items-center gap-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm text-gray-700 dark:text-gray-300">
-            <input id="cStats" type="checkbox" class="w-4 h-4 text-indigo-600 rounded">
-            <span>允许学生查看统计（教师始终可看）</span>
-          </label>
-          <label class="flex items-center gap-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm text-gray-700 dark:text-gray-300">
-            <input id="cTeamMode" type="checkbox" class="w-4 h-4 text-indigo-600 rounded">
-            <span>组队模式（选手可建队/加入队伍，按队伍排名）</span>
-          </label>
-          <input id="cMaxTeamSize" type="number" min="1" max="10" value="3" aria-label="每队最大人数" placeholder="每队最大人数" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-        </div>
-        <div id="cVisibilityBox" class="hidden mb-4">
-          <label class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">可见性（仅管理员/超级管理员可设置）</label>
-          <div class="flex items-center gap-4 mb-2">
-            <label class="flex items-center gap-2"><input type="radio" name="cVisibility" value="public" checked onchange="syncVisibilityGroupsInput('cVisibility', 'cVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
-            <label class="flex items-center gap-2"><input type="radio" name="cVisibility" value="groups" onchange="syncVisibilityGroupsInput('cVisibility', 'cVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
-          </div>
-          <select id="cVisibilityGroups" multiple data-visibility-radio="cVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
-          <p class="text-xs text-gray-400 mt-1">比赛暂无编辑表单，可见性仅在创建时可设置，之后默认公开。</p>
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateContest()" class="px-4 py-2 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="createContest()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">创建</button>
-        </div>
+        <a href="/pages/contest-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建比赛</a>
       </div>
 
       <div id="contestProblemManager" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
@@ -658,32 +562,7 @@
     <div id="panel-announcements" class="hidden">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-lg font-semibold">公告管理</h2>
-        <button onclick="showCreateAnnouncement()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 发布公告</button>
-      </div>
-      <div id="createAnnouncementForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <h3 class="font-semibold mb-3" id="announcementFormTitle">发布公告</h3>
-        <input id="annTitle" aria-label="公告标题" placeholder="公告标题" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl mb-3 focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-          <select id="annType" aria-label="公告类型" onchange="toggleAnnContest()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <option value="global">全局公告</option>
-            <option value="contest">比赛公告</option>
-          </select>
-          <select id="annContestId" aria-label="关联比赛" class="hidden px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white"></select>
-        </div>
-        <div class="flex items-center mb-3">
-          <input id="annPinned" type="checkbox" class="mr-2">
-          <label for="annPinned" class="text-sm text-gray-600 dark:text-gray-300">置顶</label>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
-          <textarea id="annContent" rows="10" aria-label="公告内容" placeholder="公告内容（支持 Markdown 和 KaTeX）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" oninput="previewAnnouncement()"></textarea>
-          <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3 overflow-auto max-h-80 text-sm" id="annPreview" aria-live="polite">
-            <p class="text-gray-400">预览区...</p>
-          </div>
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateAnnouncement()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="saveAnnouncement()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="announcementSaveBtn">创建</button>
-        </div>
+        <a href="/pages/announcement-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 发布公告</a>
       </div>
       <div id="adminAnnouncements" aria-live="polite" class="space-y-3"></div>
     </div>

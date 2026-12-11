@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>编辑题目 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <!-- 顶部栏 -->
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+      <div class="flex items-center gap-3 flex-wrap">
+        <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white">新建题目</h1>
+        <span id="pageSubBadge" class="hidden px-2.5 py-0.5 text-xs rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-mono"></span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <a id="viewProblemLink" href="#" class="hidden px-3.5 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition">查看题目 ↗</a>
+        <a href="/pages/markdown-demo.html" target="_blank" rel="noopener" class="px-3.5 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition">Markdown 示例</a>
+        <a id="backLink" href="/pages/admin.html?tab=problems" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回题目管理</a>
+        <button id="topSaveBtn" type="button" onclick="saveProblem()" class="px-5 py-2 text-sm rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition">保存题目</button>
+      </div>
+    </div>
+
+    <div id="permDenied" class="hidden bg-white dark:bg-gray-800 rounded-2xl border border-red-200 dark:border-red-800 p-8 text-center">
+      <p class="text-red-500 font-medium mb-3">您没有创建或编辑题目的权限。</p>
+      <a href="/pages/problems.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">返回题库</a>
+    </div>
+
+    <!-- 左右分栏：左侧编辑表单，右侧实时题面预览 -->
+    <div id="editorLayout" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- 左侧：编辑区 -->
+      <div class="space-y-5 min-w-0">
+        <!-- 基本信息 -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+          <h2 class="text-base font-bold text-gray-900 dark:text-white">基本信息与评测配置</h2>
+          <div>
+            <label for="pTitle" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目标题 *</label>
+            <input id="pTitle" oninput="schedulePreview()" placeholder="例如：A + B Problem" class="w-full px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div>
+              <label for="pType" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目类型</label>
+              <select id="pType" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+                <option value="traditional">传统题</option>
+                <option value="file_io">文件IO</option>
+                <option value="interactive">交互题</option>
+                <option value="communication">通信题</option>
+                <option value="submit_answer">提交答案</option>
+              </select>
+            </div>
+            <div>
+              <label for="pTimeLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">时间限制 (ms)</label>
+              <input id="pTimeLimit" type="number" min="1" max="10000" value="1000" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="pMemLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">内存限制 (MB)</label>
+              <input id="pMemLimit" type="number" min="1" max="1024" value="256" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="pCompare" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">判题比对方式</label>
+              <select id="pCompare" onchange="syncCompareOptions(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+                <option value="text_strict">严格比对</option>
+                <option value="text_relaxed">宽松比对</option>
+                <option value="real_number">浮点容差</option>
+                <option value="spj">Special Judge</option>
+              </select>
+            </div>
+            <div>
+              <label for="pSubtask" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">计分模式</label>
+              <select id="pSubtask" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+                <option value="simple">简单模式</option>
+                <option value="advanced">分组模式 (Subtask)</option>
+              </select>
+            </div>
+            <div>
+              <label for="pDifficulty" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">难度等级</label>
+              <select id="pDifficulty" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+                <option value="0">☆ 入门</option>
+                <option value="1">★ 简单</option>
+                <option value="2">★★ 普通</option>
+                <option value="3">★★★ 中等</option>
+                <option value="4">★★★★ 较难</option>
+                <option value="5">★★★★★ 困难</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 浮点容差配置 -->
+          <div id="realNumberBox" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+            <div>
+              <label for="pTolAbs" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">绝对误差容忍度 (absolute)</label>
+              <input id="pTolAbs" type="number" step="any" min="0" value="0.001" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+            </div>
+            <div>
+              <label for="pTolRel" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">相对误差容忍度 (relative)</label>
+              <input id="pTolRel" type="number" step="any" min="0" value="0.001" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+            </div>
+          </div>
+
+          <!-- Special Judge 代码 -->
+          <div id="spjBox" class="hidden p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+            <label for="pSpjCode" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Special Judge 校验脚本 (JavaScript)</label>
+            <textarea id="pSpjCode" rows="5" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-xs dark:bg-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="// 可访问 input, output, answer，返回 true / false 或 { score, message }"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <div>
+              <label for="pProvider" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目提供者（选填）</label>
+              <input id="pProvider" oninput="schedulePreview()" placeholder="如：NOIP 2024 / 校内题库" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div class="flex items-center gap-5 pt-4">
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                <input id="pIsPublic" type="checkbox" checked class="w-4 h-4 text-indigo-600 rounded">
+                <span>公开</span>
+              </label>
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                <input id="pIsHidden" type="checkbox" class="w-4 h-4 text-indigo-600 rounded">
+                <span>隐藏题目</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">允许提交语言（全部不勾选表示允许所有已启用语言）</span>
+            <div id="pAllowedLangs" class="flex flex-wrap gap-3 text-sm text-gray-700 dark:text-gray-300"></div>
+          </div>
+        </div>
+
+        <!-- 题面内容 -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h2 class="text-base font-bold text-gray-900 dark:text-white">题面内容（支持 Markdown 与 KaTeX 公式）</h2>
+            <span class="text-xs text-gray-400">输入即自动同步至右侧预览</span>
+          </div>
+
+          <div>
+            <label for="pBg" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目背景（选填）</label>
+            <textarea id="pBg" rows="3" oninput="schedulePreview()" placeholder="可选：介绍题目背景故事或现实场景..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+          </div>
+
+          <div>
+            <label for="pDesc" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目描述 *</label>
+            <textarea id="pDesc" rows="7" oninput="schedulePreview()" placeholder="详细描述题目任务、约束和目标（支持 $x^2$ 行内公式与 $$\\sum$$ 块级公式）..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="pInput" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">输入格式</label>
+              <textarea id="pInput" rows="4" oninput="schedulePreview()" placeholder="描述输入数据的行数、类型与含义..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+            </div>
+            <div>
+              <label for="pOutput" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">输出格式</label>
+              <textarea id="pOutput" rows="4" oninput="schedulePreview()" placeholder="描述输出数据的格式与精度要求..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+            </div>
+          </div>
+
+          <div>
+            <label for="pHint" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">提示与数据范围</label>
+            <textarea id="pHint" rows="4" oninput="schedulePreview()" placeholder="例如：对于 100% 的数据，$1 \le n \le 10^5$..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+            <p class="text-xs text-orange-500 dark:text-orange-400 mt-1">建议明确写清各档数据范围（如 <code>$1 \le n \le 10^5$</code>），方便选手判断时间与空间复杂度。</p>
+          </div>
+        </div>
+
+        <!-- 输入输出样例 -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-gray-900 dark:text-white">输入输出样例（支持多组）</h2>
+            <button type="button" onclick="addSampleRow()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50">+ 添加样例</button>
+          </div>
+          <div id="sampleRows" aria-live="polite" class="space-y-3"></div>
+        </div>
+
+        <!-- 分类、标签与可见性 -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+          <h2 class="text-base font-bold text-gray-900 dark:text-white">分类、标签与可见性</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="pCategories" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">分类归属（按住 Ctrl/Cmd 多选）</label>
+              <select id="pCategories" multiple onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[100px]"></select>
+            </div>
+            <div>
+              <label for="pTags" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">题目标签（按住 Ctrl/Cmd 多选）</label>
+              <select id="pTags" multiple onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[100px]"></select>
+            </div>
+          </div>
+
+          <div id="pVisibilityBox" class="hidden pt-2 border-t border-gray-100 dark:border-gray-700">
+            <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">可见性（仅管理员/超级管理员可设置）</label>
+            <div class="flex items-center gap-4 mb-2">
+              <label class="flex items-center gap-2"><input type="radio" name="pVisibility" value="public" checked onchange="syncVisibilityGroupsInput('pVisibility', 'pVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
+              <label class="flex items-center gap-2"><input type="radio" name="pVisibility" value="groups" onchange="syncVisibilityGroupsInput('pVisibility', 'pVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
+            </div>
+            <select id="pVisibilityGroups" multiple data-visibility-radio="pVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
+            <p class="text-xs text-gray-400 mt-1">选“仅指定用户组”时至少勾选一个组；未设置可见性时题目保持公开。</p>
+          </div>
+        </div>
+
+        <!-- 底部提交栏 -->
+        <div class="flex items-center justify-between gap-3 pb-10">
+          <a id="bottomBackLink" href="/pages/admin.html?tab=problems" class="px-5 py-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消并返回</a>
+          <div class="flex items-center gap-2">
+            <button id="saveAndStayBtn" type="button" onclick="saveProblem(true)" class="px-4 py-2.5 text-sm border border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-400 rounded-xl font-medium hover:bg-indigo-50 dark:hover:bg-indigo-900/30">保存并继续编辑</button>
+            <button id="bottomSaveBtn" type="button" onclick="saveProblem(false)" class="px-6 py-2.5 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存题目</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：实时题面预览框 -->
+      <aside id="problemPreviewPane" aria-label="题面实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 题面实时预览</span>
+            <span class="text-xs text-gray-400">（与选手端题面渲染一致）</span>
+          </div>
+          <button type="button" onclick="renderProblemPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">刷新预览</button>
+        </div>
+        <div id="problemPreviewBody" class="p-6 space-y-5"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('problems');
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('id');
+    const fromPage = params.get('from') || '';
+
+    const canAccess = editId ? hasPerm('problem.edit') : hasPerm('problem.create');
+    let allCategories = [];
+    let allTags = [];
+    let allLanguages = [];
+    let initialCategoryIds = [];
+    let previewTimer = null;
+
+    const backHref = fromPage === 'problem' && editId
+      ? `/pages/problem.html?id=${encodeURIComponent(editId)}`
+      : (fromPage === 'problems' ? '/pages/problems.html' : '/pages/admin.html?tab=problems');
+    document.getElementById('backLink').href = backHref;
+    document.getElementById('bottomBackLink').href = backHref;
+
+    if (!canAccess) {
+      document.getElementById('editorLayout').classList.add('hidden');
+      document.getElementById('topSaveBtn').classList.add('hidden');
+      document.getElementById('permDenied').classList.remove('hidden');
+    }
+
+    function syncCompareOptions() {
+      const mode = document.getElementById('pCompare').value;
+      document.getElementById('realNumberBox').classList.toggle('hidden', mode !== 'real_number');
+      document.getElementById('spjBox').classList.toggle('hidden', mode !== 'spj');
+    }
+
+    function collectSamples() {
+      return Array.from(document.querySelectorAll('#sampleRows .sample-row')).map(row => ({
+        input: row.querySelector('.sample-in').value,
+        output: row.querySelector('.sample-out').value,
+        note: row.querySelector('.sample-note').value
+      })).filter(s => s.input !== '' || s.output !== '' || s.note !== '');
+    }
+
+    function renderSampleRows(samples) {
+      const box = document.getElementById('sampleRows');
+      box.innerHTML = '';
+      if (!samples || samples.length === 0) {
+        addSampleRow();
+        return;
+      }
+      samples.forEach(s => addSampleRow(s));
+    }
+
+    function addSampleRow(sample) {
+      const s = sample || { input: '', output: '', note: '' };
+      const box = document.getElementById('sampleRows');
+      const idx = box.children.length + 1;
+      const div = document.createElement('div');
+      div.className = 'sample-row border border-gray-200 dark:border-gray-700 rounded-xl p-3 bg-gray-50/40 dark:bg-gray-900/30';
+      div.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-gray-600 dark:text-gray-300">样例 #<span class="sample-idx">${idx}</span></span>
+          <div class="flex items-center space-x-2">
+            <button type="button" onclick="moveSampleRow(this, -1)" title="上移" aria-label="上移样例" class="text-xs px-1.5 py-0.5 text-gray-500 dark:text-gray-400 hover:text-indigo-600">↑</button>
+            <button type="button" onclick="moveSampleRow(this, 1)" title="下移" aria-label="下移样例" class="text-xs px-1.5 py-0.5 text-gray-500 dark:text-gray-400 hover:text-indigo-600">↓</button>
+            <button type="button" onclick="this.closest('.sample-row').remove(); renumberSampleRows(); schedulePreview()" aria-label="删除该样例" class="text-xs px-2 py-0.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded">删除</button>
+          </div>
+        </div>
+        <input class="sample-note w-full mb-2 px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-900 dark:text-white" oninput="schedulePreview()" aria-label="样例说明" placeholder="样例说明（选填，如：最小数据）" value="${escapeHtml(s.note || '')}">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <textarea class="sample-in w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-xs text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white" rows="3" oninput="schedulePreview()" aria-label="样例输入" placeholder="样例输入"></textarea>
+          <textarea class="sample-out w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-xs text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white" rows="3" oninput="schedulePreview()" aria-label="样例输出" placeholder="样例输出"></textarea>
+        </div>
+      `;
+      div.querySelector('.sample-in').value = s.input || '';
+      div.querySelector('.sample-out').value = s.output || '';
+      box.appendChild(div);
+      renumberSampleRows();
+      schedulePreview();
+    }
+
+    function moveSampleRow(btn, dir) {
+      const row = btn.closest('.sample-row');
+      const box = document.getElementById('sampleRows');
+      const kids = Array.from(box.children);
+      const i = kids.indexOf(row);
+      const j = i + dir;
+      if (j < 0 || j >= kids.length) return;
+      if (dir === -1) box.insertBefore(row, kids[j]);
+      else box.insertBefore(kids[j], row);
+      renumberSampleRows();
+      schedulePreview();
+    }
+
+    function renumberSampleRows() {
+      document.querySelectorAll('#sampleRows .sample-row').forEach((row, i) => {
+        const el = row.querySelector('.sample-idx');
+        if (el) el.textContent = String(i + 1);
+      });
+    }
+
+    function renderAllowedLanguages(selected) {
+      const box = document.getElementById('pAllowedLangs');
+      if (!box) return;
+      const set = new Set(Array.isArray(selected) ? selected : []);
+      box.innerHTML = allLanguages.map(l => `
+        <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/40 cursor-pointer text-xs">
+          <input type="checkbox" class="allowed-lang-cb w-3.5 h-3.5 text-indigo-600 rounded" value="${escapeHtml(l.name)}" ${set.has(l.name) ? 'checked' : ''}>
+          <span>${escapeHtml(l.display_name || l.name)}</span>
+        </label>
+      `).join('');
+    }
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderProblemPreview, 80);
+    }
+
+    function renderProblemPreview() {
+      const body = document.getElementById('problemPreviewBody');
+      if (!body) return;
+      const title = document.getElementById('pTitle').value.trim() || '（未填写题目标题）';
+      const type = document.getElementById('pType').value;
+      const typeMap = { traditional: '传统题', file_io: '文件IO', interactive: '交互题', communication: '通信题', submit_answer: '提交答案' };
+      const cmp = document.getElementById('pCompare').value;
+      const cmpMap = { text_strict: '严格比对', text_relaxed: '宽松比对', real_number: '浮点容差', spj: 'Special Judge' };
+      const diff = parseInt(document.getElementById('pDifficulty').value, 10) || 0;
+      const diffLabels = ['入门', '简单', '普通', '中等', '较难', '困难'];
+      const tl = document.getElementById('pTimeLimit').value || '1000';
+      const ml = document.getElementById('pMemLimit').value || '256';
+      const provider = document.getElementById('pProvider').value.trim();
+
+      const bg = document.getElementById('pBg').value;
+      const desc = document.getElementById('pDesc').value;
+      const inp = document.getElementById('pInput').value;
+      const out = document.getElementById('pOutput').value;
+      const hint = document.getElementById('pHint').value;
+      const samples = collectSamples();
+
+      const catSel = document.getElementById('pCategories');
+      const selectedCats = catSel ? Array.from(catSel.selectedOptions).map(o => o.textContent) : [];
+      const tagSel = document.getElementById('pTags');
+      const selectedTagIds = tagSel ? Array.from(tagSel.selectedOptions).map(o => parseInt(o.value, 10)) : [];
+      const selectedTags = allTags.filter(t => selectedTagIds.includes(t.id));
+
+      const badgesHtml = [
+        ...selectedCats.map(c => `<span class="px-2.5 py-0.5 text-xs rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">${escapeHtml(c)}</span>`),
+        ...selectedTags.map(t => `<span class="px-2.5 py-0.5 text-xs rounded-full" style="background-color: ${escapeHtml(t.color)}20; color: ${escapeHtml(t.color)}">${escapeHtml(t.name)}</span>`)
+      ].join('');
+
+      const samplesHtml = samples.length > 0 ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-3">输入输出样例${samples.length > 1 ? `<span class="text-xs font-normal text-gray-500 ml-2">共 ${samples.length} 组</span>` : ''}</h3>
+          <div class="space-y-4">
+            ${samples.map((s, idx) => `
+              <div>
+                ${samples.length > 1 || s.note ? `<div class="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">${samples.length > 1 ? `样例 #${idx + 1}` : '样例'}${s.note ? `<span class="font-normal text-gray-500 ml-2">${escapeHtml(s.note)}</span>` : ''}</div>` : ''}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">输入</div>
+                    <pre class="bg-gray-100 dark:bg-gray-700 rounded-xl p-3 text-xs font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.input || '（空）')}</pre>
+                  </div>
+                  <div>
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">输出</div>
+                    <pre class="bg-gray-100 dark:bg-gray-700 rounded-xl p-3 text-xs font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.output || '（空）')}</pre>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      body.innerHTML = `
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white">${editId ? `#${escapeHtml(editId)}、` : ''}${escapeHtml(title)}</h2>
+          <div class="flex flex-wrap items-center gap-2.5 mt-2 text-xs text-gray-500 dark:text-gray-400">
+            <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700">⏱ ${escapeHtml(tl)} ms</span>
+            <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700">💾 ${escapeHtml(ml)} MB</span>
+            <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700">🏷 ${escapeHtml(typeMap[type] || type)}</span>
+            <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700">🔀 ${escapeHtml(cmpMap[cmp] || cmp)}</span>
+            <span class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300">${'★'.repeat(diff)}${'☆'.repeat(5 - diff)} ${diffLabels[diff] || ''}</span>
+            ${provider ? `<span>👤 ${escapeHtml(provider)}</span>` : ''}
+          </div>
+          ${badgesHtml ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${badgesHtml}</div>` : ''}
+        </div>
+
+        ${bg.trim() ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">题目背景</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${renderMarkdown(bg)}</div>
+        </div>` : ''}
+
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">题目描述</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${desc.trim() ? renderMarkdown(desc) : '<p class="text-gray-400 italic">在左侧填写题目描述后，此处将实时渲染 Markdown 与 KaTeX 公式...</p>'}</div>
+        </div>
+
+        ${inp.trim() ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">输入格式</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${renderMarkdown(inp)}</div>
+        </div>` : ''}
+
+        ${out.trim() ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">输出格式</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${renderMarkdown(out)}</div>
+        </div>` : ''}
+
+        ${samplesHtml}
+
+        ${hint.trim() ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">提示</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${renderMarkdown(hint)}</div>
+        </div>` : ''}
+      `;
+      if (typeof renderMathDefaults === 'function') {
+        renderMathDefaults(body);
+      }
+    }
+
+    async function syncCategories(problemId) {
+      const sel = document.getElementById('pCategories');
+      if (!sel) return;
+      const selectedIds = Array.from(sel.selectedOptions).map(o => parseInt(o.value, 10)).filter(Boolean);
+      const removed = initialCategoryIds.filter(id => !selectedIds.includes(id));
+      const added = selectedIds.filter(id => !initialCategoryIds.includes(id));
+      for (const cid of removed) {
+        await apiCall('DELETE', `/categories/${cid}/problems/${problemId}`);
+      }
+      for (const cid of added) {
+        await apiCall('POST', `/categories/${cid}/problems/${problemId}`);
+      }
+      initialCategoryIds = selectedIds;
+    }
+
+    async function syncTags(problemId) {
+      const sel = document.getElementById('pTags');
+      if (!sel) return;
+      const tagIds = Array.from(sel.selectedOptions).map(o => parseInt(o.value, 10)).filter(Boolean);
+      await apiCall('POST', `/tags/problem/${problemId}`, { tag_ids: tagIds });
+    }
+
+    async function saveProblem(stayOnPage) {
+      if (!canAccess) return;
+      const title = document.getElementById('pTitle').value.trim();
+      if (!title) {
+        showToast('请填写题目标题', 'warning');
+        document.getElementById('pTitle').focus();
+        return;
+      }
+      const allowedLangs = Array.from(document.querySelectorAll('.allowed-lang-cb:checked')).map(el => el.value);
+      const compareMode = document.getElementById('pCompare').value;
+      const payload = {
+        title,
+        description: document.getElementById('pDesc').value,
+        background: document.getElementById('pBg').value,
+        input_desc: document.getElementById('pInput').value,
+        output_desc: document.getElementById('pOutput').value,
+        hint: document.getElementById('pHint').value,
+        problem_type: document.getElementById('pType').value,
+        time_limit: parseInt(document.getElementById('pTimeLimit').value, 10) || 1000,
+        memory_limit: parseInt(document.getElementById('pMemLimit').value, 10) || 256,
+        compare_mode: compareMode,
+        subtask_mode: document.getElementById('pSubtask').value,
+        provider: document.getElementById('pProvider').value.trim(),
+        samples: collectSamples(),
+        difficulty: parseInt(document.getElementById('pDifficulty').value, 10) || 0,
+        is_public: document.getElementById('pIsPublic').checked,
+        is_hidden: document.getElementById('pIsHidden').checked,
+        allowed_languages: allowedLangs
+      };
+      if (compareMode === 'real_number') {
+        payload.real_number_tolerance = {
+          absolute: Number(document.getElementById('pTolAbs').value) || 0.001,
+          relative: Number(document.getElementById('pTolRel').value) || 0.001
+        };
+      }
+      if (compareMode === 'spj') {
+        payload.spj_code = document.getElementById('pSpjCode').value;
+      }
+
+      const btns = [document.getElementById('topSaveBtn'), document.getElementById('bottomSaveBtn'), document.getElementById('saveAndStayBtn')];
+      btns.forEach(b => { if (b) b.disabled = true; });
+      try {
+        let savedId = editId;
+        if (editId) {
+          await apiCall('PUT', `/problems/${editId}`, payload);
+        } else {
+          const created = await apiCall('POST', '/problems', payload);
+          savedId = created.id;
+        }
+        if (savedId) {
+          await syncCategories(savedId);
+          await syncTags(savedId);
+          await saveEntityVisibility('problems', savedId, 'pVisibility', 'pVisibilityGroups');
+        }
+        showToast(editId ? '题目已保存' : `题目 #${savedId} 已创建`, 'success');
+        if (stayOnPage) {
+          if (!editId && savedId) {
+            window.location.href = `/pages/problem-edit.html?id=${savedId}`;
+          }
+        } else {
+          window.location.href = `/pages/problem.html?id=${savedId}`;
+        }
+      } catch (err) {
+        showToast(err.message || '保存题目失败', 'error');
+      } finally {
+        btns.forEach(b => { if (b) b.disabled = false; });
+      }
+    }
+
+    async function init() {
+      if (!canAccess) return;
+      initVisibilityControl('pVisibilityBox', 'pVisibility', 'pVisibilityGroups');
+
+      const [cats, tags, langs] = await Promise.all([
+        apiCall('GET', '/categories').catch(() => []),
+        apiCall('GET', '/tags').catch(() => []),
+        apiCall('GET', '/ide/languages').catch(() => [])
+      ]);
+      allCategories = Array.isArray(cats) ? cats : [];
+      allTags = Array.isArray(tags) ? tags : [];
+      allLanguages = Array.isArray(langs) ? langs : [];
+
+      const catSel = document.getElementById('pCategories');
+      catSel.innerHTML = allCategories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      const tagSel = document.getElementById('pTags');
+      tagSel.innerHTML = allTags.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+      renderAllowedLanguages([]);
+
+      if (editId) {
+        document.getElementById('pageTitle').textContent = `编辑题目 #${editId}`;
+        document.title = `编辑题目 #${editId} - NoldOJ`;
+        const viewLink = document.getElementById('viewProblemLink');
+        viewLink.href = `/pages/problem.html?id=${encodeURIComponent(editId)}`;
+        viewLink.classList.remove('hidden');
+        try {
+          const p = await apiCall('GET', `/problems/${editId}`);
+          document.getElementById('pTitle').value = p.title || '';
+          document.getElementById('pType').value = p.problem_type || 'traditional';
+          document.getElementById('pTimeLimit').value = p.time_limit || 1000;
+          document.getElementById('pMemLimit').value = p.memory_limit || 256;
+          document.getElementById('pCompare').value = p.compare_mode || 'text_strict';
+          document.getElementById('pSubtask').value = p.subtask_mode || 'simple';
+          document.getElementById('pDifficulty').value = String(p.difficulty || 0);
+          document.getElementById('pProvider').value = p.provider || '';
+          document.getElementById('pIsPublic').checked = p.is_public !== 0;
+          document.getElementById('pIsHidden').checked = !!p.is_hidden;
+          document.getElementById('pBg').value = p.background || '';
+          document.getElementById('pDesc').value = p.description || '';
+          document.getElementById('pInput').value = p.input_desc || '';
+          document.getElementById('pOutput').value = p.output_desc || '';
+          document.getElementById('pHint').value = p.hint || '';
+          document.getElementById('pSpjCode').value = p.spj_code || '';
+
+          try {
+            const tol = typeof p.real_number_tolerance === 'string'
+              ? JSON.parse(p.real_number_tolerance || '{}')
+              : (p.real_number_tolerance || {});
+            if (tol.absolute !== undefined) document.getElementById('pTolAbs').value = tol.absolute;
+            if (tol.relative !== undefined) document.getElementById('pTolRel').value = tol.relative;
+          } catch {}
+
+          let allowed = [];
+          try {
+            allowed = typeof p.allowed_languages === 'string'
+              ? JSON.parse(p.allowed_languages || '[]')
+              : (Array.isArray(p.allowed_languages) ? p.allowed_languages : []);
+          } catch {}
+          renderAllowedLanguages(allowed);
+          syncCompareOptions();
+
+          const samples = Array.isArray(p.samples) && p.samples.length > 0
+            ? p.samples
+            : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);
+          renderSampleRows(samples);
+
+          initialCategoryIds = (p.categories || []).map(c => c.id);
+          Array.from(catSel.options).forEach(opt => {
+            opt.selected = initialCategoryIds.includes(parseInt(opt.value, 10));
+          });
+          const pTags = Array.isArray(p.tags) ? p.tags : await apiCall('GET', `/tags/problem/${editId}`).catch(() => []);
+          const tagIdSet = new Set(pTags.map(t => t.id));
+          Array.from(tagSel.options).forEach(opt => {
+            opt.selected = tagIdSet.has(parseInt(opt.value, 10));
+          });
+
+          if (canManageVisibility()) {
+            showVisibilityControl('pVisibilityBox', 'pVisibilityGroups');
+            await loadEntityVisibility('problems', editId, 'pVisibility', 'pVisibilityGroups');
+          }
+        } catch (err) {
+          showToast(err.message || '加载题目失败', 'error');
+        }
+      } else {
+        renderSampleRows([]);
+        syncCompareOptions();
+      }
+      renderProblemPreview();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveProblem(true);
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

@@ -5,48 +5,88 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>编辑题单 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/prose.css">
   <script src="/js/tailwind.js"></script>
   <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
-  <div class="max-w-3xl mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6" id="pageTitle">新建题单</h1>
-    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
-      <div>
-        <label for="psTitle" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题</label>
-        <input id="psTitle" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-700 dark:text-white" placeholder="题单标题">
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white" id="pageTitle">新建题单</h1>
+      <div class="flex items-center gap-2">
+        <a href="/pages/problem-sets.html" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回题单列表</a>
+        <button type="button" onclick="saveSet()" class="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">保存题单</button>
       </div>
-      <div>
-        <label for="psDesc" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">描述（Markdown）</label>
-        <textarea id="psDesc" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-700 dark:text-white font-mono text-sm" placeholder="题单描述..."></textarea>
-      </div>
-      <div class="flex items-center">
-        <input id="psPublic" type="checkbox" checked class="w-4 h-4 text-indigo-600 rounded">
-        <label for="psPublic" class="ml-2 text-sm text-gray-700 dark:text-gray-300">公开</label>
-      </div>
-      <div id="psVisibilityBox" class="hidden">
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">可见性（仅管理员/超级管理员可设置）</label>
-        <div class="flex items-center gap-4 mb-2">
-          <label class="flex items-center gap-2"><input type="radio" name="psVisibility" value="public" checked onchange="syncVisibilityGroupsInput('psVisibility', 'psVisibilityGroups')" class="w-4 h-4 text-indigo-600 rounded"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
-          <label class="flex items-center gap-2"><input type="radio" name="psVisibility" value="groups" onchange="syncVisibilityGroupsInput('psVisibility', 'psVisibilityGroups')" class="w-4 h-4 text-indigo-600 rounded"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- 左侧编辑 -->
+      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+        <div>
+          <label for="psTitle" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题 *</label>
+          <input id="psTitle" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white" placeholder="题单标题">
         </div>
-        <select id="psVisibilityGroups" multiple data-visibility-radio="psVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-700 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
-        <p class="text-xs text-gray-400 mt-1">与上方「公开」并列的新维度；选“仅指定用户组”时至少勾选一个组。</p>
-      </div>
-      <div>
-        <label for="psProblems" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">题目列表（每行一个题目 ID）</label>
-        <textarea id="psProblems" rows="6" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-700 dark:text-white font-mono text-sm" placeholder="1&#10;2&#10;3"></textarea>
-        <p class="text-xs text-gray-400 mt-1">从上到下为题单中的顺序</p>
-      </div>
-      <div class="flex justify-between pt-4 border-t border-gray-100 dark:border-gray-700">
-        <a href="/pages/problem-sets.html" class="px-4 py-2 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm">返回</a>
-        <div class="flex gap-2">
-          <button id="delBtn" onclick="delSet()" class="hidden px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700" aria-label="删除此题单">删除</button>
-          <button onclick="saveSet()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700" aria-label="保存题单">保存</button>
+        <div>
+          <label for="psDesc" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">描述（支持 Markdown 与 KaTeX 公式）</label>
+          <textarea id="psDesc" rows="6" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white font-mono text-sm resize-y" placeholder="题单简介、学习路线或前置知识..."></textarea>
+        </div>
+        <div class="flex items-center">
+          <input id="psPublic" type="checkbox" checked onchange="schedulePreview()" class="w-4 h-4 text-indigo-600 rounded">
+          <label for="psPublic" class="ml-2 text-sm text-gray-700 dark:text-gray-300">公开</label>
+        </div>
+        <div id="psVisibilityBox" class="hidden pt-2 border-t border-gray-100 dark:border-gray-700">
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">可见性（仅管理员/超级管理员可设置）</label>
+          <div class="flex items-center gap-4 mb-2">
+            <label class="flex items-center gap-2"><input type="radio" name="psVisibility" value="public" checked onchange="syncVisibilityGroupsInput('psVisibility', 'psVisibilityGroups')" class="w-4 h-4 text-indigo-600 rounded"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
+            <label class="flex items-center gap-2"><input type="radio" name="psVisibility" value="groups" onchange="syncVisibilityGroupsInput('psVisibility', 'psVisibilityGroups')" class="w-4 h-4 text-indigo-600 rounded"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
+          </div>
+          <select id="psVisibilityGroups" multiple data-visibility-radio="psVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
+          <p class="text-xs text-gray-400 mt-1">与上方「公开」并列的新维度；选“仅指定用户组”时至少勾选一个组。</p>
+        </div>
+        <div>
+          <label for="psProblems" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">题目列表（每行一个题目 ID，按顺序排列）</label>
+          <div class="flex gap-2 mb-2">
+            <input id="psSearchKw" type="text" placeholder="按标题搜索题库并点击快速追加..." class="flex-1 px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-xl text-xs dark:bg-gray-900 dark:text-white">
+            <button type="button" onclick="searchProblems()" class="px-3 py-1.5 text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600">搜索题库</button>
+          </div>
+          <div id="psSearchResults" class="flex flex-wrap gap-1.5 mb-2"></div>
+          <textarea id="psProblems" rows="7" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white font-mono text-sm" placeholder="1&#10;2&#10;3"></textarea>
+          <p class="text-xs text-gray-400 mt-1">从上到下为题单中的顺序</p>
+        </div>
+        <div class="flex justify-between pt-4 border-t border-gray-100 dark:border-gray-700">
+          <a href="/pages/problem-sets.html" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">返回</a>
+          <div class="flex gap-2">
+            <button id="delBtn" type="button" onclick="delSet()" class="hidden px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700" aria-label="删除此题单">删除</button>
+            <button type="button" onclick="saveSet()" class="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700" aria-label="保存题单">保存</button>
+          </div>
         </div>
       </div>
+
+      <!-- 右侧：实时预览 -->
+      <aside aria-label="题单实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between">
+          <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 题单实时预览</span>
+          <button type="button" onclick="renderPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">刷新</button>
+        </div>
+        <div id="psPreviewBody" class="p-6 space-y-5"></div>
+      </aside>
     </div>
   </div>
   <script>
@@ -54,27 +94,111 @@
     const params = new URLSearchParams(window.location.search);
     const sid = params.get('id');
     let existingSet = null;
+    const problemTitleMap = new Map();
+    let previewTimer = null;
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreview, 80);
+    }
+
+    function renderPreview() {
+      const box = document.getElementById('psPreviewBody');
+      if (!box) return;
+      const title = document.getElementById('psTitle').value.trim() || '（未填写题单标题）';
+      const desc = document.getElementById('psDesc').value;
+      const isPub = document.getElementById('psPublic').checked;
+      const ids = document.getElementById('psProblems').value
+        .split('\n').map(s => parseInt(s.trim(), 10)).filter(n => n > 0);
+
+      const listHtml = ids.length === 0
+        ? '<p class="text-xs text-gray-400 italic">尚未添加题目 ID...</p>'
+        : `<div class="space-y-1.5">${ids.map((id, i) => `
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-700/60 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-gray-400 w-5">${i + 1}.</span>
+                <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">#${id}</span>
+                <span class="text-gray-800 dark:text-gray-200">${escapeHtml(problemTitleMap.get(id) || '')}</span>
+              </div>
+              <a href="/pages/problem.html?id=${id}" target="_blank" class="text-indigo-500 hover:underline">查看 ↗</a>
+            </div>
+          `).join('')}</div>`;
+
+      box.innerHTML = `
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</h2>
+            <span class="px-2 py-0.5 text-xs rounded-full ${isPub ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}">${isPub ? '公开' : '私有'}</span>
+          </div>
+          <div class="text-xs text-gray-400 mt-1">共 ${ids.length} 道题目</div>
+        </div>
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700 prose prose-sm prose-gray dark:prose-invert max-w-none">
+          ${desc.trim() ? renderMarkdown(desc) : '<p class="text-gray-400 italic">在左侧填写题单描述后，此处将实时渲染 Markdown 与公式...</p>'}
+        </div>
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-white mb-2">题目清单预览</h3>
+          ${listHtml}
+        </div>
+      `;
+      if (typeof renderMathDefaults === 'function') renderMathDefaults(box);
+    }
+
+    async function searchProblems() {
+      const kw = document.getElementById('psSearchKw').value.trim();
+      const box = document.getElementById('psSearchResults');
+      try {
+        const data = await apiCall('GET', `/problems?page=1&limit=10&search=${encodeURIComponent(kw)}`);
+        const list = data.problems || [];
+        if (!list.length) {
+          box.innerHTML = '<span class="text-xs text-gray-400">未找到匹配题目</span>';
+          return;
+        }
+        list.forEach(p => problemTitleMap.set(p.id, p.title));
+        box.innerHTML = list.map(p => `
+          <button type="button" onclick="appendProblemId(${p.id})" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/40">
+            + #${p.id} ${escapeHtml(p.title)}
+          </button>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<span class="text-xs text-red-500">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    function appendProblemId(id) {
+      const ta = document.getElementById('psProblems');
+      const cur = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!cur.includes(String(id))) {
+        cur.push(String(id));
+        ta.value = cur.join('\n');
+        schedulePreview();
+      } else {
+        showToast(`题目 #${id} 已在列表中`, 'info');
+      }
+    }
 
     (async function init() {
-      // 可见性控件仅 admin/su 可见；其他角色保存时不发 PUT，题单保持公开
       initVisibilityControl('psVisibilityBox', 'psVisibility', 'psVisibilityGroups');
-      if (!sid) return;
-      try {
-        existingSet = await apiCall('GET', `/problem-sets/${sid}`);
-        document.getElementById('pageTitle').textContent = `编辑题单 - ${existingSet.title}`;
-        document.getElementById('psTitle').value = existingSet.title || '';
-        document.getElementById('psDesc').value = existingSet.description || '';
-        document.getElementById('psPublic').checked = !!existingSet.is_public;
-        document.getElementById('psProblems').value = (existingSet.problems || []).map(p => p.id).join('\n');
-        document.getElementById('delBtn').classList.remove('hidden');
-        // 可见性回填（仅 admin/su）
-        if (canManageVisibility()) {
-          await loadEntityVisibility('problem-sets', sid, 'psVisibility', 'psVisibilityGroups');
+      if (sid) {
+        try {
+          existingSet = await apiCall('GET', `/problem-sets/${sid}`);
+          document.getElementById('pageTitle').textContent = `编辑题单 - ${existingSet.title}`;
+          document.title = `编辑题单 - ${existingSet.title} - NoldOJ`;
+          document.getElementById('psTitle').value = existingSet.title || '';
+          document.getElementById('psDesc').value = existingSet.description || '';
+          document.getElementById('psPublic').checked = !!existingSet.is_public;
+          (existingSet.problems || []).forEach(p => problemTitleMap.set(p.id, p.title));
+          document.getElementById('psProblems').value = (existingSet.problems || []).map(p => p.id).join('\n');
+          document.getElementById('delBtn').classList.remove('hidden');
+          if (canManageVisibility()) {
+            await loadEntityVisibility('problem-sets', sid, 'psVisibility', 'psVisibilityGroups');
+          }
+        } catch (err) {
+          showToast(err.message || '加载题单失败', 'error');
+          setTimeout(() => { window.location.href = '/pages/problem-sets.html'; }, 900);
+          return;
         }
-      } catch (err) {
-        showToast(err.message || '加载题单失败', 'error');
-        setTimeout(() => { window.location.href = '/pages/problem-sets.html'; }, 900);
       }
+      renderPreview();
     })();
 
     async function saveSet() {
@@ -83,7 +207,7 @@
       const description = document.getElementById('psDesc').value;
       const is_public = document.getElementById('psPublic').checked ? 1 : 0;
       const problemIds = document.getElementById('psProblems').value
-        .split('\n').map(s => parseInt(s.trim())).filter(n => n > 0);
+        .split('\n').map(s => parseInt(s.trim(), 10)).filter(n => n > 0);
       try {
         let setId = sid;
         if (sid) {
@@ -93,10 +217,8 @@
           const created = await apiCall('POST', '/problem-sets', { title, description, is_public, problemIds });
           setId = created && created.id;
         }
-        // 题单主数据已保存，再补可见性（失败仅 toast 提示「主数据已保存，可见性设置失败」，不回滚）
         let visFailed = false;
         if (setId) visFailed = !await saveEntityVisibility('problem-sets', setId, 'psVisibility', 'psVisibilityGroups');
-        // 可见性没设成功时先停一下，让 toast 被看清再跳转
         if (canManageVisibility() && visFailed) await new Promise(r => setTimeout(r, 1800));
         window.location.href = `/pages/problem-set.html?id=${setId}`;
       } catch (err) { showToast(err.message || '保存失败', 'error'); }
@@ -112,4 +234,3 @@
   </script>
 </body>
 </html>
-

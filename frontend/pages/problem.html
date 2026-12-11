@@ -173,6 +173,7 @@
                     <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
                       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">#${p.id}、${escapeHtml(p.title)}</h1>
                       <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                        ${hasPerm('problem.edit') ? `<a href="/pages/problem-edit.html?id=${p.id}&from=problem" class="px-3.5 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">✏️ 编辑题目</a>` : ''}
                         <button id="toggleSideIdeBtn" onclick="toggleProblemSideIde()" aria-pressed="false" class="px-3.5 py-2 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 rounded-xl text-sm font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="开启/收起题目侧边 IDE">
                           💻 侧边 IDE
                         </button>
@@ -340,6 +341,7 @@
                       </div>
                       <button id="sidebarToggleIdeBtn" onclick="toggleProblemSideIde()" class="block w-full px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition text-center">💻 打开侧边 IDE</button>
                       <a href="/pages/submit.html?id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition text-center">📝 提交代码</a>
+                      ${hasPerm('problem.edit') ? `<a href="/pages/problem-edit.html?id=${p.id}&from=problem" class="block w-full px-4 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-xl text-sm font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition text-center">✏️ 编辑题目</a>` : ''}
                       <a href="/pages/submissions.html?problem_id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition text-center">📊 数据统计</a>
                       ${contestId ? `
                       <a href="/pages/contest.html?id=${contestId}" class="block w-full px-4 py-2 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition text-center">← 返回比赛</a>

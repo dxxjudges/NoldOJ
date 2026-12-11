@@ -38,7 +38,7 @@
         document.title = `${ps.title} - NoldOJ`;
         const pct = ps.total_count > 0 ? Math.round((ps.solved_count / ps.total_count) * 100) : 0;
         const user = getUser();
-        const isTeacher = user && (user.id === ps.creator_id || ['admin','su'].includes(user.role));
+        const isTeacher = hasPerm('problem_set.manage_all') || !!(user && (user.id === ps.creator_id || ['admin','su'].includes(user.role)));
 
         document.getElementById('content').innerHTML = `
           <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-8">
