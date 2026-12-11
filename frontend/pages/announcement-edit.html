@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>编辑公告 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+      <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white">发布公告</h1>
+      <div class="flex items-center gap-2">
+        <a id="backLink" href="/pages/admin.html?tab=announcements" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回公告管理</a>
+        <button id="topSaveBtn" type="button" onclick="saveAnnouncement()" class="px-5 py-2 text-sm rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition">保存公告</button>
+      </div>
+    </div>
+
+    <div id="permDenied" class="hidden bg-white dark:bg-gray-800 rounded-2xl border border-red-200 dark:border-red-800 p-8 text-center">
+      <p class="text-red-500 font-medium mb-3">您没有发布或编辑公告的权限。</p>
+      <a href="/pages/announcements.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">返回公告列表</a>
+    </div>
+
+    <div id="editorLayout" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+        <div>
+          <label for="annTitle" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">公告标题 *</label>
+          <input id="annTitle" oninput="schedulePreview()" placeholder="请输入公告标题" class="w-full px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="annType" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">公告类型</label>
+            <select id="annType" onchange="toggleAnnContest(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+              <option value="global">全局公告</option>
+              <option value="contest">比赛公告</option>
+            </select>
+          </div>
+          <div id="annContestWrap" class="hidden">
+            <label for="annContestId" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">关联比赛</label>
+            <select id="annContestId" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white"></select>
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+          <input id="annPinned" type="checkbox" onchange="schedulePreview()" class="w-4 h-4 text-indigo-600 rounded">
+          <span>置顶公告</span>
+        </label>
+        <div>
+          <label for="annContent" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">公告内容 *（支持 Markdown 和 KaTeX 公式）</label>
+          <textarea id="annContent" rows="16" oninput="schedulePreview()" placeholder="输入公告正文..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <a id="bottomBackLink" href="/pages/admin.html?tab=announcements" class="px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消</a>
+          <button id="bottomSaveBtn" type="button" onclick="saveAnnouncement()" class="px-6 py-2 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存公告</button>
+        </div>
+      </div>
+
+      <aside aria-label="公告实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between">
+          <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 公告实时预览</span>
+          <button type="button" onclick="renderPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">刷新</button>
+        </div>
+        <div id="annPreviewBody" class="p-6 space-y-4"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('announcements');
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('id');
+    const fromPage = params.get('from') || '';
+    const canManage = hasAnyPerm(['announcement.manage', 'announcement.manage_all']);
+    let previewTimer = null;
+
+    const backHref = fromPage === 'announcement' && editId
+      ? `/pages/announcement.html?id=${encodeURIComponent(editId)}`
+      : (fromPage === 'announcements' ? '/pages/announcements.html' : '/pages/admin.html?tab=announcements');
+    document.getElementById('backLink').href = backHref;
+    document.getElementById('bottomBackLink').href = backHref;
+
+    if (!canManage) {
+      document.getElementById('editorLayout').classList.add('hidden');
+      document.getElementById('topSaveBtn').classList.add('hidden');
+      document.getElementById('permDenied').classList.remove('hidden');
+    }
+
+    async function toggleAnnContest() {
+      const type = document.getElementById('annType').value;
+      const wrap = document.getElementById('annContestWrap');
+      const sel = document.getElementById('annContestId');
+      if (type === 'contest') {
+        wrap.classList.remove('hidden');
+        if (!sel.options.length) {
+          try {
+            const data = await apiCall('GET', '/contests?page=1&limit=100');
+            const list = data.contests || [];
+            sel.innerHTML = list.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('') || '<option value="">无可用比赛</option>';
+          } catch {
+            sel.innerHTML = '<option value="">加载比赛失败</option>';
+          }
+        }
+      } else {
+        wrap.classList.add('hidden');
+      }
+    }
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreview, 80);
+    }
+
+    function renderPreview() {
+      const box = document.getElementById('annPreviewBody');
+      if (!box) return;
+      const title = document.getElementById('annTitle').value.trim() || '（未填写公告标题）';
+      const type = document.getElementById('annType').value;
+      const pinned = document.getElementById('annPinned').checked;
+      const content = document.getElementById('annContent').value;
+      box.innerHTML = `
+        <div>
+          <div class="flex items-center gap-2 flex-wrap mb-2">
+            ${pinned ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-medium">置顶</span>' : ''}
+            <span class="px-2 py-0.5 text-xs rounded-full ${type === 'contest' ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'} font-medium">${type === 'contest' ? '比赛公告' : '全局公告'}</span>
+          </div>
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</h2>
+        </div>
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700 prose prose-sm prose-gray dark:prose-invert max-w-none">
+          ${content.trim() ? renderMarkdown(content) : '<p class="text-gray-400 italic">在左侧编写公告正文后，此处将实时渲染...</p>'}
+        </div>
+      `;
+      if (typeof renderMathDefaults === 'function') renderMathDefaults(box);
+    }
+
+    async function saveAnnouncement() {
+      if (!canManage) return;
+      const title = document.getElementById('annTitle').value.trim();
+      const content = document.getElementById('annContent').value.trim();
+      const type = document.getElementById('annType').value;
+      const contest_id = type === 'contest' ? document.getElementById('annContestId').value : null;
+      const pinned = document.getElementById('annPinned').checked ? 1 : 0;
+      if (!title) return showToast('请输入公告标题', 'warning');
+      if (!content) return showToast('请输入公告内容', 'warning');
+
+      const btns = [document.getElementById('topSaveBtn'), document.getElementById('bottomSaveBtn')];
+      btns.forEach(b => { if (b) b.disabled = true; });
+      try {
+        let savedId = editId;
+        if (editId) {
+          await apiCall('PUT', `/announcements/${editId}`, { title, content, type, contest_id, pinned });
+        } else {
+          const created = await apiCall('POST', '/announcements', { title, content, type, contest_id, pinned });
+          savedId = created && created.id;
+        }
+        showToast(editId ? '公告已保存' : '公告已发布', 'success');
+        window.location.href = savedId ? `/pages/announcement.html?id=${savedId}` : backHref;
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      } finally {
+        btns.forEach(b => { if (b) b.disabled = false; });
+      }
+    }
+
+    async function init() {
+      if (!canManage) return;
+      if (editId) {
+        document.getElementById('pageTitle').textContent = `编辑公告 #${editId}`;
+        document.title = `编辑公告 #${editId} - NoldOJ`;
+        try {
+          const a = await apiCall('GET', `/announcements/${editId}`);
+          document.getElementById('annTitle').value = a.title || '';
+          document.getElementById('annType').value = a.type || 'global';
+          document.getElementById('annPinned').checked = !!a.pinned;
+          document.getElementById('annContent').value = a.content || '';
+          await toggleAnnContest();
+          if (a.type === 'contest' && a.contest_id) {
+            document.getElementById('annContestId').value = String(a.contest_id);
+          }
+        } catch (err) {
+          showToast(err.message || '加载公告失败', 'error');
+        }
+      }
+      renderPreview();
+    }
+
+    init();
+  </script>
+</body>
+</html>

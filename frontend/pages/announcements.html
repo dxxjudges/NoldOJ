@@ -16,7 +16,10 @@
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
   <div class="max-w-4xl mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">公告</h1>
+    <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">公告</h1>
+      <div id="createAnnSlot"></div>
+    </div>
     <div id="list" aria-live="polite" class="space-y-3">
       <p class="text-gray-400 text-center py-12">加载中...</p>
     </div>
@@ -62,10 +65,16 @@
     function goPage(p) {
       page = p;
       history.replaceState(null, '', `?page=${p}`);
-      loadList();
+      if (hasAnyPerm(['announcement.manage', 'announcement.manage_all'])) {
+      document.getElementById('createAnnSlot').innerHTML = '<a href="/pages/announcement-edit.html?from=announcements" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 发布公告</a>';
+    }
+    loadList();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    if (hasAnyPerm(['announcement.manage', 'announcement.manage_all'])) {
+      document.getElementById('createAnnSlot').innerHTML = '<a href="/pages/announcement-edit.html?from=announcements" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 发布公告</a>';
+    }
     loadList();
   </script>
 </body>

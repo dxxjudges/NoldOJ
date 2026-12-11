@@ -29,13 +29,9 @@
       if (tab === 'modstore') loadModStore(false);
     }
     function showCreateContest() {
-      // 可见性控件仅 admin/su 可见；新建默认公开
-      initVisibilityControl('cVisibilityBox', 'cVisibility', 'cVisibilityGroups');
-      document.getElementById('createContestForm').classList.remove('hidden');
+      window.location.href = '/pages/contest-edit.html?from=admin';
     }
-    function hideCreateContest() { document.getElementById('createContestForm').classList.add('hidden'); }
 
-    let editingAnnouncementId = null;
     async function loadAdminAnnouncements() {
       try {
         const data = await apiCall('GET', '/announcements?type=global&page=1&size=50');
@@ -49,13 +45,13 @@
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 flex-wrap">
                 ${a.pinned ? '<span class="px-1.5 py-0.5 text-xs rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">置顶</span>' : ''}
-                <span class="font-medium text-gray-900 dark:text-white truncate">${escapeHtml(a.title)}</span>
+                <a href="/pages/announcement.html?id=${a.id}" class="font-medium text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 truncate">${escapeHtml(a.title)}</a>
               </div>
               <p class="text-xs text-gray-400 mt-1">${escapeHtml(a.nickname || a.username || '')} · ${new Date(a.created_at).toLocaleString()}</p>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
               <button onclick="toggleAnnPinned(${a.id}, ${a.pinned ? 0 : 1})" class="text-xs px-2 py-1 rounded ${a.pinned?'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300':'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'} hover:opacity-80">${a.pinned?'取消置顶':'置顶'}</button>
-              <button onclick="editAnnouncement(${a.id})" class="text-blue-600 dark:text-blue-400 text-sm hover:underline">编辑</button>
+              <a href="/pages/announcement-edit.html?id=${a.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline">编辑</a>
               <button onclick="deleteAnnouncement(${a.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
             </div>
           </div>
@@ -65,77 +61,10 @@
       }
     }
     function showCreateAnnouncement() {
-      editingAnnouncementId = null;
-      document.getElementById('announcementFormTitle').textContent = '发布公告';
-      document.getElementById('announcementSaveBtn').textContent = '创建';
-      document.getElementById('annTitle').value = '';
-      document.getElementById('annType').value = 'global';
-      document.getElementById('annPinned').checked = false;
-      document.getElementById('annContent').value = '';
-      document.getElementById('annPreview').innerHTML = '<p class="text-gray-400">预览区...</p>';
-      toggleAnnContest();
-      document.getElementById('createAnnouncementForm').classList.remove('hidden');
+      window.location.href = '/pages/announcement-edit.html?from=admin';
     }
-    function hideCreateAnnouncement() { document.getElementById('createAnnouncementForm').classList.add('hidden'); }
-    async function toggleAnnContest() {
-      const type = document.getElementById('annType').value;
-      const sel = document.getElementById('annContestId');
-      if (type === 'contest') {
-        sel.classList.remove('hidden');
-        try {
-          const data = await apiCall('GET', '/contests?page=1&limit=100');
-          const contests = data.contests || data.data || [];
-          sel.innerHTML = contests.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('') || '<option value="">无可用比赛</option>';
-        } catch { sel.innerHTML = '<option value="">加载比赛失败</option>'; }
-      } else {
-        sel.classList.add('hidden');
-      }
-    }
-    function previewAnnouncement() {
-      const content = document.getElementById('annContent').value;
-      const el = document.getElementById('annPreview');
-      el.innerHTML = renderMarkdown(content);
-      if (typeof renderMathDefaults === 'function') renderMathDefaults(el);
-    }
-    async function saveAnnouncement() {
-      const title = document.getElementById('annTitle').value.trim();
-      const content = document.getElementById('annContent').value.trim();
-      const type = document.getElementById('annType').value;
-      const contest_id = document.getElementById('annContestId').value;
-      const pinned = document.getElementById('annPinned').checked ? 1 : 0;
-      if (!title) { showToast('请输入标题', 'info'); return; }
-      if (!content) { showToast('请输入内容', 'info'); return; }
-      const btn = document.getElementById('announcementSaveBtn');
-      btn.disabled = true; btn.textContent = '保存中...';
-      try {
-        if (editingAnnouncementId) {
-          await apiCall('PUT', `/announcements/${editingAnnouncementId}`, { title, content, type, contest_id, pinned });
-        } else {
-          await apiCall('POST', '/announcements', { title, content, type, contest_id, pinned });
-        }
-        hideCreateAnnouncement();
-        loadAdminAnnouncements();
-      } catch (err) {
-        showToast(err.message || '保存失败', 'error');
-      } finally {
-        btn.disabled = false; btn.textContent = editingAnnouncementId ? '保存' : '创建';
-      }
-    }
-    async function editAnnouncement(id) {
-      try {
-        const a = await apiCall('GET', `/announcements/${id}`);
-        editingAnnouncementId = id;
-        document.getElementById('announcementFormTitle').textContent = '编辑公告';
-        document.getElementById('announcementSaveBtn').textContent = '保存';
-        document.getElementById('annTitle').value = a.title;
-        document.getElementById('annType').value = a.type;
-        document.getElementById('annPinned').checked = !!a.pinned;
-        document.getElementById('annContent').value = a.content;
-        previewAnnouncement();
-        await toggleAnnContest();
-        if (a.type === 'contest' && a.contest_id) document.getElementById('annContestId').value = a.contest_id;
-        document.getElementById('createAnnouncementForm').classList.remove('hidden');
-      } catch (err) { showToast(err.message || '加载失败', 'error'); }
+    function editAnnouncement(id) {
+      window.location.href = `/pages/announcement-edit.html?id=${id}&from=admin`;
     }
     async function toggleAnnPinned(id, pinned) {
       try {
@@ -168,7 +97,7 @@
             <td class="px-4 py-3 text-center">${p.is_public ? '<span class="text-green-600 dark:text-green-400">是</span>' : '<span class="text-red-600 dark:text-red-400">否</span>'}</td>
             <td class="px-4 py-3 text-center">
               <a href="/pages/problem.html?id=${p.id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline mr-2">查看</a>
-              <button onclick="editProblem(${p.id})" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</button>
+              <a href="/pages/problem-edit.html?id=${p.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</a>
               <button onclick="openTestManager(${p.id})" class="text-green-600 dark:text-green-400 text-sm hover:underline mr-2">测试点</button>
               <button onclick="startPlagiarismCheck(${p.id})" class="text-purple-600 dark:text-purple-400 text-sm hover:underline mr-2" title="代码查重">查重</button>
               <button onclick="exportProblem(${p.id})" class="text-orange-600 dark:text-orange-400 text-sm hover:underline mr-2" title="导出为 ZIP">导出</button>
@@ -187,49 +116,11 @@
       } catch (err) { console.error(err); }
     }
 
-    let editingProblemId = null;
-  let allCategoriesCache = [];
+    let allCategoriesCache = [];
 
     async function loadAllCategories() {
       try {
         allCategoriesCache = await apiCall('GET', '/categories');
-        const sel = document.getElementById('pCategories');
-        if (sel) {
-          sel.innerHTML = allCategoriesCache.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-        }
-      } catch (err) { console.error(err); }
-    }
-
-    async function loadProblemCategories(problemId) {
-      try {
-        const data = await apiCall('GET', '/problems?limit=100');
-        const problem = data.problems.find(p => p.id === problemId);
-        if (problem && problem.categories) {
-          const sel = document.getElementById('pCategories');
-          const selectedIds = problem.categories.map(c => c.id);
-          Array.from(sel.options).forEach(opt => {
-            opt.selected = selectedIds.includes(parseInt(opt.value));
-          });
-        }
-      } catch (err) { console.error(err); }
-    }
-
-    async function saveProblemCategories(problemId) {
-      const sel = document.getElementById('pCategories');
-      const selectedIds = Array.from(sel.selectedOptions).map(o => parseInt(o.value));
-      try {
-        const currentCats = await apiCall('GET', '/problems?limit=100');
-        const problem = currentCats.problems.find(p => p.id === problemId);
-        if (problem && problem.categories) {
-          for (const cat of problem.categories) {
-            if (!selectedIds.includes(cat.id)) {
-              await apiCall('DELETE', `/categories/${cat.id}/problems/${problemId}`);
-            }
-          }
-        }
-        for (const catId of selectedIds) {
-          await apiCall('POST', `/categories/${catId}/problems/${problemId}`);
-        }
       } catch (err) { console.error(err); }
     }
 
@@ -238,32 +129,6 @@
     async function loadAllTags() {
       try {
         allTagsCache = await apiCall('GET', '/tags');
-        const sel = document.getElementById('pTags');
-        if (sel) {
-          sel.innerHTML = allTagsCache.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
-        }
-      } catch (err) { console.error(err); }
-    }
-
-    async function loadProblemTags(problemId) {
-      try {
-        const tags = await apiCall('GET', `/tags/problem/${problemId}`);
-        const sel = document.getElementById('pTags');
-        if (sel) {
-          const selectedIds = tags.map(t => t.id);
-          Array.from(sel.options).forEach(opt => {
-            opt.selected = selectedIds.includes(parseInt(opt.value));
-          });
-        }
-      } catch (err) { console.error(err); }
-    }
-
-    async function saveProblemTags(problemId) {
-      const sel = document.getElementById('pTags');
-      if (!sel) return;
-      const tagIds = Array.from(sel.selectedOptions).map(o => parseInt(o.value));
-      try {
-        await apiCall('POST', `/tags/problem/${problemId}`, { tag_ids: tagIds });
       } catch (err) { console.error(err); }
     }
 
@@ -418,161 +283,11 @@
     }
 
     function showCreateProblem() {
-      editingProblemId = null;
-      document.getElementById('problemFormTitle').textContent = '新建题目';
-      document.getElementById('problemSaveBtn').textContent = '创建';
-      document.getElementById('pTitle').value = '';
-      document.getElementById('pType').value = 'traditional';
-      document.getElementById('pTimeLimit').value = '1000';
-      document.getElementById('pMemLimit').value = '256';
-      document.getElementById('pCompare').value = 'text_strict';
-      document.getElementById('pSubtask').value = 'simple';
-      document.getElementById('pDesc').value = '';
-      document.getElementById('pInput').value = '';
-      document.getElementById('pOutput').value = '';
-      document.getElementById('pHint').value = '';
-      document.getElementById('pProvider').value = '';
-      renderSampleRows([]);
-      document.getElementById('pDifficulty').value = '0';
-      const catSel = document.getElementById('pCategories');
-      if (catSel) Array.from(catSel.options).forEach(opt => opt.selected = false);
-      const tagSel = document.getElementById('pTags');
-      if (tagSel) Array.from(tagSel.options).forEach(opt => opt.selected = false);
-      // 可见性：新建默认公开；控件仅 admin/su 可见（HTML 里默认 hidden）
-      initVisibilityControl('pVisibilityBox', 'pVisibility', 'pVisibilityGroups');
-      document.getElementById('createProblemForm').classList.remove('hidden');
-    }
-    function hideCreateProblem() { document.getElementById('createProblemForm').classList.add('hidden'); editingProblemId = null; }
-
-    async function editProblem(id) {
-      try {
-        const p = await apiCall('GET', `/problems/${id}`);
-        editingProblemId = id;
-        document.getElementById('problemFormTitle').textContent = `编辑题目 #${id}`;
-        document.getElementById('problemSaveBtn').textContent = '保存';
-        document.getElementById('pTitle').value = p.title || '';
-        document.getElementById('pType').value = p.problem_type || 'traditional';
-        document.getElementById('pTimeLimit').value = p.time_limit || 1000;
-        document.getElementById('pMemLimit').value = p.memory_limit || 256;
-        document.getElementById('pCompare').value = p.compare_mode || 'text_strict';
-        document.getElementById('pSubtask').value = p.subtask_mode || 'simple';
-        document.getElementById('pDesc').value = p.description || '';
-        document.getElementById('pBg').value = p.background || '';
-        document.getElementById('pInput').value = p.input_desc || '';
-        document.getElementById('pOutput').value = p.output_desc || '';
-        document.getElementById('pHint').value = p.hint || '';
-        document.getElementById('pProvider').value = p.provider || '';
-        {
-          const samples = Array.isArray(p.samples) && p.samples.length > 0
-            ? p.samples
-            : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);
-          renderSampleRows(samples);
-        }
-        document.getElementById('pDifficulty').value = String(p.difficulty || 0);
-        document.getElementById('createProblemForm').classList.remove('hidden');
-        await loadAllCategories();
-        await loadProblemCategories(id);
-        await loadAllTags();
-        await loadProblemTags(id);
-        // 可见性回填：GET /problems/:id/visibility（仅 admin/su）
-        if (canManageVisibility()) {
-          showVisibilityControl('pVisibilityBox', 'pVisibilityGroups');
-          await loadEntityVisibility('problems', id, 'pVisibility', 'pVisibilityGroups');
-        }
-      } catch (err) { showToast(err.message, 'error'); }
+      window.location.href = '/pages/problem-edit.html?from=admin';
     }
 
-    // R12-1: 多样例编辑器 ─────────────────────────────
-    function collectSamples() {
-      return Array.from(document.querySelectorAll('#sampleRows .sample-row')).map(row => ({
-        input: row.querySelector('.sample-in').value,
-        output: row.querySelector('.sample-out').value,
-        note: row.querySelector('.sample-note').value
-      })).filter(s => s.input !== '' || s.output !== '' || s.note !== '');
-    }
-    function renderSampleRows(samples) {
-      const box = document.getElementById('sampleRows');
-      box.innerHTML = '';
-      if (!samples || samples.length === 0) { addSampleRow(); return; }
-      samples.forEach(s => addSampleRow(s));
-    }
-    function addSampleRow(sample) {
-      const s = sample || { input: '', output: '', note: '' };
-      const box = document.getElementById('sampleRows');
-      const idx = box.children.length + 1;
-      const div = document.createElement('div');
-      div.className = 'sample-row border border-gray-200 dark:border-gray-700 rounded-xl p-3';
-      div.innerHTML = `
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-semibold text-gray-600 dark:text-gray-300">样例 #<span class="sample-idx">${idx}</span></span>
-          <div class="flex items-center space-x-2">
-            <button type="button" onclick="moveSampleRow(this, -1)" title="上移" aria-label="上移样例" class="text-xs px-1.5 py-0.5 text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">↑</button>
-            <button type="button" onclick="moveSampleRow(this, 1)" title="下移" aria-label="下移样例" class="text-xs px-1.5 py-0.5 text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400">↓</button>
-            <button type="button" onclick="this.closest('.sample-row').remove(); renumberSampleRows()" aria-label="删除该样例" class="text-xs px-2 py-0.5 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded">删除</button>
-          </div>
-        </div>
-        <input class="sample-note w-full mb-2 px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white" aria-label="样例说明" placeholder="样例说明 (可选, 如: 最小数据)" value="${(s.note || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <textarea class="sample-in w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" rows="3" aria-label="样例输入" placeholder="输入"></textarea>
-          <textarea class="sample-out w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" rows="3" aria-label="样例输出" placeholder="输出"></textarea>
-        </div>`;
-      div.querySelector('.sample-in').value = s.input || '';
-      div.querySelector('.sample-out').value = s.output || '';
-      box.appendChild(div);
-      renumberSampleRows();
-    }
-    function moveSampleRow(btn, dir) {
-      const row = btn.closest('.sample-row');
-      const box = document.getElementById('sampleRows');
-      const kids = Array.from(box.children);
-      const i = kids.indexOf(row);
-      const j = i + dir;
-      if (j < 0 || j >= kids.length) return;
-      if (dir === -1) box.insertBefore(row, kids[j]);
-      else box.insertBefore(kids[j], row);
-      renumberSampleRows();
-    }
-    function renumberSampleRows() {
-      document.querySelectorAll('#sampleRows .sample-row').forEach((row, i) => {
-        const el = row.querySelector('.sample-idx');
-        if (el) el.textContent = String(i + 1);
-      });
-    }
-
-    async function saveProblem() {
-      const data = {
-        title: document.getElementById('pTitle').value,
-        description: document.getElementById('pDesc').value,
-        background: document.getElementById('pBg').value,
-        input_desc: document.getElementById('pInput').value,
-        output_desc: document.getElementById('pOutput').value,
-        hint: document.getElementById('pHint').value,
-        problem_type: document.getElementById('pType').value,
-        time_limit: parseInt(document.getElementById('pTimeLimit').value),
-        memory_limit: parseInt(document.getElementById('pMemLimit').value),
-        compare_mode: document.getElementById('pCompare').value,
-        subtask_mode: document.getElementById('pSubtask').value,
-        provider: document.getElementById('pProvider').value,
-        samples: collectSamples(),
-        difficulty: parseInt(document.getElementById('pDifficulty').value) || 0,
-      };
-      try {
-        let newId = editingProblemId;
-        if (editingProblemId) {
-          await apiCall('PUT', `/problems/${editingProblemId}`, data);
-        } else {
-          const res = await apiCall('POST', '/problems', data);
-          newId = res.id;
-        }
-        if (newId) {
-          await saveProblemCategories(newId);
-          await saveProblemTags(newId);
-        }
-        hideCreateProblem();
-        loadAdminProblems();
-        // 题目主数据已保存，再补可见性（失败仅 toast 提示「主数据已保存，可见性设置失败」，不回滚）
-        if (newId) await saveEntityVisibility('problems', newId, 'pVisibility', 'pVisibilityGroups');
-      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    function editProblem(id) {
+      window.location.href = `/pages/problem-edit.html?id=${id}&from=admin`;
     }
 
     async function deleteProblem(id) {
@@ -1314,6 +1029,8 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
             <td class="px-4 py-3 text-center text-sm">${new Date(c.start_time).toLocaleString()}</td>
             <td class="px-4 py-3 text-center text-sm">${new Date(c.end_time).toLocaleString()}</td>
             <td class="px-4 py-3 text-center">
+              <a href="/pages/contest.html?id=${c.id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline mr-2">查看</a>
+              <a href="/pages/contest-edit.html?id=${c.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</a>
               <a href="/pages/stats.html?type=contest&id=${c.id}" class="text-emerald-600 dark:text-emerald-400 text-sm hover:underline mr-2">统计</a>
               <button onclick="toggleContestStats(${c.id})" class="text-emerald-600 dark:text-emerald-400 text-sm hover:underline mr-2" title="切换学生是否可查看统计">${c.stats_public ? '关闭统计' : '公开统计'}</button>
               <button onclick="showContestProblemManager(${c.id})" class="text-green-600 dark:text-green-400 text-sm hover:underline mr-2">管理题目</button>
@@ -1324,25 +1041,6 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           </tr>
         `;}).join('');
       } catch (err) { console.error(err); }
-    }
-
-    // 比赛没有编辑表单，可见性只在创建流程里设置；如需改可见性请删掉重建或另加编辑入口
-    async function createContest() {
-      try {
-        const created = await apiCall('POST', '/contests', {
-          title: document.getElementById('cTitle').value,
-          start_time: localInputToIso(document.getElementById('cStart').value),
-          end_time: localInputToIso(document.getElementById('cEnd').value),
-          freeze_minutes: parseInt(document.getElementById('cFreeze').value) || 0,
-          stats_public: document.getElementById('cStats').checked,
-          team_mode: document.getElementById('cTeamMode').checked,
-          max_team_size: parseInt(document.getElementById('cMaxTeamSize').value) || 3,
-        });
-        hideCreateContest();
-        loadContests();
-        // 比赛主数据已保存，再补可见性（失败仅 toast，不回滚）
-        if (created && created.id) await saveEntityVisibility('contests', created.id, 'cVisibility', 'cVisibilityGroups');
-      } catch (err) { showToast(err.message, 'error'); }
     }
 
     async function deleteContest(id) {
@@ -2686,7 +2384,10 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         btn.classList.toggle('hidden', !ok);
         if (ok && !firstVisible) firstVisible = tab;
       }
-      if (firstVisible && firstVisible !== 'problems') {
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab && tabPermMap[urlTab] && hasAnyPerm(tabPermMap[urlTab])) {
+        showTab(urlTab);
+      } else if (firstVisible && firstVisible !== 'problems') {
         showTab(firstVisible);
       }
     })();

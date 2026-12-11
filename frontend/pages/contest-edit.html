@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>编辑比赛 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+      <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white">新建比赛</h1>
+      <div class="flex items-center gap-2 flex-wrap">
+        <a id="viewContestLink" href="#" class="hidden px-3.5 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition">查看比赛 ↗</a>
+        <a id="backLink" href="/pages/admin.html?tab=contests" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回比赛管理</a>
+        <button id="topSaveBtn" type="button" onclick="saveContest()" class="px-5 py-2 text-sm rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition">保存比赛</button>
+      </div>
+    </div>
+
+    <div id="permDenied" class="hidden bg-white dark:bg-gray-800 rounded-2xl border border-red-200 dark:border-red-800 p-8 text-center">
+      <p class="text-red-500 font-medium mb-3">您没有创建或编辑比赛的权限。</p>
+      <a href="/pages/contests.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">返回比赛列表</a>
+    </div>
+
+    <div id="editorLayout" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- 左侧编辑表单 -->
+      <div class="space-y-5 min-w-0">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+          <h2 class="text-base font-bold text-gray-900 dark:text-white">比赛基本信息</h2>
+          <div>
+            <label for="cTitle" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">比赛标题 *</label>
+            <input id="cTitle" oninput="schedulePreview()" placeholder="例如：2026 秋季模拟赛 #1" class="w-full px-3.5 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white">
+          </div>
+          <div>
+            <label for="cDesc" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">比赛说明（支持 Markdown 与 KaTeX 公式）</label>
+            <textarea id="cDesc" rows="6" oninput="schedulePreview()" placeholder="填写赛制说明、奖项规则、注意事项等..." class="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="cStart" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">开始时间 *</label>
+              <input id="cStart" type="datetime-local" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="cEnd" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">结束时间 *</label>
+              <input id="cEnd" type="datetime-local" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="cFreeze" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">封榜时长（分钟，0=不封榜）</label>
+              <input id="cFreeze" type="number" min="0" value="0" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="cMaxTeamSize" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">每队最大人数（组队模式生效）</label>
+              <input id="cMaxTeamSize" type="number" min="1" max="10" value="3" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-5 pt-1">
+            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+              <input id="cStats" type="checkbox" onchange="schedulePreview()" class="w-4 h-4 text-indigo-600 rounded">
+              <span>允许学生查看统计</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+              <input id="cTeamMode" type="checkbox" onchange="schedulePreview()" class="w-4 h-4 text-indigo-600 rounded">
+              <span>开启组队模式</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+              <input id="cHidden" type="checkbox" onchange="schedulePreview()" class="w-4 h-4 text-indigo-600 rounded">
+              <span>隐藏比赛</span>
+            </label>
+          </div>
+
+          <div id="cVisibilityBox" class="hidden pt-3 border-t border-gray-100 dark:border-gray-700">
+            <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">可见性（仅管理员/超级管理员可设置）</label>
+            <div class="flex items-center gap-4 mb-2">
+              <label class="flex items-center gap-2"><input type="radio" name="cVisibility" value="public" checked onchange="syncVisibilityGroupsInput('cVisibility', 'cVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
+              <label class="flex items-center gap-2"><input type="radio" name="cVisibility" value="groups" onchange="syncVisibilityGroupsInput('cVisibility', 'cVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
+            </div>
+            <select id="cVisibilityGroups" multiple data-visibility-radio="cVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <a id="bottomBackLink" href="/pages/admin.html?tab=contests" class="px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消</a>
+            <button id="bottomSaveBtn" type="button" onclick="saveContest()" class="px-6 py-2 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存基本信息</button>
+          </div>
+        </div>
+
+        <!-- 赛题与参赛用户管理（编辑态直接一站式操作） -->
+        <div id="contestExtras" class="hidden space-y-5">
+          <div id="problems" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <h2 class="text-base font-bold text-gray-900 dark:text-white">比赛题目管理</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label for="cpProblemId" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">题目 ID</label>
+                <input id="cpProblemId" type="number" min="1" placeholder="如 1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+              </div>
+              <div>
+                <label for="cpAlias" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">题号别名（选填）</label>
+                <input id="cpAlias" type="text" placeholder="如 A" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+              </div>
+              <button type="button" onclick="addContestProblem()" class="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-xl hover:bg-green-700">+ 添加赛题</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="cpSearchKw" type="text" placeholder="按标题搜索题库快速填入题目 ID..." class="flex-1 px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-xl text-xs dark:bg-gray-900 dark:text-white">
+              <button type="button" onclick="searchProblemsForContest()" class="px-3 py-1.5 text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600">搜索题库</button>
+            </div>
+            <div id="cpSearchResults" class="flex flex-wrap gap-1.5"></div>
+            <div id="contestProblemsList" class="space-y-2"></div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <h2 class="text-base font-bold text-gray-900 dark:text-white">参赛选手管理（<span id="participantCount">0</span> 人）</h2>
+            <div class="flex gap-2">
+              <input id="cpUserId" type="number" min="1" placeholder="输入受邀用户 ID" class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+              <button type="button" onclick="inviteContestUser()" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-xl hover:bg-purple-700">邀请参赛</button>
+            </div>
+            <div id="participantList" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <div id="createHintCard" class="bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-2xl p-4 text-xs text-indigo-700 dark:text-indigo-300">
+          💡 提示：点击「保存基本信息」创建比赛后，页面会自动切换到编辑态，可立即在此页添加赛题与邀请选手。
+        </div>
+      </div>
+
+      <!-- 右侧：实时预览 -->
+      <aside aria-label="比赛实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between">
+          <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 比赛说明与赛题实时预览</span>
+          <button type="button" onclick="renderPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">刷新</button>
+        </div>
+        <div id="contestPreviewBody" class="p-6 space-y-5"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('contests');
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('id');
+    const fromPage = params.get('from') || '';
+    const canManage = hasPerm('contest.manage');
+    let currentProblems = [];
+    let previewTimer = null;
+
+    const backHref = fromPage === 'contest' && editId
+      ? `/pages/contest.html?id=${encodeURIComponent(editId)}`
+      : (fromPage === 'contests' ? '/pages/contests.html' : '/pages/admin.html?tab=contests');
+    document.getElementById('backLink').href = backHref;
+    document.getElementById('bottomBackLink').href = backHref;
+
+    if (!canManage) {
+      document.getElementById('editorLayout').classList.add('hidden');
+      document.getElementById('topSaveBtn').classList.add('hidden');
+      document.getElementById('permDenied').classList.remove('hidden');
+    }
+
+    function isoToLocalInput(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreview, 80);
+    }
+
+    function renderPreview() {
+      const body = document.getElementById('contestPreviewBody');
+      if (!body) return;
+      const title = document.getElementById('cTitle').value.trim() || '（未填写比赛标题）';
+      const desc = document.getElementById('cDesc').value;
+      const startVal = document.getElementById('cStart').value;
+      const endVal = document.getElementById('cEnd').value;
+      const freeze = parseInt(document.getElementById('cFreeze').value, 10) || 0;
+      const teamMode = document.getElementById('cTeamMode').checked;
+      const maxTeam = parseInt(document.getElementById('cMaxTeamSize').value, 10) || 3;
+      const statsPublic = document.getElementById('cStats').checked;
+      const hidden = document.getElementById('cHidden').checked;
+
+      let statusLabel = '未设时间', statusCls = 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300';
+      if (startVal && endVal) {
+        const now = Date.now(), s = new Date(startVal).getTime(), e = new Date(endVal).getTime();
+        if (now < s) { statusLabel = '未开始'; statusCls = 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'; }
+        else if (now <= e) { statusLabel = '进行中'; statusCls = 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300'; }
+        else { statusLabel = '已结束'; statusCls = 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'; }
+      }
+
+      const tags = [
+        `<span class="px-2.5 py-0.5 text-xs rounded-full font-medium ${statusCls}">${statusLabel}</span>`,
+        freeze > 0 ? `<span class="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">赛末封榜 ${freeze} 分钟</span>` : '',
+        teamMode ? `<span class="px-2 py-0.5 text-xs rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">组队赛 (≤${maxTeam}人)</span>` : '',
+        statsPublic ? '<span class="px-2 py-0.5 text-xs rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">统计公开</span>' : '',
+        hidden ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">已隐藏</span>' : ''
+      ].filter(Boolean).join('');
+
+      const timeStr = (startVal || endVal)
+        ? `${startVal ? new Date(startVal).toLocaleString('zh-CN') : '未设'} ~ ${endVal ? new Date(endVal).toLocaleString('zh-CN') : '未设'}`
+        : '尚未设置起止时间';
+
+      const probPreview = currentProblems.length > 0 ? `
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-white mb-2">已添加赛题（${currentProblems.length} 道）</h3>
+          <div class="space-y-1.5">
+            ${currentProblems.map(p => `
+              <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-700/60 text-xs">
+                <div><span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400 mr-2">${escapeHtml(p.alias || '#' + p.id)}</span><span class="text-gray-800 dark:text-gray-200">${escapeHtml(p.title)}</span></div>
+                <span class="text-gray-400">${p.time_limit || 1000}ms / ${p.memory_limit || 256}MB</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>` : '';
+
+      body.innerHTML = `
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</h2>
+          <div class="flex flex-wrap gap-2 mt-2">${tags}</div>
+          <div class="text-xs text-gray-500 dark:text-gray-400 mt-2">⏰ ${escapeHtml(timeStr)}</div>
+        </div>
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-white mb-2">比赛说明</h3>
+          <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${desc.trim() ? renderMarkdown(desc) : '<p class="text-gray-400 italic">暂无比赛说明，左侧填写后将在此实时渲染...</p>'}</div>
+        </div>
+        ${probPreview}
+      `;
+      if (typeof renderMathDefaults === 'function') renderMathDefaults(body);
+    }
+
+    async function loadContestProblems() {
+      if (!editId) return;
+      try {
+        const c = await apiCall('GET', `/contests/${editId}`);
+        currentProblems = c.problems || [];
+        const el = document.getElementById('contestProblemsList');
+        if (!currentProblems.length) {
+          el.innerHTML = '<p class="text-xs text-gray-400 py-2">暂无赛题，请在上方添加。</p>';
+        } else {
+          el.innerHTML = currentProblems.map(p => `
+            <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/70 rounded-xl text-sm">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-mono text-indigo-600 dark:text-indigo-400">#${p.id}</span>
+                ${p.alias ? `<span class="px-1.5 py-0.5 text-xs rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-mono">${escapeHtml(p.alias)}</span>` : ''}
+                <a href="/pages/problem.html?id=${p.id}&contest_id=${editId}" target="_blank" class="font-medium text-gray-900 dark:text-white hover:underline truncate">${escapeHtml(p.title)}</a>
+              </div>
+              <button type="button" onclick="removeContestProblem(${p.id})" class="text-xs text-red-600 dark:text-red-400 hover:underline flex-shrink-0 ml-2">移除</button>
+            </div>
+          `).join('');
+        }
+        renderPreview();
+      } catch (err) { showToast(err.message || '加载赛题失败', 'error'); }
+    }
+
+    async function addContestProblem() {
+      const pid = parseInt(document.getElementById('cpProblemId').value, 10);
+      const alias = document.getElementById('cpAlias').value.trim();
+      if (!pid) return showToast('请输入有效的题目 ID', 'warning');
+      try {
+        await apiCall('POST', `/contests/${editId}/problems`, { problem_id: pid, alias });
+        document.getElementById('cpProblemId').value = '';
+        document.getElementById('cpAlias').value = '';
+        showToast('赛题已添加', 'success');
+        await loadContestProblems();
+      } catch (err) { showToast(err.message || '添加失败', 'error'); }
+    }
+
+    async function removeContestProblem(pid) {
+      if (!confirm(`确定从比赛移除题目 #${pid}？`)) return;
+      try {
+        await apiCall('DELETE', `/contests/${editId}/problems/${pid}`);
+        await loadContestProblems();
+      } catch (err) { showToast(err.message || '移除失败', 'error'); }
+    }
+
+    async function searchProblemsForContest() {
+      const kw = document.getElementById('cpSearchKw').value.trim();
+      const box = document.getElementById('cpSearchResults');
+      try {
+        const data = await apiCall('GET', `/problems?page=1&limit=10&search=${encodeURIComponent(kw)}`);
+        const list = data.problems || [];
+        if (!list.length) {
+          box.innerHTML = '<span class="text-xs text-gray-400">未找到匹配题目</span>';
+          return;
+        }
+        box.innerHTML = list.map(p => `
+          <button type="button" onclick="document.getElementById('cpProblemId').value='${p.id}'" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/40">
+            #${p.id} ${escapeHtml(p.title)}
+          </button>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<span class="text-xs text-red-500">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    async function loadContestParticipants() {
+      if (!editId) return;
+      try {
+        const data = await apiCall('GET', `/contests/${editId}/participants`);
+        document.getElementById('participantCount').textContent = data.total || 0;
+        const el = document.getElementById('participantList');
+        if (!data.participants || !data.participants.length) {
+          el.innerHTML = '<p class="text-xs text-gray-400 py-1">暂无参赛选手</p>';
+          return;
+        }
+        el.innerHTML = data.participants.map(p => `
+          <div class="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-gray-700/70 rounded-xl text-sm">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-mono text-xs text-gray-500">#${p.user_id}</span>
+              <a href="/pages/profile.html?id=${p.user_id}" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(p.nickname || p.username)}</a>
+              ${roleBadge(p.role)}
+            </div>
+            <button type="button" onclick="removeContestParticipant(${p.user_id})" class="text-xs text-red-600 dark:text-red-400 hover:underline">移除</button>
+          </div>
+        `).join('');
+      } catch {}
+    }
+
+    async function inviteContestUser() {
+      const uid = parseInt(document.getElementById('cpUserId').value, 10);
+      if (!uid) return showToast('请输入用户 ID', 'warning');
+      try {
+        await apiCall('POST', `/contests/${editId}/invite`, { user_id: uid });
+        document.getElementById('cpUserId').value = '';
+        showToast('已发送比赛邀请', 'success');
+        await loadContestParticipants();
+      } catch (err) { showToast(err.message || '邀请失败', 'error'); }
+    }
+
+    async function removeContestParticipant(uid) {
+      if (!confirm('确定移除该参赛选手？')) return;
+      try {
+        await apiCall('DELETE', `/contests/${editId}/participants/${uid}`);
+        await loadContestParticipants();
+      } catch (err) { showToast(err.message || '移除失败', 'error'); }
+    }
+
+    async function saveContest() {
+      if (!canManage) return;
+      const title = document.getElementById('cTitle').value.trim();
+      const startIso = localInputToIso(document.getElementById('cStart').value);
+      const endIso = localInputToIso(document.getElementById('cEnd').value);
+      if (!title) return showToast('请填写比赛标题', 'warning');
+      if (!startIso || !endIso) return showToast('请选择开始时间与结束时间', 'warning');
+
+      const payload = {
+        title,
+        description: document.getElementById('cDesc').value,
+        start_time: startIso,
+        end_time: endIso,
+        freeze_minutes: parseInt(document.getElementById('cFreeze').value, 10) || 0,
+        stats_public: document.getElementById('cStats').checked,
+        team_mode: document.getElementById('cTeamMode').checked,
+        max_team_size: parseInt(document.getElementById('cMaxTeamSize').value, 10) || 3,
+        is_hidden: document.getElementById('cHidden').checked
+      };
+
+      const btns = [document.getElementById('topSaveBtn'), document.getElementById('bottomSaveBtn')];
+      btns.forEach(b => { if (b) b.disabled = true; });
+      try {
+        let savedId = editId;
+        if (editId) {
+          await apiCall('PUT', `/contests/${editId}`, payload);
+          await saveEntityVisibility('contests', editId, 'cVisibility', 'cVisibilityGroups');
+          showToast('比赛信息已保存', 'success');
+        } else {
+          const created = await apiCall('POST', '/contests', payload);
+          savedId = created.id;
+          if (savedId) await saveEntityVisibility('contests', savedId, 'cVisibility', 'cVisibilityGroups');
+          showToast('比赛已创建，现在可添加赛题与选手', 'success');
+          window.location.href = `/pages/contest-edit.html?id=${savedId}#problems`;
+          return;
+        }
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      } finally {
+        btns.forEach(b => { if (b) b.disabled = false; });
+      }
+    }
+
+    async function init() {
+      if (!canManage) return;
+      initVisibilityControl('cVisibilityBox', 'cVisibility', 'cVisibilityGroups');
+      if (editId) {
+        document.getElementById('pageTitle').textContent = `编辑比赛 #${editId}`;
+        document.title = `编辑比赛 #${editId} - NoldOJ`;
+        const link = document.getElementById('viewContestLink');
+        link.href = `/pages/contest.html?id=${encodeURIComponent(editId)}`;
+        link.classList.remove('hidden');
+        document.getElementById('contestExtras').classList.remove('hidden');
+        document.getElementById('createHintCard').classList.add('hidden');
+        try {
+          const c = await apiCall('GET', `/contests/${editId}`);
+          document.getElementById('cTitle').value = c.title || '';
+          document.getElementById('cDesc').value = c.description || '';
+          document.getElementById('cStart').value = isoToLocalInput(c.start_time);
+          document.getElementById('cEnd').value = isoToLocalInput(c.end_time);
+          document.getElementById('cFreeze').value = c.freeze_minutes || 0;
+          document.getElementById('cStats').checked = !!c.stats_public;
+          document.getElementById('cTeamMode').checked = !!c.team_mode;
+          document.getElementById('cMaxTeamSize').value = c.max_team_size || 3;
+          document.getElementById('cHidden').checked = !!c.is_hidden;
+          if (canManageVisibility()) {
+            showVisibilityControl('cVisibilityBox', 'cVisibilityGroups');
+            await loadEntityVisibility('contests', editId, 'cVisibility', 'cVisibilityGroups');
+          }
+          await Promise.all([loadContestProblems(), loadContestParticipants()]);
+        } catch (err) {
+          showToast(err.message || '加载比赛失败', 'error');
+        }
+      }
+      renderPreview();
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -174,6 +174,8 @@
       <a href="#markdown">语法</a>
       <a href="#ops">运维</a>
       <a href="#faq">FAQ</a>
+      <a href="functions/index.html">全量功能</a>
+      <a href="api/index.html">API 文档</a>
     </div>
   </div>
 </nav>
@@ -673,6 +675,8 @@ abs(@score - 50)</code></pre>
             <li><b>细化权限管理</b>：原四级角色升级为 4 套内置预设（<code>user</code> / <code>teacher</code> / <code>admin</code> / <code>su</code>），拆分为 8 大组 49 项细粒度权限，支持自定义角色 CRUD 与单用户授予（grant）/ 禁止（deny）覆写，内置超管防自锁保护；管理后台新增「权限管理」页</li>
             <li><b>NeoForge 风格内置 Mod 系统</b>：支持拓扑排序依赖加载、<code>DeferredRegister</code>、优先级/可取消 <code>EventBus</code>，兼容 <code>noldoj.mod.json</code> 与 <code>META-INF/noldoj.mods.toml</code>；按 <code>modId</code> 强制独立命名空间隔离（API <code>/api/v1/mods/&lt;id&gt;/*</code>、页面 <code>/mods/&lt;id&gt;/*</code>、SQLite 表 <code>mod_&lt;id&gt;_*</code> 防跨表、权限 <code>mod:&lt;id&gt;:*</code>、顶部导航栏动态挂载），内置示例 Mod <code>mods/hello_board</code></li>
             <li><b>题目界面侧边 IDE</b>：题目详情页新增可拖拽分栏侧边 IDE 工作台（支持多源文件、草稿按题按语言自动保存、CodeMirror 高亮 + 离线降级、样例一键载入 / 批量测全部样例与期望输出自动比对、直接提交并实时回显判题结果）</li>
+            <li><b>独立编辑页与右侧实时预览</b>：题目（<code>problem-edit.html</code>）、比赛（<code>contest-edit.html</code>）、作业（<code>homework-edit.html</code>）、题单（<code>problem-set-edit.html</code>）、公告（<code>announcement-edit.html</code>）与文章（<code>article-edit.html</code>）全面升级为独立编辑页面，并配备右侧固定分栏实时 Markdown + KaTeX 预览框</li>
+            <li><b>全量功能列表文档</b>：新增 <a href="functions/index.html" style="color: var(--accent-2);"><code>docs/functions/</code> 全量功能列表</a>（由 <code>functions.md</code> 自动渲染，配套侧边目录与官网导航入口）</li>
             <li><b>Gitee 仓库全面支持</b>：内置模组商店原生支持粘贴 GitHub 与 Gitee 仓库主页 / <code>tree</code> / <code>blob</code> / <code>raw</code> 链接并自动在 <code>main</code> / <code>master</code> 分支间回退适配；独立更新脚本 <code>update.bat</code> / <code>update.sh</code> 新增 <code>--gitee</code> / <code>--set-gitee</code> 及 GitHub 失败自动回退 Gitee 镜像</li>
             <li><b>内置 GitHub / Gitee 模组商店（权限隔离）</b>：新增 <code>mod.store</code> 权限（仅授权用户可见与调用），默认直连新建官方商店仓库 <code>dxxjudges/noldoj-mod-store</code>，支持添加自定义 GitHub / Gitee 仓库源、搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装</li>
             <li><b>配套工具生态</b>：独立仓库 <code>dxxjudges/noldoj-mod</code> 提供类 MCreator 网页可视化 Mod 制作器（<code>studio</code> 分支）与 VSCode 插件（<code>vscode-extension</code> 分支）</li>
@@ -790,6 +794,8 @@ abs(@score - 50)</code></pre>
     <p style="margin-top: 8px;">v3.0.0 · 跨平台开源在线评测系统（Windows / Linux / Android） · MIT License</p>
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
       <a href="https://dxxj.de5.net/" target="_blank" rel="noopener">dxxjudges 组织总站</a>
+      <a href="functions/index.html">全量功能列表</a>
+      <a href="api/index.html">API 文档</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitHub</a>
       <a href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener">Gitee</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener">下载</a>

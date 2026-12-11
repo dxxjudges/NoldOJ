@@ -37,7 +37,7 @@
   <script>
     const hwId = new URLSearchParams(window.location.search).get('id');
     const user = getUser();
-    const staff = !!(user && ['teacher', 'admin', 'su'].includes(user.role));
+    const staff = !!(user && (hasAnyPerm(['homework.manage', 'homework.grade']) || ['teacher', 'admin', 'su'].includes(user.role)));
     const TYPE_LABEL = { choice: '选择题', true_false: '判断题', fill_blank: '填空题', long_answer: '大题', program: '编程题' };
     let hw = null;
 

@@ -30,9 +30,14 @@
       try {
         const a = await apiCall('GET', `/announcements/${id}`);
         document.title = `${a.title} - NoldOJ`;
+        const curUser = getUser();
+        const canEditAnn = hasPerm('announcement.manage_all') || (hasPerm('announcement.manage') && curUser && curUser.id === a.author_id);
         document.getElementById('content').innerHTML = `
           <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8">
-            <a href="/pages/announcements.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline mb-4 inline-block">&larr; 返回公告列表</a>
+            <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+              <a href="/pages/announcements.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">&larr; 返回公告列表</a>
+              ${canEditAnn ? `<a href="/pages/announcement-edit.html?id=${a.id}&from=announcement" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-medium">✏️ 编辑公告</a>` : ''}
+            </div>
             <div class="flex items-center gap-2 flex-wrap mb-2">
               ${a.pinned ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-medium">置顶</span>' : ''}
               ${a.type==='contest' ? '<span class="px-2 py-0.5 text-xs rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-medium">比赛公告</span>' : '<span class="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-medium">全局公告</span>'}

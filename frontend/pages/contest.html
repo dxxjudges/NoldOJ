@@ -25,7 +25,8 @@
     const params = new URLSearchParams(window.location.search);
     const cid = params.get('id');
     const me = getUser();
-    const isStaffUser = !!me && ['teacher', 'admin', 'su'].includes(me.role);
+    const isStaffUser = !!me && (hasAnyPerm(['contest.manage', 'contest.view_hidden']) || ['teacher', 'admin', 'su'].includes(me.role));
+    const canEditContest = hasPerm('contest.manage');
 
     async function loadContest() {
       if (!cid) { document.getElementById('content').innerHTML = '<p class="text-red-500">未指定比赛 ID</p>'; return; }
@@ -142,14 +143,17 @@
 
         document.getElementById('content').innerHTML = `
           <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-8">
-            <div class="flex items-start justify-between mb-4">
-              <div>
+            <div class="flex items-start justify-between gap-3 flex-wrap mb-4">
+              <div class="min-w-0 flex-1">
                 <h1 class="text-3xl font-bold text-gray-900 dark:text-white">${escapeHtml(c.title)}</h1>
-                <p class="text-gray-500 dark:text-gray-400 dark:text-gray-500 mt-2">${escapeHtml(c.description || '暂无描述')}</p>
+                <div id="contestDescBox" class="prose prose-sm prose-gray dark:prose-invert max-w-none text-gray-600 dark:text-gray-300 mt-2">${c.description ? renderMarkdown(c.description) : '<p class="text-gray-400">暂无描述</p>'}</div>
               </div>
-              <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
-              ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="ml-3 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
-              ${virtualBtn}${myVirtualLink}
+              <div class="flex items-center gap-2 flex-wrap flex-shrink-0">
+                <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
+                ${canEditContest ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contest" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">✏️ 编辑比赛</a>` : ''}
+                ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
+                ${virtualBtn}${myVirtualLink}
+              </div>
             </div>
             <div class="flex items-center space-x-6 text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 mb-4">
               <span>题目: ${c.problems?.length || 0} 道</span>
@@ -163,6 +167,8 @@
             ${announcementsHtml}
           </div>
         `;
+        const descBox = document.getElementById('contestDescBox');
+        if (descBox && typeof renderMathDefaults === 'function') renderMathDefaults(descBox);
       } catch (err) {
         document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载比赛失败'}</p>`;
       }

@@ -24,7 +24,7 @@
     const params = new URLSearchParams(window.location.search);
     let page = parseInt(params.get('page')) || 1;
     const user = getUser();
-    const isTeacher = user && ['teacher','admin','su'].includes(user.role);
+    const isTeacher = hasAnyPerm(['problem_set.manage', 'problem_set.manage_all']) || !!(user && ['teacher','admin','su'].includes(user.role));
 
     if (isTeacher) {
       document.getElementById('createBtnSlot').innerHTML = `<a href="/pages/problem-set-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建题单</a>`;
@@ -41,25 +41,29 @@
         }
         list.innerHTML = data.problem_sets.map(ps => {
           const pct = ps.problem_count > 0 ? Math.round((ps.solved_count / ps.problem_count) * 100) : 0;
+          const canEditPs = hasPerm('problem_set.manage_all') || (user && user.id === ps.creator_id && isTeacher);
           return `
-            <a href="/pages/problem-set.html?id=${ps.id}" class="block bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
-              <div class="flex items-start justify-between mb-3">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white">${escapeHtml(ps.title)}</h3>
+            <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <a href="/pages/problem-set.html?id=${ps.id}" class="text-lg font-bold text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 min-w-0 flex-1">${escapeHtml(ps.title)}</a>
                 <span class="flex items-center gap-2 flex-shrink-0">
                   ${ps.is_public ? '' : '<span class="text-xs px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 rounded-lg">私有</span>'}
                   <span class="text-xs text-gray-400 dark:text-gray-500">${ps.problem_count} 题</span>
+                  ${canEditPs ? `<a href="/pages/problem-set-edit.html?id=${ps.id}" class="text-xs px-2.5 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-medium">编辑</a>` : ''}
                 </span>
               </div>
-              <p class="text-sm text-gray-600 dark:text-gray-400 dark:text-gray-500 line-clamp-2 mb-4 min-h-[2.5rem]">${escapeHtml(ps.description || '暂无描述')}</p>
-              <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500 mb-2">
-                <span>已做 ${ps.solved_count || 0} / ${ps.problem_count || 0}</span>
-                <span>${pct}%</span>
-              </div>
-              <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-                <div class="bg-indigo-600 dark:bg-indigo-400 h-2 rounded-full transition-all" style="width:${pct}%"></div>
-              </div>
-              <div class="mt-3 text-xs text-gray-400">by ${escapeHtml(ps.creator_name || '匿名')} · ${new Date(ps.created_at).toLocaleDateString()}</div>
-            </a>
+              <a href="/pages/problem-set.html?id=${ps.id}" class="block">
+                <p class="text-sm text-gray-600 dark:text-gray-400 line-clamp-2 mb-4 min-h-[2.5rem]">${escapeHtml(ps.description || '暂无描述')}</p>
+                <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-2">
+                  <span>已做 ${ps.solved_count || 0} / ${ps.problem_count || 0}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
+                  <div class="bg-indigo-600 dark:bg-indigo-400 h-2 rounded-full transition-all" style="width:${pct}%"></div>
+                </div>
+                <div class="mt-3 text-xs text-gray-400">by ${escapeHtml(ps.creator_name || '匿名')} · ${new Date(ps.created_at).toLocaleDateString()}</div>
+              </a>
+            </div>
           `;
         }).join('');
 

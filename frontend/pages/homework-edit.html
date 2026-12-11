@@ -5,85 +5,127 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>编辑作业 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
   <script src="/js/tailwind.js"></script>
   <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
-  <div class="max-w-4xl mx-auto px-4 py-8">
-    <div class="flex items-center justify-between mb-6">
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
       <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white">创建作业</h1>
-      <a href="/pages/homeworks.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">← 返回作业列表</a>
+      <div class="flex items-center gap-2">
+        <a href="/pages/homeworks.html" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回作业列表</a>
+        <button id="topSaveBtn" type="button" onclick="save()" class="px-5 py-2 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition">保存作业</button>
+      </div>
     </div>
 
-    <div id="form" class="space-y-5">
-      <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题 *</label>
-          <input id="title" type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white" placeholder="例如：第 3 章 循环结构练习">
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">说明（支持 Markdown）</label>
-          <textarea id="description" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white" placeholder="作业要求、注意事项..."></textarea>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div id="form" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- 左侧：编辑区 -->
+      <div class="space-y-5 min-w-0">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 space-y-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">开始时间</label>
-            <input id="start_time" type="datetime-local" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+            <label for="title" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题 *</label>
+            <input id="title" type="text" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white" placeholder="例如：第 3 章 循环结构练习">
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">截止时间</label>
-            <input id="end_time" type="datetime-local" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+            <label for="description" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">说明（支持 Markdown 和 KaTeX）</label>
+            <textarea id="description" rows="4" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm dark:bg-gray-900 dark:text-white" placeholder="作业要求、注意事项..."></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="start_time" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">开始时间</label>
+              <input id="start_time" type="datetime-local" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="end_time" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">截止时间</label>
+              <input id="end_time" type="datetime-local" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="pass_score" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">及格分</label>
+              <input id="pass_score" type="number" min="0" step="1" value="0" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+            </div>
+            <div class="flex flex-wrap items-center gap-4 pt-6">
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="is_public" type="checkbox" checked onchange="schedulePreview()"> 公开</label>
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="is_hidden" type="checkbox" onchange="schedulePreview()"> 隐藏</label>
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="leaderboard_enabled" type="checkbox" checked> 排行榜</label>
+              <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="stats_public" type="checkbox"> 统计公开</label>
+            </div>
+          </div>
+          <div id="hwVisibilityBox" class="hidden pt-3 border-t border-gray-100 dark:border-gray-700">
+            <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">可见性（仅管理员/超级管理员可设置）</label>
+            <div class="flex items-center gap-4 mb-2">
+              <label class="flex items-center gap-2"><input type="radio" name="hwVisibility" value="public" checked onchange="syncVisibilityGroupsInput('hwVisibility', 'hwVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">公开</span></label>
+              <label class="flex items-center gap-2"><input type="radio" name="hwVisibility" value="groups" onchange="syncVisibilityGroupsInput('hwVisibility', 'hwVisibilityGroups')" class="w-4 h-4 text-indigo-600"><span class="text-sm text-gray-700 dark:text-gray-300">仅指定用户组</span></label>
+            </div>
+            <select id="hwVisibilityGroups" multiple data-visibility-radio="hwVisibility" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white min-h-[80px]" aria-label="可见用户组（按住 Ctrl/Cmd 多选）"></select>
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">及格分</label>
-            <input id="pass_score" type="number" min="0" step="1" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
+
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-lg font-bold text-gray-900 dark:text-white">作业题目</h2>
+          <div class="flex gap-2">
+            <select id="addType" aria-label="新增题型" class="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-800 dark:text-white">
+              <option value="choice">选择题</option>
+              <option value="true_false">判断题</option>
+              <option value="fill_blank">填空题</option>
+              <option value="long_answer">大题</option>
+              <option value="program">编程题</option>
+            </select>
+            <button type="button" onclick="addQuestion()" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 添加题目</button>
           </div>
-          <div class="flex flex-wrap items-center gap-4 pt-6">
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="is_public" type="checkbox" checked> 公开</label>
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="is_hidden" type="checkbox"> 隐藏</label>
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="leaderboard_enabled" type="checkbox" checked> 排行榜</label>
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input id="stats_public" type="checkbox"> 统计公开</label>
-          </div>
+        </div>
+        <div id="questions" class="space-y-4"></div>
+
+        <div class="flex justify-end gap-3 pb-10">
+          <a href="/pages/homeworks.html" class="px-5 py-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消</a>
+          <button type="button" onclick="save()" class="px-6 py-2.5 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存作业</button>
         </div>
       </div>
 
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-bold text-gray-900 dark:text-white">题目</h2>
-        <div class="flex gap-2">
-          <select id="addType" aria-label="新增题型" class="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-800 dark:text-white">
-            <option value="choice">选择题</option>
-            <option value="true_false">判断题</option>
-            <option value="fill_blank">填空题</option>
-            <option value="long_answer">大题</option>
-            <option value="program">编程题</option>
-          </select>
-          <button onclick="addQuestion()" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 添加题目</button>
+      <!-- 右侧：实时预览面板 -->
+      <aside aria-label="作业实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between">
+          <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 作业与题面实时预览</span>
+          <button type="button" onclick="renderPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">刷新</button>
         </div>
-      </div>
-      <div id="questions" class="space-y-4"></div>
-
-      <div class="flex justify-end gap-3 pb-10">
-        <a href="/pages/homeworks.html" class="px-5 py-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消</a>
-        <button onclick="save()" class="px-6 py-2.5 text-sm bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存作业</button>
-      </div>
+        <div id="hwPreviewBody" class="p-6 space-y-5"></div>
+      </aside>
     </div>
   </div>
   <script>
     const editId = new URLSearchParams(window.location.search).get('id');
-    const user = getUser();
-    const staff = !!(user && ['teacher', 'admin', 'su'].includes(user.role));
+    const staff = hasPerm('homework.manage');
     let questions = [];
+    let previewTimer = null;
 
     document.getElementById('nav').innerHTML = renderNav('homeworks');
 
     const TYPE_LABEL = { choice: '选择题', true_false: '判断题', fill_blank: '填空题', long_answer: '大题', program: '编程题' };
 
     if (!staff) {
-      document.getElementById('form').innerHTML = '<p class="text-red-500">仅教师及以上角色可以创建作业。</p>';
+      document.getElementById('topSaveBtn').classList.add('hidden');
+      document.getElementById('form').innerHTML = '<p class="text-red-500 col-span-full">您没有创建或编辑作业的权限。</p>';
+    } else {
+      initVisibilityControl('hwVisibilityBox', 'hwVisibility', 'hwVisibilityGroups');
     }
 
     function toLocalInput(iso) {
@@ -108,16 +150,20 @@
     function addQuestion() {
       questions.push(newQuestion(document.getElementById('addType').value));
       renderQuestions();
+      schedulePreview();
     }
     function removeQuestion(i) {
       questions.splice(i, 1);
       renderQuestions();
+      schedulePreview();
     }
     function setField(i, field, value) {
       questions[i][field] = value;
+      schedulePreview();
     }
     function setOptions(i, text) {
       questions[i].options = text.split('\n').map(s => s.trim()).filter(Boolean);
+      schedulePreview();
     }
     function changeType(i, type) {
       const keep = questions[i];
@@ -126,6 +172,65 @@
         problem_id: keep.problem_id, problem_title: keep.problem_title, is_subjective: keep.is_subjective
       });
       renderQuestions();
+      schedulePreview();
+    }
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreview, 80);
+    }
+
+    function renderPreview() {
+      const box = document.getElementById('hwPreviewBody');
+      if (!box) return;
+      const title = document.getElementById('title')?.value.trim() || '（未填写作业标题）';
+      const desc = document.getElementById('description')?.value || '';
+      const startVal = document.getElementById('start_time')?.value;
+      const endVal = document.getElementById('end_time')?.value;
+      const passScore = Number(document.getElementById('pass_score')?.value) || 0;
+      const totalScore = questions.reduce((sum, q) => sum + (Number(q.score) || 0), 0);
+      const timeText = (!startVal && !endVal)
+        ? '不限时'
+        : `${startVal ? new Date(startVal).toLocaleString('zh-CN') : '不限'} ~ ${endVal ? new Date(endVal).toLocaleString('zh-CN') : '不限'}`;
+
+      const qsHtml = questions.length === 0
+        ? '<p class="text-xs text-gray-400 italic">尚未添加作业题目...</p>'
+        : questions.map((q, idx) => {
+            let optHtml = '';
+            if (q.question_type === 'choice' && Array.isArray(q.options) && q.options.length > 0) {
+              optHtml = `<div class="mt-2 space-y-1 text-xs text-gray-700 dark:text-gray-300">${q.options.map((o, oi) => `<div><b>${String.fromCharCode(65 + oi)}.</b> ${esc(o)}</div>`).join('')}</div>`;
+            } else if (q.question_type === 'program') {
+              optHtml = `<div class="mt-2 text-xs text-indigo-600 dark:text-indigo-400">关联题库编程题：${q.problem_id ? `#${q.problem_id} ${esc(q.problem_title || '')}` : '（未选择）'}</div>`;
+            }
+            return `
+              <div class="p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40">
+                <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                  <span class="text-xs font-semibold text-gray-500">第 ${idx + 1} 题</span>
+                  <span class="px-2 py-0.5 text-[11px] rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">${TYPE_LABEL[q.question_type] || q.question_type}</span>
+                  <span class="px-2 py-0.5 text-[11px] rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300">${q.score || 0} 分</span>
+                </div>
+                <div class="prose prose-sm prose-gray dark:prose-invert max-w-none">${q.title && q.title.trim() ? renderMarkdown(q.title) : '<span class="text-gray-400 italic text-xs">（未填写题干）</span>'}</div>
+                ${optHtml}
+              </div>
+            `;
+          }).join('');
+
+      box.innerHTML = `
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white">📚 ${esc(title)}</h2>
+          <div class="text-xs text-gray-500 dark:text-gray-400 mt-1.5 flex flex-wrap gap-3">
+            <span>⏰ ${esc(timeText)}</span>
+            <span>📝 ${questions.length} 题</span>
+            <span>💯 总分 ${totalScore}（及格 ${passScore}）</span>
+          </div>
+        </div>
+        ${desc.trim() ? `<div class="pt-4 border-t border-gray-100 dark:border-gray-700 prose prose-sm prose-gray dark:prose-invert max-w-none">${renderMarkdown(desc)}</div>` : ''}
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-white">题目预览</h3>
+          ${qsHtml}
+        </div>
+      `;
+      if (typeof renderMathDefaults === 'function') renderMathDefaults(box);
     }
 
     function renderQuestions() {
@@ -177,7 +282,7 @@
             </div>
             <div class="flex gap-2">
               <input id="ps_${i}" type="text" placeholder="按标题搜索" class="flex-1 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">
-              <button onclick="searchProblem(${i})" class="px-3 py-2 text-sm bg-gray-100 dark:bg-gray-700 rounded-xl">搜索</button>
+              <button type="button" onclick="searchProblem(${i})" class="px-3 py-2 text-sm bg-gray-100 dark:bg-gray-700 rounded-xl">搜索</button>
             </div>
             <div id="pres_${i}" class="sm:col-span-3"></div>
           </div>`;
@@ -190,12 +295,12 @@
                 ${Object.keys(TYPE_LABEL).map(t => `<option value="${t}" ${t === q.question_type ? 'selected' : ''}>${TYPE_LABEL[t]}</option>`).join('')}
               </select>
             </div>
-            <button onclick="removeQuestion(${i})" class="text-xs text-red-500 hover:underline">删除</button>
+            <button type="button" onclick="removeQuestion(${i})" class="text-xs text-red-500 hover:underline">删除</button>
           </div>
           <div class="space-y-3">
             <div>
-              <label class="block text-xs text-gray-500 mb-1">题干（支持 Markdown）*</label>
-              <textarea oninput="setField(${i}, 'title', this.value)" rows="2" class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">${esc(q.title)}</textarea>
+              <label class="block text-xs text-gray-500 mb-1">题干（支持 Markdown 与 KaTeX）*</label>
+              <textarea oninput="setField(${i}, 'title', this.value)" rows="3" class="w-full px-3 py-2 text-sm font-mono border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white">${esc(q.title)}</textarea>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
@@ -232,13 +337,14 @@
       questions[i].problem_id = id;
       questions[i].problem_title = title;
       renderQuestions();
+      schedulePreview();
     }
 
     async function loadEdit() {
       try {
         const hw = await apiCall('GET', `/homeworks/${editId}`);
-        document.getElementById('pageTitle').textContent = '编辑作业';
-        document.title = '编辑作业 - NoldOJ';
+        document.getElementById('pageTitle').textContent = `编辑作业 #${editId}`;
+        document.title = `编辑作业 #${editId} - NoldOJ`;
         document.getElementById('title').value = hw.title || '';
         document.getElementById('description').value = hw.description || '';
         document.getElementById('start_time').value = toLocalInput(hw.start_time);
@@ -260,7 +366,12 @@
           problem_id: q.problem_id || null,
           problem_title: q.problem ? q.problem.title : ''
         }));
+        if (canManageVisibility()) {
+          showVisibilityControl('hwVisibilityBox', 'hwVisibilityGroups');
+          await loadEntityVisibility('homeworks', editId, 'hwVisibility', 'hwVisibilityGroups');
+        }
         renderQuestions();
+        renderPreview();
       } catch (err) {
         showToast(err.message || '加载失败', 'error');
       }
@@ -283,21 +394,28 @@
         questions
       };
       try {
+        let savedId = editId;
         if (editId) {
           await apiCall('PUT', `/homeworks/${editId}`, payload);
           showToast('已保存', 'success');
-          window.location.href = `/pages/homework.html?id=${editId}`;
         } else {
           const created = await apiCall('POST', '/homeworks', payload);
+          savedId = created.id;
           showToast('作业已创建', 'success');
-          window.location.href = `/pages/homework.html?id=${created.id}`;
         }
+        if (savedId) {
+          await saveEntityVisibility('homeworks', savedId, 'hwVisibility', 'hwVisibilityGroups');
+        }
+        window.location.href = `/pages/homework.html?id=${savedId}`;
       } catch (err) {
         showToast(err.message || '保存失败', 'error');
       }
     }
 
-    if (staff && editId) loadEdit();
+    if (staff) {
+      if (editId) loadEdit();
+      else { renderQuestions(); renderPreview(); }
+    }
   </script>
 </body>
 </html>

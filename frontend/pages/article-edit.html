@@ -5,47 +5,101 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>编辑文章 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
   <script src="/js/tailwind.js"></script>
   <script>tailwind.config={darkMode:'class'}</script>
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
+  <style>
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 1.25rem;
+        max-height: calc(100vh - 2.5rem);
+        overflow-y: auto;
+      }
+    }
+  </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
-  <div class="max-w-4xl mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6" id="pageTitle">发布文章</h1>
-    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
-      <div class="mb-4">
-        <label for="artTitle" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题</label>
-        <input id="artTitle" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white" placeholder="文章标题">
+  <div class="max-w-[1640px] mx-auto px-4 py-6">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-5">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white" id="pageTitle">发布文章</h1>
+      <div class="flex items-center gap-2">
+        <a href="/pages/articles.html" class="px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">← 返回文章列表</a>
+        <button type="button" onclick="saveArticle()" class="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">保存文章</button>
       </div>
-      <div class="mb-4">
-        <label for="artContent" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">内容 <span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">（支持 Markdown 和 $公式$）</span></label>
-        <textarea id="artContent" rows="15" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" placeholder="支持 Markdown 语法和 KaTeX/LaTeX 公式"></textarea>
-      </div>
-      <div class="grid grid-cols-2 gap-4 mb-4">
-        <div class="flex items-center space-x-2 cursor-pointer">
-          <input type="checkbox" id="artPublished" class="rounded text-indigo-600 dark:text-indigo-400">
-          <label for="artPublished" class="text-sm text-gray-700 dark:text-gray-300">立即发布</label>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+        <div class="mb-4">
+          <label for="artTitle" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">标题</label>
+          <input id="artTitle" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white" placeholder="文章标题">
         </div>
-        <div>
-          <label for="artProvider" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">提供者</label>
-          <input id="artProvider" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="题目/文章来源（选填）">
+        <div class="mb-4">
+          <label for="artContent" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">内容 <span class="text-xs text-gray-400">（支持 Markdown 和 $公式$）</span></label>
+          <textarea id="artContent" rows="18" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white" placeholder="支持 Markdown 语法和 KaTeX/LaTeX 公式"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 items-center">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="artPublished" checked class="rounded text-indigo-600">
+            <span class="text-sm text-gray-700 dark:text-gray-300">立即发布</span>
+          </label>
+          <div>
+            <label for="artProvider" class="text-xs text-gray-500 dark:text-gray-400">提供者</label>
+            <input id="artProvider" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white" placeholder="题目/文章来源（选填）">
+          </div>
+        </div>
+        <div class="flex justify-end space-x-3">
+          <a href="/pages/articles.html" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</a>
+          <button type="button" onclick="saveArticle()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="saveBtn" aria-label="保存文章">保存</button>
         </div>
       </div>
-      <div class="flex justify-end space-x-3">
-        <a href="/pages/articles.html" class="px-4 py-2 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</a>
-        <button onclick="saveArticle()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="saveBtn" aria-label="保存文章">保存</button>
-      </div>
+
+      <aside aria-label="文章实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between">
+          <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 文章实时预览</span>
+          <button type="button" onclick="renderPreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">刷新</button>
+        </div>
+        <div id="artPreviewBody" class="p-6 space-y-4"></div>
+      </aside>
     </div>
   </div>
   <script>
-    document.getElementById('nav').innerHTML = renderNav('');
+    document.getElementById('nav').innerHTML = renderNav('articles');
     const params = new URLSearchParams(window.location.search);
     const aid = params.get('id');
     let editing = false;
+    let previewTimer = null;
+
+    function schedulePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreview, 80);
+    }
+
+    function renderPreview() {
+      const box = document.getElementById('artPreviewBody');
+      if (!box) return;
+      const title = document.getElementById('artTitle').value.trim() || '（未填写文章标题）';
+      const content = document.getElementById('artContent').value;
+      const provider = document.getElementById('artProvider').value.trim();
+      box.innerHTML = `
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</h2>
+          ${provider ? `<p class="text-xs text-gray-400 mt-1">来源：${escapeHtml(provider)}</p>` : ''}
+        </div>
+        <div class="pt-4 border-t border-gray-100 dark:border-gray-700 prose prose-sm prose-gray dark:prose-invert max-w-none">
+          ${content.trim() ? renderMarkdown(content) : '<p class="text-gray-400 italic">在左侧编写文章内容后，此处将实时渲染 Markdown 与 KaTeX 公式...</p>'}
+        </div>
+      `;
+      if (typeof renderMathDefaults === 'function') renderMathDefaults(box);
+    }
 
     async function init() {
       if (aid) {
@@ -53,12 +107,13 @@
         document.getElementById('pageTitle').textContent = '编辑文章';
         try {
           const a = await apiCall('GET', `/articles/${aid}`);
-          document.getElementById('artTitle').value = a.title;
-          document.getElementById('artContent').value = a.content;
+          document.getElementById('artTitle').value = a.title || '';
+          document.getElementById('artContent').value = a.content || '';
           document.getElementById('artProvider').value = a.provider || '';
-          document.getElementById('artPublished').checked = a.is_published;
+          document.getElementById('artPublished').checked = !!a.is_published;
         } catch (err) { showToast(err.message, 'error'); }
       }
+      renderPreview();
     }
 
     async function saveArticle() {
@@ -80,4 +135,3 @@
   </script>
 </body>
 </html>
-
