@@ -7,7 +7,7 @@ const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
 const repo = require('../../repositories/problems');
-const { normalizeSamples, normalizeTolerance } = require('./helpers');
+const { normalizeSamples, normalizeTolerance, normalizeIoFileName, resolveIoFileNames } = require('./helpers');
 
 const { sendNotFound } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
@@ -16,7 +16,7 @@ const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 const router = express.Router();
 
 router.post('/', requireAuth, requirePermission('problem.create'), (req, res) => {
-  const { title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, sample_input, sample_output, subtask_mode, difficulty, is_hidden } = req.body;
+  const { title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, sample_input, sample_output, subtask_mode, difficulty, is_hidden } = req.body;
   if (!title) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
   }
@@ -38,6 +38,13 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'samples 必须为 [{input,output,note}] 数组。' });
   }
   const first = samples && samples[0] ? samples[0] : null;
+  // 文件 IO：file_io 题必须带可写的纯文件名（缺省 in.txt / out.txt），其它题型清空
+  const ioIn = normalizeIoFileName(input_file);
+  const ioOut = normalizeIoFileName(output_file);
+  if (ioIn === null || ioOut === null) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'input_file / output_file 必须是纯文件名（仅字母、数字、点、下划线、短横线，最长 64 字符）。' });
+  }
+  const ioFiles = resolveIoFileNames(problem_type || 'traditional', ioIn, ioOut);
   repo.insertProblem({
     id: newId,
     title,
@@ -49,6 +56,8 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
     time_limit: time_limit || 1000,
     memory_limit: memory_limit || 256,
     problem_type: problem_type || 'traditional',
+    input_file: ioFiles.input_file,
+    output_file: ioFiles.output_file,
     compare_mode: compare_mode || 'text_strict',
     real_number_tolerance: JSON.stringify(newTolerance || { absolute: 0.001, relative: 0.001 }),
     spj_code: spj_code || '',
@@ -82,7 +91,7 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
     return res.status(400).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'Cannot edit a problem that is part of a contest.' });
   }
 
-  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'compare_mode', 'real_number_tolerance', 'spj_code', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden'];
+  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'input_file', 'output_file', 'compare_mode', 'real_number_tolerance', 'spj_code', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden'];
   // 防御纵深：列名仅允许合法标识符，杜绝任何注入 SQL SET 子句的可能
   for (const field of fields) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(field)) {
@@ -114,6 +123,18 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
   if (req.body.real_number_tolerance !== undefined && req.body.real_number_tolerance !== null
       && normalizeTolerance(req.body.real_number_tolerance) === null) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'real_number_tolerance 必须是 {absolute, relative} 且为 0~1e9 的有限数值。' });
+  }
+  // 文件 IO：题型或文件名变更时统一归一化（file_io 缺省 in.txt/out.txt，其它题型清空）
+  if (req.body.problem_type !== undefined || req.body.input_file !== undefined || req.body.output_file !== undefined) {
+    const effectiveType = req.body.problem_type !== undefined ? req.body.problem_type : problem.problem_type;
+    const ioIn = normalizeIoFileName(req.body.input_file !== undefined ? req.body.input_file : problem.input_file);
+    const ioOut = normalizeIoFileName(req.body.output_file !== undefined ? req.body.output_file : problem.output_file);
+    if (ioIn === null || ioOut === null) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'input_file / output_file 必须是纯文件名（仅字母、数字、点、下划线、短横线，最长 64 字符）。' });
+    }
+    const ioFiles = resolveIoFileNames(effectiveType, ioIn, ioOut);
+    req.body.input_file = ioFiles.input_file;
+    req.body.output_file = ioFiles.output_file;
   }
   const u = buildUpdates(fields.map(f => ({ key: f, value: req.body[f], transform: v => transformValue(f, v) })), { touchUpdatedAt: true });
   if (u.count === 0 && req.body.samples === undefined) {

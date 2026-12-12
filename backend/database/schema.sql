@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS problems (
   time_limit INTEGER DEFAULT 1000,
   memory_limit INTEGER DEFAULT 256,
   problem_type TEXT DEFAULT 'traditional' CHECK(problem_type IN ('traditional','interactive','communication','submit_answer','file_io')),
+  input_file TEXT DEFAULT '',    -- 文件 IO：程序读取的输入文件名（空=标准输入）
+  output_file TEXT DEFAULT '',   -- 文件 IO：程序写出的输出文件名（空=标准输出）
   compare_mode TEXT DEFAULT 'text_strict' CHECK(compare_mode IN ('text_strict','text_relaxed','real_number','spj')),
   real_number_tolerance TEXT DEFAULT '{"absolute":0.001,"relative":0.001}',
   spj_code TEXT DEFAULT '',

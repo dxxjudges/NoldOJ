@@ -166,7 +166,7 @@ function getLegacySampleFields(problemId) {
 
 // ── 题目写入 ─────────────────────────────────────────
 function insertProblem(p) {
-  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     p.id,
     p.title,
     p.description,
@@ -177,6 +177,8 @@ function insertProblem(p) {
     p.time_limit,
     p.memory_limit,
     p.problem_type,
+    p.input_file || '',
+    p.output_file || '',
     p.compare_mode,
     p.real_number_tolerance,
     p.spj_code,
@@ -193,7 +195,7 @@ function insertProblem(p) {
 }
 
 function insertImportedProblem(p) {
-  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, compare_mode, real_number_tolerance, spj_code, scoring_script, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, scoring_script, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     p.id,
     p.title,
     p.description,
@@ -204,6 +206,8 @@ function insertImportedProblem(p) {
     p.time_limit,
     p.memory_limit,
     p.problem_type,
+    p.input_file || '',
+    p.output_file || '',
     p.compare_mode,
     p.real_number_tolerance,
     p.spj_code,

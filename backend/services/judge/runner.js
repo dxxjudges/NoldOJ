@@ -67,6 +67,13 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
   const problem = db.prepare('SELECT * FROM problems WHERE id = ?').get(problemId);
   if (!problem) return;
 
+  // 文件 IO：题面指定程序读写的文件名（空值兜底 in.txt / out.txt）。
+  // 沙箱以 workDir 为 CWD，因此判题前写入输入文件、判题后读取输出文件即可，
+  // 无需把文件名下发给 judge-kernel。
+  const isFileIo = problem.problem_type === 'file_io';
+  const ioInputName = isFileIo ? (problem.input_file || 'in.txt') : '';
+  const ioOutputName = isFileIo ? (problem.output_file || 'out.txt') : '';
+
   // 9.4: 相对路径 testdata 以本题目目录为基准（与导出侧 resolveFilePath 一致）
   const problemDir = path.join(PROBLEMS_ROOT, String(problemId));
 
@@ -156,7 +163,29 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         const stdin = tc.input_data || readTestdata(tc.input_file, problemDir);
         const expected = tc.output_data || readTestdata(tc.output_file, problemDir);
         const { tl: tcTimeLimit, ml: tcMemLimit } = clampLimits(tc.time_limit || timeLimitMs, tc.memory_limit || problem.memory_limit);
+        // 文件 IO：把本测试点输入写入题目指定的输入文件，并清掉上一轮的输出文件
+        if (isFileIo && ioInputName) {
+          fs.writeFileSync(path.join(workDir, ioInputName), stdin, 'utf8');
+          if (ioOutputName) {
+            try { fs.rmSync(path.join(workDir, ioOutputName), { force: true }); } catch { /* 不存在则忽略 */ }
+          }
+        }
         const result = await sandbox.runCode(workDir, srcFile, exeFile, lang, stdin, tcTimeLimit, tcMemLimit, isWindows, problem.problem_type);
+        // 文件 IO：以程序写出的文件内容作为实际输出参与比较
+        if (isFileIo && ioOutputName) {
+          const outPath = path.join(workDir, ioOutputName);
+          try {
+            const st = fs.statSync(outPath);
+            if (st.size > MAX_TESTDATA_BYTES) {
+              result.signal = 'OUTPUT_LIMIT';
+              result.stdout = '';
+            } else {
+              result.stdout = fs.readFileSync(outPath, 'utf8');
+            }
+          } catch {
+            result.stdout = ''; // 未生成输出文件 → 按空输出比较
+          }
+        }
 
         const timeUsed = result.timeUsed;
         const cmp = await compareOutputEx(expected, result.stdout, problem);

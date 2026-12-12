@@ -156,7 +156,9 @@
                              p.compare_mode === 'spj' ? 'Special Judge' : p.compare_mode || '严格比对';
 
         // IO mode
-        const ioMode = p.problem_type === 'file_io' ? '文件IO' : '标准IO';
+        const ioMode = p.problem_type === 'file_io'
+          ? `文件IO（读 ${p.input_file || 'in.txt'} / 写 ${p.output_file || 'out.txt'}）`
+          : '标准IO';
         const problemSamples = Array.isArray(p.samples) && p.samples.length > 0
           ? p.samples
           : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);

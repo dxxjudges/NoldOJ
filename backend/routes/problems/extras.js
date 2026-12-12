@@ -13,7 +13,7 @@ const { createRateLimit } = require('../../middleware/ratelimit');
 const config = require('../../config/config');
 const { aiEnabled, aiChatJSON } = require('../../services/aiClient');
 const repo = require('../../repositories/problems');
-const { upload, normalizeSamples, normalizeTolerance, safeReadFile } = require('./helpers');
+const { upload, normalizeSamples, normalizeTolerance, safeReadFile, normalizeIoFileName, resolveIoFileNames } = require('./helpers');
 const { logError } = require('../../utils/logger');
 
 // R9-3: 查重任务创建限流（每分钟最多 10 次），防并发堆积耗尽 CPU
@@ -161,6 +161,8 @@ router.get('/:id/export', requireAuth, requirePermission('problem.export'), (req
       time_limit: problem.time_limit,
       memory_limit: problem.memory_limit,
       problem_type: problem.problem_type,
+      input_file: problem.input_file || '',
+      output_file: problem.output_file || '',
       compare_mode: problem.compare_mode,
       real_number_tolerance: problem.real_number_tolerance ? JSON.parse(problem.real_number_tolerance) : { absolute: 0.001, relative: 0.001 },
       spj_code: problem.spj_code,
@@ -293,6 +295,13 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
     }
     const importTl = Math.min(10000, Math.max(1, Number(p.time_limit) || 1000));
     const importMl = Math.min(1024, Math.max(1, Number(p.memory_limit) || 256));
+    const importIoIn = normalizeIoFileName(p.input_file);
+    const importIoOut = normalizeIoFileName(p.output_file);
+    if (importIoIn === null || importIoOut === null) {
+      cleanup();
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'problem.input_file / problem.output_file 必须是纯文件名。' });
+    }
+    const importIo = resolveIoFileNames(p.problem_type || 'traditional', importIoIn, importIoOut);
     const newId = repo.findNextId('problems');
     repo.insertImportedProblem({
       id: newId,
@@ -305,6 +314,8 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
       time_limit: importTl,
       memory_limit: importMl,
       problem_type: p.problem_type || 'traditional',
+      input_file: importIo.input_file,
+      output_file: importIo.output_file,
       compare_mode: p.compare_mode || 'text_strict',
       real_number_tolerance: JSON.stringify(importTolerance || { absolute: 0.001, relative: 0.001 }),
       spj_code: p.spj_code || '',

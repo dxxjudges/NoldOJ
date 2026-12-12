@@ -142,6 +142,9 @@ async function initDB() {
   // 隐藏功能: 后台可设为隐藏，公开列表/详情对非授权用户不可见
   if (!probCols.includes('is_hidden')) sqlDb.exec("ALTER TABLE problems ADD COLUMN is_hidden INTEGER DEFAULT 0");
   if (!probCols.includes('background')) sqlDb.exec("ALTER TABLE problems ADD COLUMN background TEXT DEFAULT ''");
+  // 文件 IO 题：程序读写的具体文件名（judge-kernel 以 workDir 为 CWD，判题前写入/判题后读取）
+  if (!probCols.includes('input_file')) sqlDb.exec("ALTER TABLE problems ADD COLUMN input_file TEXT DEFAULT ''");
+  if (!probCols.includes('output_file')) sqlDb.exec("ALTER TABLE problems ADD COLUMN output_file TEXT DEFAULT ''");
 
   const artCols = tableCols('articles');
   if (!artCols.includes('provider')) sqlDb.exec("ALTER TABLE articles ADD COLUMN provider TEXT DEFAULT ''");

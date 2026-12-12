@@ -258,6 +258,8 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
 
 **多样例（R12-1）**：可传 `samples` 数组，每项 `{ input: string, output: string, note?: string }`（note 为可选说明，≤500 字符；input/output ≤64KB）。传入后全量写入并以首条同步旧 `sample_input`/`sample_output` 字段。不传则沿用旧单样例字段。
 
+**文件 IO（`problem_type=file_io`）**：可传 `input_file` / `output_file` 指定选手程序读写的具体文件名，缺省 `in.txt` / `out.txt`。仅接受纯文件名（字母、数字、`.`、`_`、`-`，≤64 字符，不能含路径或 `..`）。判题时把本测试点输入写入 `input_file`，运行结束后读取 `output_file` 作为实际输出参与比对；非 `file_io` 题型会强制清空这两个字段。
+
 ```json
 {
   "title": "A+B Problem",
@@ -274,7 +276,7 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
 
 ### PUT /problems/:id — 更新题目
 
-需教师权限。不能更新已在比赛中的题目。
+需教师权限。不能更新已在比赛中的题目。`problem_type=file_io` 时同创建接口一样接受并校验 `input_file` / `output_file`；切换题型时服务端会自动补齐默认文件名或清空。
 
 `samples` 数组语义：
 - **传数组（含空数组）**：全量替换该题样例，首条双写旧字段

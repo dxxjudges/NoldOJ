@@ -73,4 +73,26 @@ function safeReadFile(baseDir, fileName) {
   } catch { return ''; }
 }
 
-module.exports = { upload, assertInsideProblemDir, normalizeSamples, normalizeTolerance, sanitizeProblem, safeReadFile };
+// 文件 IO 文件名规范：仅允许纯文件名（无目录分隔符、非 . / ..），最长 64。
+// 返回 undefined=未提供，''=清空，null=非法。
+function normalizeIoFileName(raw) {
+  if (raw === undefined) return undefined;
+  if (raw === null) return '';
+  const name = String(raw).trim();
+  if (!name) return '';
+  if (name.length > 64) return null;
+  if (name === '.' || name === '..') return null;
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  return name;
+}
+
+// 依据题型归一化最终文件名：file_io 缺省 in.txt / out.txt，其它题型一律清空
+function resolveIoFileNames(problemType, inputFile, outputFile) {
+  if (problemType !== 'file_io') return { input_file: '', output_file: '' };
+  return {
+    input_file: inputFile || 'in.txt',
+    output_file: outputFile || 'out.txt'
+  };
+}
+
+module.exports = { upload, assertInsideProblemDir, normalizeSamples, normalizeTolerance, sanitizeProblem, safeReadFile, normalizeIoFileName, resolveIoFileNames };

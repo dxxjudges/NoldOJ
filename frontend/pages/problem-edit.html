@@ -61,7 +61,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             <div>
               <label for="pType" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">题目类型</label>
-              <select id="pType" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+              <select id="pType" onchange="syncIoOptions(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
                 <option value="traditional">传统题</option>
                 <option value="file_io">文件IO</option>
                 <option value="interactive">交互题</option>
@@ -104,6 +104,19 @@
                 <option value="5">★★★★★ 困难</option>
               </select>
             </div>
+          </div>
+
+          <!-- 文件 IO 配置：程序在运行目录读写的具体文件名 -->
+          <div id="fileIoBox" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+            <div>
+              <label for="pInputFile" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">输入文件名</label>
+              <input id="pInputFile" value="in.txt" placeholder="in.txt" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+            </div>
+            <div>
+              <label for="pOutputFile" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">输出文件名</label>
+              <input id="pOutputFile" value="out.txt" placeholder="out.txt" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+            </div>
+            <p class="sm:col-span-2 text-xs text-gray-500 dark:text-gray-400">选手程序将在运行目录读取输入文件、写出输出文件；留空时默认 in.txt / out.txt。仅允许纯文件名，不能包含路径。</p>
           </div>
 
           <!-- 浮点容差配置 -->
@@ -269,6 +282,18 @@
       const mode = document.getElementById('pCompare').value;
       document.getElementById('realNumberBox').classList.toggle('hidden', mode !== 'real_number');
       document.getElementById('spjBox').classList.toggle('hidden', mode !== 'spj');
+    }
+
+    // 文件 IO 题才显示文件名配置
+    function syncIoOptions() {
+      const isFileIo = document.getElementById('pType').value === 'file_io';
+      document.getElementById('fileIoBox').classList.toggle('hidden', !isFileIo);
+      if (isFileIo) {
+        const inEl = document.getElementById('pInputFile');
+        const outEl = document.getElementById('pOutputFile');
+        if (!inEl.value.trim()) inEl.value = 'in.txt';
+        if (!outEl.value.trim()) outEl.value = 'out.txt';
+      }
     }
 
     function collectSamples() {
@@ -499,6 +524,8 @@
         output_desc: document.getElementById('pOutput').value,
         hint: document.getElementById('pHint').value,
         problem_type: document.getElementById('pType').value,
+        input_file: document.getElementById('pType').value === 'file_io' ? document.getElementById('pInputFile').value.trim() : '',
+        output_file: document.getElementById('pType').value === 'file_io' ? document.getElementById('pOutputFile').value.trim() : '',
         time_limit: parseInt(document.getElementById('pTimeLimit').value, 10) || 1000,
         memory_limit: parseInt(document.getElementById('pMemLimit').value, 10) || 256,
         compare_mode: compareMode,
@@ -579,6 +606,9 @@
           const p = await apiCall('GET', `/problems/${editId}`);
           document.getElementById('pTitle').value = p.title || '';
           document.getElementById('pType').value = p.problem_type || 'traditional';
+          document.getElementById('pInputFile').value = p.input_file || 'in.txt';
+          document.getElementById('pOutputFile').value = p.output_file || 'out.txt';
+          syncIoOptions();
           document.getElementById('pTimeLimit').value = p.time_limit || 1000;
           document.getElementById('pMemLimit').value = p.memory_limit || 256;
           document.getElementById('pCompare').value = p.compare_mode || 'text_strict';
