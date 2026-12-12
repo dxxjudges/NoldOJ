@@ -608,3 +608,136 @@ describe('api.js isTokenExpired', () => {
     }
   });
 });
+
+describe('api.js 顶栏分类折叠菜单与移动端手风琴', () => {
+  it('renderNav 将导航项按训练/竞赛测评/社区数据/站务管理/个人菜单分类折叠', () => {
+    const api = fresh({
+      storage: {
+        user: JSON.stringify({ id: 1, username: 'su', nickname: '超管', role: 'su', rating: 2000 }),
+      },
+    });
+    const nav = api.renderNav('problems');
+    for (const id of ['nav-dd-practice', 'nav-dd-assessment', 'nav-dd-community', 'nav-dd-manage', 'nav-dd-mods', 'nav-dd-user']) {
+      assert.ok(nav.includes(`id="${id}"`), `桌面端应存在折叠面板 #${id}`);
+      assert.ok(nav.includes(`id="${id}Btn"`), `桌面端应存在折叠按钮 #${id}Btn`);
+    }
+    for (const grp of ['mobile-nav-practice', 'mobile-nav-assessment', 'mobile-nav-community', 'mobile-nav-manage', 'mobile-nav-account', 'mobile-nav-mods']) {
+      assert.ok(nav.includes(`id="${grp}"`), `移动端应存在折叠分组 #${grp}`);
+    }
+    // 活动页所在移动分组默认展开，其他分组默认折叠
+    assert.ok(nav.includes('id="mobile-nav-practiceBtn" onclick="toggleMobileNavGroup(\'mobile-nav-practice\')" aria-expanded="true"'));
+    assert.ok(nav.includes('id="mobile-nav-assessmentBtn" onclick="toggleMobileNavGroup(\'mobile-nav-assessment\')" aria-expanded="false"'));
+  });
+
+  it('toggleNavDropdown 支持互斥展开、再次点击收起及 closeAllNavDropdowns 一键关闭', () => {
+    const mkDrop = (id) => {
+      const btn = new FakeElement('button');
+      btn.setAttribute('id', `${id}Btn`);
+      btn.setAttribute('aria-expanded', 'false');
+      const icon = new FakeElement('svg');
+      icon.setAttribute('id', `${id}Icon`);
+      const panel = new FakeElement('div');
+      panel.setAttribute('id', id);
+      panel.classList.add('hidden');
+      return { [`${id}Btn`]: btn, [`${id}Icon`]: icon, [id]: panel };
+    };
+    const api = fresh({
+      elements: {
+        ...mkDrop('nav-dd-practice'),
+        ...mkDrop('nav-dd-community'),
+      },
+    });
+    const p1 = findById(api.__dom.document.body, 'nav-dd-practice');
+    const b1 = findById(api.__dom.document.body, 'nav-dd-practiceBtn');
+    const i1 = findById(api.__dom.document.body, 'nav-dd-practiceIcon');
+    const p2 = findById(api.__dom.document.body, 'nav-dd-community');
+    const b2 = findById(api.__dom.document.body, 'nav-dd-communityBtn');
+
+    let stopped = false;
+    api.toggleNavDropdown('nav-dd-practice', { stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+    assert.equal(p1.classList.contains('hidden'), false);
+    assert.equal(b1.getAttribute('aria-expanded'), 'true');
+    assert.equal(i1.classList.contains('rotate-180'), true);
+
+    // 打开第二个菜单时自动收起第一个
+    api.toggleNavDropdown('nav-dd-community');
+    assert.equal(p1.classList.contains('hidden'), true);
+    assert.equal(b1.getAttribute('aria-expanded'), 'false');
+    assert.equal(p2.classList.contains('hidden'), false);
+    assert.equal(b2.getAttribute('aria-expanded'), 'true');
+
+    // 一键关闭所有下拉菜单
+    api.closeAllNavDropdowns();
+    assert.equal(p2.classList.contains('hidden'), true);
+    assert.equal(b2.getAttribute('aria-expanded'), 'false');
+  });
+
+  it('toggleMobileNavGroup 同步面板显隐、aria-expanded 与箭头旋转', () => {
+    const btn = new FakeElement('button');
+    btn.setAttribute('id', 'mobile-nav-communityBtn');
+    btn.setAttribute('aria-expanded', 'false');
+    const icon = new FakeElement('svg');
+    icon.setAttribute('id', 'mobile-nav-communityIcon');
+    const panel = new FakeElement('div');
+    panel.setAttribute('id', 'mobile-nav-community');
+    panel.classList.add('hidden');
+
+    const api = fresh({
+      elements: {
+        'mobile-nav-communityBtn': btn,
+        'mobile-nav-communityIcon': icon,
+        'mobile-nav-community': panel,
+      },
+    });
+    api.toggleMobileNavGroup('mobile-nav-community');
+    assert.equal(panel.classList.contains('hidden'), false);
+    assert.equal(btn.getAttribute('aria-expanded'), 'true');
+    assert.equal(icon.classList.contains('rotate-180'), true);
+
+    api.toggleMobileNavGroup('mobile-nav-community');
+    assert.equal(panel.classList.contains('hidden'), true);
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+    assert.equal(icon.classList.contains('rotate-180'), false);
+  });
+
+  it('hydrateModNav 仅在存在合法 /mods/ 项时显示扩展模组下拉菜单', async () => {
+    const desktop = new FakeElement('div');
+    desktop.setAttribute('id', 'modNavDesktop');
+    const mobile = new FakeElement('div');
+    mobile.setAttribute('id', 'modNavMobile');
+    const desktopWrap = new FakeElement('div');
+    desktopWrap.setAttribute('id', 'navModDropdownWrap');
+    desktopWrap.classList.add('hidden');
+    const mobileWrap = new FakeElement('div');
+    mobileWrap.setAttribute('id', 'mobileModGroupWrap');
+    mobileWrap.classList.add('hidden');
+
+    const api = fresh({
+      elements: {
+        modNavDesktop: desktop,
+        modNavMobile: mobile,
+        navModDropdownWrap: desktopWrap,
+        mobileModGroupWrap: mobileWrap,
+      },
+      globals: {
+        fetch: async () => ({
+          ok: true,
+          async json() {
+            return {
+              navItems: [
+                { modId: 'demo', label: '示例模组', href: '/mods/demo/index.html' },
+                { modId: 'evil', label: '越权外链', href: 'https://evil.example/' },
+              ],
+            };
+          },
+        }),
+      },
+    });
+    await api.hydrateModNav();
+    assert.equal(desktopWrap.classList.contains('hidden'), false);
+    assert.equal(mobileWrap.classList.contains('hidden'), false);
+    assert.ok(desktop.innerHTML.includes('/mods/demo/index.html'));
+    assert.ok(!desktop.innerHTML.includes('evil.example'));
+  });
+});

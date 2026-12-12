@@ -17,6 +17,7 @@ const { loadModManifest, satisfiesVersionRange } = require('./manifest');
 const { EventBus, ojEventBus, CORE_EVENTS } = require('./eventBus');
 const { DeferredRegister } = require('./deferredRegister');
 const { createScopedDb } = require('./scopedDb');
+const { mixinManager, CallbackInfo } = require('./mixinManager');
 
 const NOLDOJ_VERSION = pkg.version || '3.0.0';
 const ALLOWED_HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
@@ -214,6 +215,7 @@ class ModLoader {
         pages: [],
         permissions: [],
         hooks: [],
+        mixins: [],
         modEventBus: null,
         scopedDb: null
       };
@@ -355,10 +357,20 @@ class ModLoader {
       pageBase: `/mods/${modId}`,
       config: rec.config,
       CORE_EVENTS,
+      CallbackInfo,
       rl: (resourcePath) => ResourceLocation.fromNamespaceAndPath(modId, resourcePath),
       db: scopedDb,
       modEventBus,
       ojEventBus: scopedOjBus,
+      mixins: {
+        register: (nameOrDef, maybeDef) => {
+          const idStr = typeof nameOrDef === 'string' ? `${modId}:${nameOrDef}` : `${modId}:${(nameOrDef && nameOrDef.id) || 'mixin'}`;
+          const def = typeof nameOrDef === 'string' ? maybeDef : nameOrDef;
+          return mixinManager.register(modId, idStr, def, { modDir: rec.modDir, ctx });
+        },
+        list: () => mixinManager.listForMod(modId),
+        all: () => mixinManager.listAll()
+      },
       createDeferredRegister: (type) => {
         const dr = new DeferredRegister(type, modId);
         deferredRegisters.push(dr);
@@ -511,11 +523,42 @@ class ModLoader {
       });
     };
 
-    // 1. 处理 manifest 声明式元素（表、权限、页面、导航项）
+    const loadMixinConfigFile = (cfgRel) => {
+      const cfgPath = safeSubPath(rec.modDir, cfgRel);
+      const rawCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      const list = Array.isArray(rawCfg) ? rawCfg : (Array.isArray(rawCfg && rawCfg.mixins) ? rawCfg.mixins : []);
+      const defaultRequired = !!(rawCfg && rawCfg.required);
+      const defaultPriority = rawCfg && Number.isFinite(Number(rawCfg.priority)) ? Number(rawCfg.priority) : 1000;
+      list.forEach((item, idx) => {
+        if (!item || typeof item !== 'object') return;
+        const mId = `${modId}:${item.id || `${path.basename(cfgRel, '.json')}_${idx}`}`;
+        mixinManager.register(modId, mId, {
+          required: defaultRequired,
+          priority: defaultPriority,
+          ...item
+        }, { modDir: rec.modDir, ctx });
+      });
+    };
+
+    const registerMixinDef = (idStr, def) => {
+      if (!def) return;
+      if (typeof def === 'string') {
+        loadMixinConfigFile(def);
+        return;
+      }
+      mixinManager.register(modId, idStr, def, { modDir: rec.modDir, ctx });
+    };
+
+    // 1. 处理 manifest 声明式元素（表、权限、页面、导航项、Mixin 配置）
     for (const t of rec.manifest.tables || []) registerTableDef(t);
     for (const p of rec.manifest.permissions || []) registerPermDef(p);
     for (const pg of rec.manifest.pages || []) registerPageDef(`${modId}:${pg.id || pg.path}`, pg);
     for (const nv of rec.manifest.navItems || []) registerNavDef(`${modId}:${nv.id || nv.label}`, nv);
+    for (const cfgRel of rec.manifest.mixinConfigs || []) loadMixinConfigFile(cfgRel);
+    (rec.manifest.mixins || []).forEach((mx, idx) => {
+      if (typeof mx === 'string') loadMixinConfigFile(mx);
+      else registerMixinDef(`${modId}:${(mx && mx.id) || `manifest_mixin_${idx}`}`, mx);
+    });
 
     // 2. 派发 NeoForge 风格 RegisterEvent（命令式注册入口）
     rec.modEventBus.postSync('noldoj:register', {
@@ -525,7 +568,8 @@ class ModLoader {
       registerNavItem: (name, def) => registerNavDef(`${modId}:${name}`, def),
       registerPage: (name, def) => registerPageDef(`${modId}:${name}`, def),
       registerPermission: (action, def) => ctx.permissions.register(action, def),
-      registerHook: (name, def) => registerHookDef(`${modId}:${name}`, def)
+      registerHook: (name, def) => registerHookDef(`${modId}:${name}`, def),
+      registerMixin: (name, def) => registerMixinDef(`${modId}:${name}`, def)
     });
 
     // 3. 冻结并收集全部 DeferredRegister
@@ -539,12 +583,14 @@ class ModLoader {
         else if (dr.registryType === 'nav_items') registerNavDef(idStr, value);
         else if (dr.registryType === 'routes') registerRouteDef(idStr, value);
         else if (dr.registryType === 'hooks') registerHookDef(idStr, value);
+        else if (dr.registryType === 'mixins') registerMixinDef(idStr, value);
       }
     }
 
-    // 记录实际存在的表与事件钩子快照
+    // 记录实际存在的表、事件钩子与 Mixin 快照
     rec.tables = ctx.db.listTables();
     rec.hooks = ojEventBus.listForMod(modId);
+    rec.mixins = mixinManager.listForMod(modId);
     rec.router = router;
   }
 
@@ -559,9 +605,11 @@ class ModLoader {
         }
       }
       ojEventBus.removeAllForMod(modId);
+      mixinManager.removeAllForMod(modId);
       unregisterModPermissions(modId);
       if (rec && rec.modDir) clearRequireCacheUnder(rec.modDir);
     }
+    mixinManager.unloadAll();
     this.mods.clear();
     this.loadOrder = [];
     this.exposedApis.clear();
@@ -605,6 +653,7 @@ class ModLoader {
         rec.status = 'error';
         rec.error = `构造阶段失败: ${err && err.message ? err.message : err}`;
         ojEventBus.removeAllForMod(modId);
+        mixinManager.removeAllForMod(modId);
         unregisterModPermissions(modId);
         logError(`MOD:${modId}`, rec.error);
       }
@@ -621,6 +670,7 @@ class ModLoader {
         rec.status = 'error';
         rec.error = `注册阶段失败: ${err && err.message ? err.message : err}`;
         ojEventBus.removeAllForMod(modId);
+        mixinManager.removeAllForMod(modId);
         unregisterModPermissions(modId);
         rec.router = null;
         logError(`MOD:${modId}`, rec.error);
@@ -634,13 +684,15 @@ class ModLoader {
       try {
         await rec.modEventBus.post('noldoj:common_setup', { modId, ctx: contexts.get(modId) });
         rec.hooks = ojEventBus.listForMod(modId);
+        rec.mixins = mixinManager.listForMod(modId);
         rec.status = 'loaded';
         readyOrder.push(modId);
-        logInfo('MODS', `Loaded mod "${rec.manifest.name}" (${modId}@${rec.manifest.version}) [routes=${rec.routes.length}, tables=${rec.tables.length}, nav=${rec.navItems.length}, hooks=${rec.hooks.length}]`);
+        logInfo('MODS', `Loaded mod "${rec.manifest.name}" (${modId}@${rec.manifest.version}) [routes=${rec.routes.length}, tables=${rec.tables.length}, nav=${rec.navItems.length}, hooks=${rec.hooks.length}, mixins=${rec.mixins.length}]`);
       } catch (err) {
         rec.status = 'error';
         rec.error = `初始化阶段失败: ${err && err.message ? err.message : err}`;
         ojEventBus.removeAllForMod(modId);
+        mixinManager.removeAllForMod(modId);
         unregisterModPermissions(modId);
         rec.router = null;
         logError(`MOD:${modId}`, rec.error);
@@ -685,6 +737,7 @@ class ModLoader {
       pages: rec.pages,
       permissions: rec.permissions,
       hooks: rec.hooks,
+      mixins: rec.mixins || [],
       config: rec.config
     }));
   }

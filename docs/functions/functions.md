@@ -180,6 +180,10 @@
   - 权限固定前缀 `mod:<modId>:*`，无缝接入细粒度权限体系
   - 支持动态注册顶部导航栏入口
 - **双清单与事件总线**：同时兼容 `noldoj.mod.json` 与 `META-INF/noldoj.mods.toml`；提供支持优先级与可取消的事件总线（`EventBus`），覆盖题目创建、提交完成、比赛创建等核心事件；内置示例模组 `mods/hello_board`。
+- **Mixin 注入引擎（方法切面 / 代码注入 / 字节流变换）**：支持在清单（`mixins` / `mixinConfigs`）或入口脚本（`ctx.mixins`、`DeferredRegister('mixins')`、`RegisterEvent.registerMixin`）中声明三类可完整回滚的内存级 Mixin：
+  - `method`：后端导出函数切面注入（`HEAD` / `RETURN` / `TAIL` / `AROUND` / `OVERWRITE`），提供 `CallbackInfo` 支持取消执行、改参、改返回值，自动兼容同步与异步函数
+  - `code`：直接源码注入（后端 `.js` 模块通过可逆 `Module._extensions['.js']` 钩子内存编译，前端 `.html`/`.js`/`.css` 在响应时注入并自动补全 CSP nonce，不修改磁盘源文件）
+  - `bytes`：原始字节流 `Buffer` 注入/补丁（`HEAD` / `TAIL` / `BEFORE` / `AFTER` / `REPLACE` / `SPLICE` / `TRANSFORM`，支持 `hex` / `base64` / `utf8` / 文件 / 自定义变换函数，覆盖后端模块、前端静态资源与 `http:*` 响应字节流）
 - **可视化与 IDE 开发工具**：独立仓库 `dxxjudges/noldoj-mod` 提供类 MCreator 网页可视化 Mod 制作器（`studio` 分支）与 VSCode 开发插件（`vscode-extension` 分支），一键打包 `.nmod` 压缩包热安装。
 
 ### 9.2 权限隔离双源模组商店（GitHub + Gitee）
@@ -199,7 +203,7 @@
   - 默认拉取 GitHub 失败且工作区干净时自动回退至 Gitee 镜像（`https://gitee.com/dxx114514/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
 - **数据库运维**：首次启动自动建库与老库自愈迁移；提供 `scripts/migrate-sqlite.js` 停服备份与 `PRAGMA integrity_check` 一致性校验脚本；初始 `admin` 口令首次启动随机生成并仅记录一次（测试环境支持 `NoldOJ_INIT_ADMIN_PASSWORD`）。
-- **界面体验与文档体系**：全站黑夜模式（一键切换、自动记忆、CodeMirror/KaTeX 联动适配）、合规页面（隐私政策与用户协议）、Markdown 交互式语法演示页（`/pages/markdown-demo.html`）、交互式官网、支持中心、OpenAPI 3.0 规范与自动渲染文档站。
+- **界面体验与文档体系**：分类折叠顶栏菜单（训练 / 竞赛测评 / 社区数据 / 站务管理 / 扩展模组 / 个人菜单，移动端自动切换分组手风琴）、全站黑夜模式（一键切换、自动记忆、CodeMirror/KaTeX 联动适配）、合规页面（隐私政策与用户协议）、Markdown 交互式语法演示页（`/pages/markdown-demo.html`）、交互式官网、支持中心、OpenAPI 3.0 规范与自动渲染文档站。
 
 ---
 
@@ -213,7 +217,7 @@
 | **试卷与作业** | `/pages/exams.html`、`exam.html`、`exam-edit.html`、`exam-grading.html`、`exam-leaderboard.html`、`homeworks.html`、`homework.html`、`homework-edit.html` | 试卷作答/编辑/批改/排行榜、作业列表/作答/独立编辑页（右侧实时预览） |
 | **题单与成长** | `/pages/problem-sets.html`、`problem-set.html`、`problem-set-edit.html`、`notebook.html`、`favorites.html`、`dashboard.html`、`rating.html`、`achievements.html`、`wordcloud.html`、`profile.html` | 题单浏览与独立编辑页（右侧实时预览）、错题本、收藏、个人看板、Rating 榜、成就、词云、个人主页 |
 | **社区与内容** | `/pages/articles.html`、`article.html`、`article-edit.html`、`discussion.html`、`discussion-edit.html`、`announcements.html`、`announcement.html`、`announcement-edit.html`、`messages.html`、`notifications.html`、`upload.html`、`markdown-demo.html` | 文章/讨论/公告浏览与独立编辑页（右侧实时预览）、私信、通知中心、图床上传、Markdown 演示 |
-| **后台与运维** | `/pages/admin.html`、`languages.html`、`status.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/Mod/模组商店）、语言管理、系统状态、查重报告与对比 |
+| **后台与运维** | `/pages/admin.html`、`languages.html`、`status.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（分类折叠侧栏 + 统一“用户管理”表格卡片风格，覆盖题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/Mod 与 Mixin/模组商店）、语言管理、系统状态、查重报告与对比 |
 
 ## 附录 B：后端 API 模块一览（前缀 `/api/v1`）
 

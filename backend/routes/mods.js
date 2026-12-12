@@ -7,6 +7,7 @@ const path = require('path');
 const multer = require('multer');
 const { requireAuth, optionalAuth, requirePermission } = require('../middleware/auth');
 const { modLoader } = require('../mods/modLoader');
+const { mixinManager } = require('../mods/mixinManager');
 const modStore = require('../mods/modStore');
 const { validateModId } = require('../mods/resourceLocation');
 const { CORE_EVENTS } = require('../mods/eventBus');
@@ -29,6 +30,12 @@ router.get('/public/ui', optionalAuth, (req, res) => {
 // 2. 可用核心事件目录（供 Studio / 开发者查阅）
 router.get('/events', requireAuth, requirePermission('mod.manage'), (req, res) => {
   res.json({ events: Object.values(CORE_EVENTS) });
+});
+
+// 2.5 已注册的全局 Mod Mixin 列表（方法切面 / 源码注入 / 字节流变换）
+router.get('/mixins', requireAuth, requirePermission('mod.manage'), (req, res) => {
+  const mixins = mixinManager.listAll();
+  res.json({ total: mixins.length, mixins });
 });
 
 // 3. 列出所有已发现 Mod（含状态、命名空间、表、接口、页面、导航项、钩子）

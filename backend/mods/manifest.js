@@ -165,6 +165,8 @@ function normalizeManifest(raw, sourceFile) {
     navItems: Array.isArray(raw.navItems) ? raw.navItems : [],
     pages: Array.isArray(raw.pages) ? raw.pages : [],
     tables: Array.isArray(raw.tables) ? raw.tables : [],
+    mixins: Array.isArray(raw.mixins) ? raw.mixins : [],
+    mixinConfigs: Array.isArray(raw.mixinConfigs) ? raw.mixinConfigs.map(String) : [],
     defaultConfig: (raw.defaultConfig && typeof raw.defaultConfig === 'object') ? raw.defaultConfig : {},
     sourceFile
   };
@@ -184,9 +186,13 @@ function loadModManifest(modDir) {
     const deps = (parsed.dependencies && modId && Array.isArray(parsed.dependencies[modId]))
       ? parsed.dependencies[modId]
       : (Array.isArray(parsed.dependencies) ? parsed.dependencies : []);
+    const tomlMixinConfigs = Array.isArray(parsed.mixins)
+      ? parsed.mixins.map(m => (typeof m === 'string' ? m : (m && m.config ? String(m.config) : ''))).filter(Boolean)
+      : [];
     return normalizeManifest({
       ...modEntry,
       dependencies: deps,
+      mixinConfigs: tomlMixinConfigs.length > 0 ? tomlMixinConfigs : modEntry.mixinConfigs,
       noldojVersion: modEntry.noldojVersion || parsed.noldojVersion || '>=2.0.0'
     }, 'META-INF/noldoj.mods.toml');
   }

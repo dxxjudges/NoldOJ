@@ -6,15 +6,103 @@
     let adminProblemsCache = [];
     let adminContestsCache = [];
 
+    const ADMIN_TAB_CATEGORY_MAP = {
+      problems: 'content',
+      categories: 'content',
+      tags: 'content',
+      contests: 'content',
+      users: 'users',
+      groups: 'users',
+      permissions: 'users',
+      articles: 'media',
+      announcements: 'media',
+      files: 'media',
+      mods: 'system',
+      modstore: 'system',
+    };
+    const ADMIN_CAT_STORAGE_KEY = 'NoldOJ_admin_nav_collapsed';
+    const ADMIN_TAB_ACTIVE_CLS = 'w-full text-left px-3 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white shadow-sm transition-colors';
+    const ADMIN_TAB_IDLE_CLS = 'w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors';
+
+    function getCollapsedAdminCats() {
+      try {
+        const raw = localStorage.getItem(ADMIN_CAT_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveCollapsedAdminCats(set) {
+      try {
+        localStorage.setItem(ADMIN_CAT_STORAGE_KEY, JSON.stringify(Array.from(set)));
+      } catch {}
+    }
+
+    function setAdminCategoryExpanded(catId, expanded, persist) {
+      const body = document.getElementById(`admin-cat-${catId}`);
+      if (!body) return;
+      body.classList.toggle('hidden', !expanded);
+      const btn = document.getElementById(`admin-cat-${catId}Btn`);
+      if (btn) btn.setAttribute('aria-expanded', String(expanded));
+      const icon = document.getElementById(`admin-cat-${catId}Icon`);
+      if (icon) icon.classList.toggle('rotate-180', expanded);
+      if (persist) {
+        const collapsed = getCollapsedAdminCats();
+        if (expanded) collapsed.delete(catId);
+        else collapsed.add(catId);
+        saveCollapsedAdminCats(collapsed);
+      }
+    }
+
+    function toggleAdminCategory(catId) {
+      const body = document.getElementById(`admin-cat-${catId}`);
+      if (!body) return;
+      setAdminCategoryExpanded(catId, body.classList.contains('hidden'), true);
+    }
+
+    function toggleAdminSidebar() {
+      const nav = document.getElementById('adminSidebarNav');
+      if (!nav) return;
+      const isNowHidden = nav.classList.toggle('hidden');
+      const expanded = !isNowHidden;
+      const btn = document.getElementById('adminSidebarToggleBtn');
+      if (btn) btn.setAttribute('aria-expanded', String(expanded));
+      const icon = document.getElementById('adminSidebarToggleIcon');
+      if (icon) icon.classList.toggle('rotate-180', expanded);
+    }
+
+    function closeAdminSidebarMobile() {
+      if (typeof window !== 'undefined' && window.innerWidth >= 1024) return;
+      const nav = document.getElementById('adminSidebarNav');
+      if (nav && !nav.classList.contains('hidden')) {
+        nav.classList.add('hidden');
+        const btn = document.getElementById('adminSidebarToggleBtn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        const icon = document.getElementById('adminSidebarToggleIcon');
+        if (icon) icon.classList.remove('rotate-180');
+      }
+    }
+
+    function setAdminFooter(id, text) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<span>${escapeHtml(text)}</span>`;
+    }
+
     function showTab(tab) {
       ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','mods','modstore'].forEach(t => {
         const panel = document.getElementById(`panel-${t}`);
         if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
         if (!btn) return;
-        btn.className = t === tab ? 'px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white' : 'px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700';
+        const wasHidden = btn.classList.contains('hidden');
+        btn.className = (t === tab ? ADMIN_TAB_ACTIVE_CLS : ADMIN_TAB_IDLE_CLS) + (wasHidden ? ' hidden' : '');
         btn.setAttribute('aria-selected', String(t === tab));
       });
+      const cat = ADMIN_TAB_CATEGORY_MAP[tab];
+      if (cat) setAdminCategoryExpanded(cat, true, false);
+      closeAdminSidebarMobile();
       if (tab === 'users') { loadUsers(); initUserAdminTools(); }
       if (tab === 'groups') { loadUserGroups(); initUserGroupImportTools(); }
       if (tab === 'articles') loadAdminArticles();
@@ -33,31 +121,35 @@
     }
 
     async function loadAdminAnnouncements() {
+      const tbody = document.getElementById('adminAnnouncements');
       try {
         const data = await apiCall('GET', '/announcements?type=global&page=1&size=50');
-        const el = document.getElementById('adminAnnouncements');
-        if (!data.announcements || data.announcements.length === 0) {
-          el.innerHTML = '<p class="text-gray-400 text-center py-8">暂无公告</p>';
+        const list = data.announcements || [];
+        setAdminFooter('announcementsFooter', `共 ${data.total ?? list.length} 条公告`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无公告</td></tr>';
           return;
         }
-        el.innerHTML = data.announcements.map(a => `
-          <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 flex items-center justify-between gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                ${a.pinned ? '<span class="px-1.5 py-0.5 text-xs rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">置顶</span>' : ''}
-                <a href="/pages/announcement.html?id=${a.id}" class="font-medium text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 truncate">${escapeHtml(a.title)}</a>
-              </div>
-              <p class="text-xs text-gray-400 mt-1">${escapeHtml(a.nickname || a.username || '')} · ${new Date(a.created_at).toLocaleString()}</p>
-            </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <button onclick="toggleAnnPinned(${a.id}, ${a.pinned ? 0 : 1})" class="text-xs px-2 py-1 rounded ${a.pinned?'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300':'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'} hover:opacity-80">${a.pinned?'取消置顶':'置顶'}</button>
-              <a href="/pages/announcement-edit.html?id=${a.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline">编辑</a>
-              <button onclick="deleteAnnouncement(${a.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
-            </div>
-          </div>
+        tbody.innerHTML = list.map(a => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${a.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/pages/announcement.html?id=${a.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(a.title)}</a>
+            </td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(a.nickname || a.username || '-')}</td>
+            <td class="px-4 py-3 text-center">
+              ${a.pinned ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">置顶</span>' : '<span class="text-xs text-gray-400 dark:text-gray-500">普通</span>'}
+            </td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${new Date(a.created_at).toLocaleString()}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <button onclick="toggleAnnPinned(${a.id}, ${a.pinned ? 0 : 1})" class="text-xs hover:underline ${a.pinned ? 'text-gray-500 dark:text-gray-400' : 'text-yellow-600 dark:text-yellow-400'}">${a.pinned ? '取消置顶' : '置顶'}</button>
+              <a href="/pages/announcement-edit.html?id=${a.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <button onclick="deleteAnnouncement(${a.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>
         `).join('');
       } catch (err) {
-        document.getElementById('adminAnnouncements').innerHTML = `<p class="text-red-500 text-center py-8">${escapeHtml(err.message) || '加载失败'}</p>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
       }
     }
     function showCreateAnnouncement() {
@@ -81,39 +173,48 @@
     }
 
     async function loadAdminProblems() {
+      const tbody = document.getElementById('adminProblems');
       try {
         const data = await apiCall('GET', '/problems?limit=100');
-        adminProblemsCache = data.problems;
+        adminProblemsCache = data.problems || [];
         const curUser = getUser();
         const canReindex = curUser && hasPerm('problem.reindex', curUser);
-        document.getElementById('adminProblems').innerHTML = data.problems.map(p => `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
+        setAdminFooter('problemsFooter', `共 ${data.total ?? adminProblemsCache.length} 道题目`);
+        if (adminProblemsCache.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无题目</td></tr>';
+          return;
+        }
+        tbody.innerHTML = adminProblemsCache.map(p => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${p.id}</td>
-            <td class="px-4 py-3 text-sm font-medium">${escapeHtml(p.title)}</td>
-            <td class="px-4 py-3 text-center text-sm">${(p.categories || []).map(c => `<span class="px-1.5 py-0.5 text-xs rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 mr-1">${escapeHtml(c.name)}</span>`).join('')}</td>
-            <td class="px-4 py-3 text-center text-sm">${p.problem_type === 'traditional' ? '传统题' : p.problem_type}</td>
-            <td class="px-4 py-3 text-center text-sm">${p.subtask_mode === 'advanced' ? '分组' : '简单'}</td>
+            <td class="px-4 py-3 text-sm font-medium"><a href="/pages/problem.html?id=${p.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(p.title)}</a></td>
+            <td class="px-4 py-3 text-center text-sm">${(p.categories || []).length ? (p.categories || []).map(c => `<span class="px-1.5 py-0.5 text-xs rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 mr-1">${escapeHtml(c.name)}</span>`).join('') : '<span class="text-gray-300 dark:text-gray-600">-</span>'}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-600 dark:text-gray-300">${p.problem_type === 'traditional' ? '传统题' : escapeHtml(p.problem_type)}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-600 dark:text-gray-300">${p.subtask_mode === 'advanced' ? '分组' : '简单'}</td>
             <td class="px-4 py-3 text-center text-sm" id="tc-count-${p.id}">-</td>
-            <td class="px-4 py-3 text-center">${p.is_public ? '<span class="text-green-600 dark:text-green-400">是</span>' : '<span class="text-red-600 dark:text-red-400">否</span>'}</td>
-            <td class="px-4 py-3 text-center">
-              <a href="/pages/problem.html?id=${p.id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline mr-2">查看</a>
-              <a href="/pages/problem-edit.html?id=${p.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</a>
-              <button onclick="openTestManager(${p.id})" class="text-green-600 dark:text-green-400 text-sm hover:underline mr-2">测试点</button>
-              <button onclick="startPlagiarismCheck(${p.id})" class="text-purple-600 dark:text-purple-400 text-sm hover:underline mr-2" title="代码查重">查重</button>
-              <button onclick="exportProblem(${p.id})" class="text-orange-600 dark:text-orange-400 text-sm hover:underline mr-2" title="导出为 ZIP">导出</button>
-              ${canReindex ? `<button onclick="reindexProblem(${p.id})" class="text-cyan-600 dark:text-cyan-400 text-sm hover:underline mr-2" title="改编号到指定空位置">改号</button>` : ''}
-              <button onclick="deleteProblem(${p.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
+            <td class="px-4 py-3 text-center text-sm">${p.is_public ? '<span class="text-green-600 dark:text-green-400">是</span>' : '<span class="text-red-600 dark:text-red-400">否</span>'}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/problem.html?id=${p.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <a href="/pages/problem-edit.html?id=${p.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <button onclick="openTestManager(${p.id})" class="text-green-600 dark:text-green-400 text-xs hover:underline">测试点</button>
+              <button onclick="startPlagiarismCheck(${p.id})" class="text-purple-600 dark:text-purple-400 text-xs hover:underline" title="代码查重">查重</button>
+              <button onclick="exportProblem(${p.id})" class="text-orange-600 dark:text-orange-400 text-xs hover:underline" title="导出为 ZIP">导出</button>
+              ${canReindex ? `<button onclick="reindexProblem(${p.id})" class="text-cyan-600 dark:text-cyan-400 text-xs hover:underline" title="改编号到指定空位置">改号</button>` : ''}
+              <button onclick="deleteProblem(${p.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
             </td>
           </tr>
         `).join('');
-        for (const p of data.problems) {
+        for (const p of adminProblemsCache) {
           try {
             const tcs = await apiCall('GET', `/problems/${p.id}/testdata`);
             const el = document.getElementById(`tc-count-${p.id}`);
             if (el) el.textContent = tcs.length;
           } catch {}
         }
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     let allCategoriesCache = [];
@@ -133,23 +234,31 @@
     }
 
     async function loadAdminCategories() {
+      const tbody = document.getElementById('categoryList');
       try {
         const cats = await apiCall('GET', '/categories');
-        const tbody = document.getElementById('categoryList');
+        setAdminFooter('categoriesFooter', `共 ${cats.length} 个分类`);
+        if (cats.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无分类</td></tr>';
+          return;
+        }
         tbody.innerHTML = cats.map(c => `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${c.id}</td>
             <td class="px-4 py-3 text-sm font-medium">${escapeHtml(c.name)}</td>
-            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(c.description || '-')}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${c.description ? escapeHtml(c.description) : '<span class="text-gray-300 dark:text-gray-600">-</span>'}</td>
             <td class="px-4 py-3 text-center text-sm">${c.problem_count || 0}</td>
             <td class="px-4 py-3 text-center text-sm">${c.sort_order || 0}</td>
-            <td class="px-4 py-3 text-center">
-              <button onclick="editCategory(${c.id})" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</button>
-              <button onclick="deleteCategory(${c.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <button onclick="editCategory(${c.id})" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</button>
+              <button onclick="deleteCategory(${c.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
             </td>
           </tr>
         `).join('');
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     let editingCategoryId = null;
@@ -209,21 +318,29 @@
     let editingTagId = null;
 
     async function loadAdminTags() {
+      const tbody = document.getElementById('tagList');
       try {
         const tags = await apiCall('GET', '/tags');
-        const tbody = document.getElementById('tagList');
+        setAdminFooter('tagsFooter', `共 ${tags.length} 个标签`);
+        if (tags.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无标签</td></tr>';
+          return;
+        }
         tbody.innerHTML = tags.map(t => `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${t.id}</td>
             <td class="px-4 py-3 text-sm"><span class="px-2 py-0.5 text-xs rounded-full" style="background-color: ${escapeHtml(t.color)}20; color: ${escapeHtml(t.color)}">${escapeHtml(t.name)}</span></td>
             <td class="px-4 py-3 text-center text-sm">${t.problem_count || 0}</td>
-            <td class="px-4 py-3 text-center">
-              <button onclick="editTag(${t.id})" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</button>
-              <button onclick="deleteTag(${t.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <button onclick="editTag(${t.id})" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</button>
+              <button onclick="deleteTag(${t.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
             </td>
           </tr>
         `).join('');
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     function updateTagPreview() {
@@ -843,7 +960,7 @@
               <option value="su" ${curRoleSlug==='su'?'selected':''}>超级管理员</option>
             `;
           return `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${u.id}</td>
             <td class="px-4 py-3 text-sm font-medium"><a href="profile.html?id=${u.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(u.username)}</a></td>
             <td class="px-4 py-3 text-sm"><a href="profile.html?id=${u.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(u.nickname)}</a></td>
@@ -860,12 +977,12 @@
             <td class="px-4 py-3 text-center">${u.banned ? '<span class="text-red-600 dark:text-red-400 text-sm">已封禁</span>' : '<span class="text-green-600 dark:text-green-400 text-sm">正常</span>'}</td>
             <td class="px-4 py-3 text-center">
               ${canHideRating ? `
-                <button onclick="toggleHideRating(${u.id}, ${u.hide_rating ? 0 : 1})" class="text-xs px-2 py-1 rounded ${u.hide_rating ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300' : 'bg-gray-100 text-gray-600 dark:text-gray-400 dark:text-gray-500'} hover:opacity-80">
+                <button onclick="toggleHideRating(${u.id}, ${u.hide_rating ? 0 : 1})" class="text-xs px-2 py-1 rounded ${u.hide_rating ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'} hover:opacity-80">
                   ${u.hide_rating ? '已隐藏' : '显示'}
                 </button>
-              ` : (u.hide_rating ? '<span class="text-xs text-yellow-600 dark:text-yellow-400">已隐藏</span>' : '<span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">显示</span>')}
+              ` : (u.hide_rating ? '<span class="text-xs text-yellow-600 dark:text-yellow-400">已隐藏</span>' : '<span class="text-xs text-gray-400 dark:text-gray-500">显示</span>')}
             </td>
-            <td class="px-4 py-3 text-center space-x-1">
+            <td class="px-4 py-3 text-center space-x-1 whitespace-nowrap">
               ${canManagePerm ? `<button onclick="openUserPermModal(${u.id})" class="text-emerald-600 dark:text-emerald-400 text-xs hover:underline font-medium">权限</button>` : ''}
               ${canManageRating ? `<button onclick="setRating(${u.id})" class="text-yellow-600 dark:text-yellow-400 text-xs hover:underline">Rating</button>` : ''}
               ${canOperate ? (u.banned ? `<button onclick="unbanUser(${u.id})" class="text-green-600 dark:text-green-400 text-xs hover:underline">解封</button>` : `<button onclick="banUser(${u.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">封禁</button>`) : ''}
@@ -900,6 +1017,7 @@
         await apiCall('PUT', `/users/${uid}/rating`, { rating: parseInt(rating) || 0 });
         await refreshUser();
         document.getElementById('nav').innerHTML = renderNav('admin');
+        if (typeof hydrateModNav === 'function') hydrateModNav();
         loadUsers();
       } catch (err) { showToast(err.message, 'error'); }
     }
@@ -912,23 +1030,39 @@
     }
 
     async function loadAdminArticles() {
+      const tbody = document.getElementById('adminArticles');
       try {
         const data = await apiCall('GET', '/articles?limit=100');
-        const el = document.getElementById('adminArticles');
-        if (data.articles.length === 0) { el.innerHTML = '<div class="text-gray-400 dark:text-gray-500 dark:text-gray-400 py-4 text-center">暂无文章</div>'; return; }
-        el.innerHTML = data.articles.map(a => `
-          <div class="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700">
-            <div>
-              <a href="/pages/article.html?id=${a.id}" class="font-medium text-gray-900 dark:text-white hover:text-indigo-600 dark:text-indigo-400">${escapeHtml(a.title)}</a>
-              <div class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 mt-1"><a href="profile.html?id=${a.author_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(a.nickname || a.username)}</a> · ${new Date(a.created_at).toLocaleString()} ${a.is_published ? '' : '<span class="text-yellow-600 dark:text-yellow-400">未发布</span>'}</div>
-            </div>
-            <div class="flex space-x-2">
-              <a href="/pages/article-edit.html?id=${a.id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline">编辑</a>
-              <button onclick="deleteArticle(${a.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
-            </div>
-          </div>
+        const list = data.articles || [];
+        setAdminFooter('articlesFooter', `共 ${data.total ?? list.length} 篇文章`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无文章</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(a => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${a.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/pages/article.html?id=${a.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(a.title)}</a>
+            </td>
+            <td class="px-4 py-3 text-sm">
+              <a href="profile.html?id=${a.author_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(a.nickname || a.username || '-')}</a>
+            </td>
+            <td class="px-4 py-3 text-center">
+              ${a.is_published ? '<span class="text-green-600 dark:text-green-400 text-sm">已发布</span>' : '<span class="text-yellow-600 dark:text-yellow-400 text-sm">未发布</span>'}
+            </td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${new Date(a.created_at).toLocaleString()}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/article.html?id=${a.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <a href="/pages/article-edit.html?id=${a.id}" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <button onclick="deleteArticle(${a.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>
         `).join('');
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     async function deleteArticle(id) {
@@ -937,30 +1071,44 @@
     }
 
     async function loadAdminFiles() {
+      const tbody = document.getElementById('adminFiles');
       try {
         const data = await apiCall('GET', '/uploads?limit=100');
-        const el = document.getElementById('adminFiles');
-        if (!data.files || data.files.length === 0) { el.innerHTML = '<div class="text-gray-400 dark:text-gray-500 dark:text-gray-400 py-4 text-center">暂无文件</div>'; return; }
-        el.innerHTML = data.files.map(f => `
-          <div class="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700">
-            <div class="flex items-center space-x-3">
-              <span class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">#${f.id}</span>
-              <a href="/uploads/${encodeURIComponent(f.filename)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline">${escapeHtml(f.original_name)}</a>
-              <span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">${(f.size/1024).toFixed(1)}KB · <a href="profile.html?id=${f.user_id}" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">${escapeHtml(f.username || '匿名')}</a></span>
-              <span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">${new Date(f.created_at).toLocaleString()}</span>
-            </div>
-            <button data-id="${f.id}" data-filename="${encodeURIComponent(f.filename)}" class="delete-file-btn text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
-          </div>
+        const list = data.files || [];
+        setAdminFooter('filesFooter', `共 ${data.total ?? list.length} 个文件`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无文件</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(f => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${f.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/uploads/${encodeURIComponent(f.filename)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(f.original_name)}</a>
+            </td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${(f.size / 1024).toFixed(1)} KB</td>
+            <td class="px-4 py-3 text-sm">
+              <a href="profile.html?id=${f.user_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(f.username || '匿名')}</a>
+            </td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${new Date(f.created_at).toLocaleString()}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/uploads/${encodeURIComponent(f.filename)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <button data-id="${f.id}" data-filename="${encodeURIComponent(f.filename)}" class="delete-file-btn text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>
         `).join('');
         // 10.3: 不用内联 onclick 拼接用户数据，改 data-* + 事件委托
-        el.querySelectorAll('.delete-file-btn').forEach(btn => {
+        tbody.querySelectorAll('.delete-file-btn').forEach(btn => {
           btn.onclick = () => {
             const id = Number(btn.dataset.id);
             const filename = decodeURIComponent(btn.dataset.filename);
             deleteFile(id, filename);
           };
         });
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     async function deleteFile(id, _filename) {
@@ -1003,12 +1151,18 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     let currentContestId = null;
 
     async function loadContests() {
+      const tbody = document.getElementById('adminContests');
       try {
         const data = await apiCall('GET', '/contests?limit=100');
-        adminContestsCache = data.contests;
+        adminContestsCache = data.contests || [];
         const user = getUser();
         const isAdmin = user && hasPerm('upload.delete', user);
-        document.getElementById('adminContests').innerHTML = data.contests.map(c => {
+        setAdminFooter('contestsFooter', `共 ${data.total ?? adminContestsCache.length} 场比赛`);
+        if (adminContestsCache.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无比赛</td></tr>';
+          return;
+        }
+        tbody.innerHTML = adminContestsCache.map(c => {
           const ended = new Date(c.end_time).getTime() < Date.now();
           const frozen = c.freeze_minutes > 0 && !c.unfrozen && ended;
           const freezeBadge = c.freeze_minutes > 0
@@ -1022,25 +1176,28 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
             ? '<span class="ml-1 px-1.5 py-0.5 text-xs rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">统计公开</span>'
             : '';
           return `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${c.id}</td>
-            <td class="px-4 py-3 text-sm font-medium">${escapeHtml(c.title)}${freezeBadge}${statsBadge}</td>
+            <td class="px-4 py-3 text-sm font-medium"><a href="/pages/contest.html?id=${c.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(c.title)}</a>${freezeBadge}${statsBadge}</td>
             <td class="px-4 py-3 text-center text-sm">${c.problem_count || 0}</td>
-            <td class="px-4 py-3 text-center text-sm">${new Date(c.start_time).toLocaleString()}</td>
-            <td class="px-4 py-3 text-center text-sm">${new Date(c.end_time).toLocaleString()}</td>
-            <td class="px-4 py-3 text-center">
-              <a href="/pages/contest.html?id=${c.id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline mr-2">查看</a>
-              <a href="/pages/contest-edit.html?id=${c.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-sm hover:underline mr-2">编辑</a>
-              <a href="/pages/stats.html?type=contest&id=${c.id}" class="text-emerald-600 dark:text-emerald-400 text-sm hover:underline mr-2">统计</a>
-              <button onclick="toggleContestStats(${c.id})" class="text-emerald-600 dark:text-emerald-400 text-sm hover:underline mr-2" title="切换学生是否可查看统计">${c.stats_public ? '关闭统计' : '公开统计'}</button>
-              <button onclick="showContestProblemManager(${c.id})" class="text-green-600 dark:text-green-400 text-sm hover:underline mr-2">管理题目</button>
-              <button onclick="startContestPlagiarismCheck(${c.id})" class="text-purple-600 dark:text-purple-400 text-sm hover:underline mr-2" title="一键全部查重">一键查重</button>
-              ${isAdmin && c.freeze_minutes > 0 && !c.unfrozen ? `<button onclick="unfreezeContest(${c.id})" class="text-yellow-600 dark:text-yellow-400 text-sm hover:underline mr-2">解冻</button>` : ''}
-              <button onclick="deleteContest(${c.id})" class="text-red-600 dark:text-red-400 text-sm hover:underline">删除</button>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${new Date(c.start_time).toLocaleString()}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${new Date(c.end_time).toLocaleString()}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/contest.html?id=${c.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <a href="/pages/contest-edit.html?id=${c.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <a href="/pages/stats.html?type=contest&id=${c.id}" class="text-emerald-600 dark:text-emerald-400 text-xs hover:underline">统计</a>
+              <button onclick="toggleContestStats(${c.id})" class="text-emerald-600 dark:text-emerald-400 text-xs hover:underline" title="切换学生是否可查看统计">${c.stats_public ? '关闭统计' : '公开统计'}</button>
+              <button onclick="showContestProblemManager(${c.id})" class="text-green-600 dark:text-green-400 text-xs hover:underline">管理题目</button>
+              <button onclick="startContestPlagiarismCheck(${c.id})" class="text-purple-600 dark:text-purple-400 text-xs hover:underline" title="一键全部查重">一键查重</button>
+              ${isAdmin && c.freeze_minutes > 0 && !c.unfrozen ? `<button onclick="unfreezeContest(${c.id})" class="text-yellow-600 dark:text-yellow-400 text-xs hover:underline">解冻</button>` : ''}
+              <button onclick="deleteContest(${c.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
             </td>
           </tr>
         `;}).join('');
-      } catch (err) { console.error(err); }
+      } catch (err) {
+        console.error(err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
     }
 
     async function deleteContest(id) {
@@ -1320,23 +1477,24 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     function renderUserGroups() {
       const tbody = document.getElementById('userGroupList');
       renderUserGroupImportTargets();
+      setAdminFooter('groupsFooter', `共 ${userGroupsCache.length} 个用户组`);
       if (!tbody) return;
       if (userGroupsCache.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-sm text-gray-400 dark:text-gray-500 dark:text-gray-400">暂无用户组</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无用户组</td></tr>';
         return;
       }
       tbody.innerHTML = userGroupsCache.map(g => {
         const sys = isSystemUserGroup(g);
-        const owner = g.kind === 'personal' ? `<span class="ml-1 text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">用户 #${g.owner_id ?? ''}</span>` : '';
+        const owner = g.kind === 'personal' ? `<span class="ml-1 text-xs text-gray-400 dark:text-gray-500">用户 #${g.owner_id ?? ''}</span>` : '';
         const desc = g.description
           ? escapeHtml(g.description)
           : '<span class="text-gray-300 dark:text-gray-600">-</span>';
         return `
-          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
             <td class="px-4 py-3 text-sm">${g.id}</td>
             <td class="px-4 py-3 text-sm font-medium">${escapeHtml(g.name || '')}${owner}</td>
             <td class="px-4 py-3 text-center">${userGroupKindBadge(g)}</td>
-            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${desc}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${desc}</td>
             <td class="px-4 py-3 text-center text-sm">${g.member_count || 0}</td>
             <td class="px-4 py-3 text-center text-sm ${g.resource_count ? 'text-orange-600 dark:text-orange-400' : ''}">${g.resource_count || 0}</td>
             <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
@@ -1805,40 +1963,47 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     async function loadPermissionsPanel() {
-      const box = document.getElementById('permRolesList');
-      if (!box) return;
+      const tbody = document.getElementById('permRolesList');
+      if (!tbody) return;
       try {
         await ensurePermCatalogAndRoles(true);
-        box.innerHTML = permRolesCache.map(r => `
-          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm flex flex-col justify-between gap-3">
-            <div>
-              <div class="flex items-center justify-between gap-2 mb-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-semibold text-gray-900 dark:text-white">${escapeHtml(r.name)}</span>
-                  <code class="text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">${escapeHtml(r.slug)}</code>
-                  ${r.is_preset ? '<span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">内置预设</span>' : '<span class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">自定义角色</span>'}
-                </div>
-                <span class="text-xs text-gray-400">优先级 ${r.priority} · ${r.user_count || 0} 人</span>
-              </div>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">${escapeHtml(r.description || '无描述')}</p>
-              <div class="flex flex-wrap gap-1.5">
-                ${r.is_super
-                  ? '<span class="text-xs px-2 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">全部系统权限（含 Mod 扩展，防自锁）</span>'
-                  : (r.permissions.length
-                    ? r.permissions.slice(0, 10).map(p => `<span class="text-[11px] px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">${escapeHtml(p)}</span>`).join('')
-                      + (r.permissions.length > 10 ? `<span class="text-[11px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300">+${r.permissions.length - 10} 项</span>` : '')
-                    : '<span class="text-xs text-gray-400">无管理权限</span>')}
-              </div>
-            </div>
-            <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-700 text-xs">
-              ${!r.is_super ? `<button onclick="openRoleModal(${r.id})" class="px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100">编辑权限 (${r.permissions.length})</button>` : '<span class="text-gray-400">受保护预设</span>'}
-              ${r.is_preset && !r.is_super ? `<button onclick="resetPresetRole(${r.id}, '${escapeHtml(r.name)}')" class="px-3 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100">恢复默认</button>` : ''}
-              ${!r.is_preset ? `<button onclick="deleteCustomRole(${r.id}, '${escapeHtml(r.name)}')" class="px-3 py-1 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100">删除</button>` : ''}
-            </div>
-          </div>
-        `).join('');
+        const presetCount = permRolesCache.filter(r => r.is_preset).length;
+        const customCount = permRolesCache.length - presetCount;
+        setAdminFooter('permissionsFooter', `共 ${permRolesCache.length} 个角色（内置预设 ${presetCount} · 自定义 ${customCount}）`);
+        if (permRolesCache.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无角色</td></tr>';
+          return;
+        }
+        tbody.innerHTML = permRolesCache.map(r => {
+          const permsPreview = r.is_super
+            ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">全部系统权限（含 Mod 扩展，防自锁）</span>'
+            : (r.permissions.length
+              ? `<div class="flex flex-wrap gap-1 items-center">${r.permissions.slice(0, 4).map(p => `<span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">${escapeHtml(p)}</span>`).join('')}${r.permissions.length > 4 ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300">+${r.permissions.length - 4} 项</span>` : ''}</div>`
+              : '<span class="text-xs text-gray-400 dark:text-gray-500">无管理权限</span>');
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${r.id}</td>
+            <td class="px-4 py-3 text-sm">
+              <div class="font-medium text-gray-900 dark:text-white">${escapeHtml(r.name)}</div>
+              ${r.description ? `<div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(r.description)}</div>` : ''}
+            </td>
+            <td class="px-4 py-3 text-sm"><code class="text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">${escapeHtml(r.slug)}</code></td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">
+              ${r.is_preset ? '<span class="px-2 py-0.5 text-xs rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">内置预设</span>' : '<span class="px-2 py-0.5 text-xs rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">自定义</span>'}
+            </td>
+            <td class="px-4 py-3 text-center text-sm">${r.priority}</td>
+            <td class="px-4 py-3 text-center text-sm">${r.user_count || 0}</td>
+            <td class="px-4 py-3 text-sm">${permsPreview}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              ${!r.is_super ? `<button onclick="openRoleModal(${r.id})" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">编辑权限(${r.permissions.length})</button>` : '<span class="text-xs text-gray-400 dark:text-gray-500">受保护</span>'}
+              ${r.is_preset && !r.is_super ? `<button onclick="resetPresetRole(${r.id})" class="text-amber-600 dark:text-amber-400 text-xs hover:underline">恢复默认</button>` : ''}
+              ${!r.is_preset ? `<button onclick="deleteCustomRole(${r.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>` : ''}
+            </td>
+          </tr>
+        `;
+        }).join('');
       } catch (err) {
-        box.innerHTML = `<p class="text-red-500 text-sm col-span-2">${escapeHtml(err.message || '加载权限列表失败（需 permission.manage 权限）')}</p>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message || '加载权限列表失败（需 permission.manage 权限）')}</td></tr>`;
       }
     }
 
@@ -1916,7 +2081,9 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     async function resetPresetRole(id, name) {
-      if (!confirm(`确定将内置预设「${name}」恢复为出厂默认权限？`)) return;
+      const role = permRolesCache.find(r => r.id === id);
+      const label = name || (role && role.name) || `#${id}`;
+      if (!confirm(`确定将内置预设「${label}」恢复为出厂默认权限？`)) return;
       try {
         await apiCall('POST', `/permissions/roles/${id}/reset`);
         showToast('已恢复出厂默认权限', 'success');
@@ -1925,7 +2092,9 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     async function deleteCustomRole(id, name) {
-      if (!confirm(`确定删除自定义角色「${name}」？该角色下的用户将回退为普通用户预设。`)) return;
+      const role = permRolesCache.find(r => r.id === id);
+      const label = name || (role && role.name) || `#${id}`;
+      if (!confirm(`确定删除自定义角色「${label}」？该角色下的用户将回退为普通用户预设。`)) return;
       try {
         await apiCall('DELETE', `/permissions/roles/${id}`);
         showToast('自定义角色已删除', 'success');
@@ -2030,14 +2199,25 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     // ── 内置 Mod 模组管理面板 ──
+    let adminModsCache = [];
+
+    function toggleModDetail(idx) {
+      const row = document.getElementById(`mod-detail-${idx}`);
+      if (row) row.classList.toggle('hidden');
+    }
+
     async function loadAdminMods() {
-      const box = document.getElementById('adminModsList');
-      if (!box) return;
+      const tbody = document.getElementById('adminModsList');
+      if (!tbody) return;
       try {
         const data = await apiCall('GET', '/mods');
         const mods = data.mods || [];
+        adminModsCache = mods;
+        const loadedCount = mods.filter(m => m.status === 'loaded').length;
+        const mixinTotal = mods.reduce((sum, m) => sum + ((m.mixins && m.mixins.length) || 0), 0);
+        setAdminFooter('modsFooter', `共 ${mods.length} 个模组 · 已加载 ${loadedCount} 个 · 生效 Mixin ${mixinTotal} 项`);
         if (mods.length === 0) {
-          box.innerHTML = '<div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-8 text-center text-gray-400 text-sm">当前未安装任何 Mod。可点击右上角上传 .nmod / .zip 模组包，或将 Mod 文件夹放入项目根目录的 mods/ 目录后点击「重新加载」。</div>';
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">当前未安装任何 Mod。可点击右上角上传 .nmod / .zip 模组包，或将 Mod 文件夹放入 mods/ 目录后点击「重新加载」。</td></tr>';
           return;
         }
         const statusBadge = (st) => {
@@ -2045,47 +2225,70 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           if (st === 'disabled') return '<span class="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">已禁用</span>';
           return '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">加载异常</span>';
         };
-        box.innerHTML = mods.map(m => `
-          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm space-y-3">
-            <div class="flex items-start justify-between gap-3 flex-wrap">
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-semibold text-base text-gray-900 dark:text-white">${escapeHtml(m.name)}</span>
-                  <code class="text-xs px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code>
-                  <span class="text-xs text-gray-400">v${escapeHtml(m.version)}</span>
-                  ${statusBadge(m.status)}
+        tbody.innerHTML = mods.map((m, idx) => {
+          const routes = m.routes || [];
+          const tables = m.tables || [];
+          const pages = m.pages || [];
+          const hooks = m.hooks || [];
+          const mixins = m.mixins || [];
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">
+              <div class="font-medium text-gray-900 dark:text-white">${escapeHtml(m.name)}</div>
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(m.description || '无描述')}${m.authors && m.authors.length ? ` · 作者：${escapeHtml(m.authors.join(', '))}` : ''}</div>
+              ${m.error ? `<div class="text-xs text-red-600 dark:text-red-400 mt-0.5">错误：${escapeHtml(m.error)}</div>` : ''}
+            </td>
+            <td class="px-4 py-3 text-sm whitespace-nowrap">
+              <code class="text-xs px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code>
+            </td>
+            <td class="px-4 py-3 text-center text-sm whitespace-nowrap">v${escapeHtml(m.version)}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">${statusBadge(m.status)}</td>
+            <td class="px-4 py-3 text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">接口 ${routes.length}</span>
+                <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">表 ${tables.length}</span>
+                <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">页面 ${pages.length}</span>
+                <span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">钩子 ${hooks.length}</span>
+                <span class="px-2 py-0.5 rounded ${mixins.length ? 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-medium' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}">Mixin ${mixins.length}</span>
+              </div>
+            </td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <button onclick="toggleModDetail(${idx})" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">明细</button>
+              <button onclick="toggleMod('${escapeHtml(m.modId)}', ${!m.enabled})" class="text-xs hover:underline ${m.enabled ? 'text-amber-600 dark:text-amber-400' : 'text-green-600 dark:text-green-400'}">${m.enabled ? '禁用' : '启用'}</button>
+              <button onclick="editModConfig('${escapeHtml(m.modId)}')" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">配置</button>
+              <button onclick="uninstallMod('${escapeHtml(m.modId)}')" class="text-red-600 dark:text-red-400 text-xs hover:underline">卸载</button>
+            </td>
+          </tr>
+          <tr id="mod-detail-${idx}" class="hidden bg-gray-50/70 dark:bg-gray-900/30">
+            <td colspan="6" class="px-4 py-3 text-xs">
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div>
+                  <div class="font-semibold text-gray-500 dark:text-gray-400 mb-1">后端接口 (${routes.length})</div>
+                  ${routes.length ? routes.map(r => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(r.method)} ${escapeHtml(r.fullPath)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">${escapeHtml(m.description || '无描述')}${m.authors && m.authors.length ? ` · 作者：${escapeHtml(m.authors.join(', '))}` : ''}</p>
-                ${m.error ? `<p class="text-xs text-red-600 dark:text-red-400 mt-1">错误：${escapeHtml(m.error)}</p>` : ''}
+                <div>
+                  <div class="font-semibold text-gray-500 dark:text-gray-400 mb-1">SQLite 表 (${tables.length})</div>
+                  ${tables.length ? tables.map(t => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(t)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+                </div>
+                <div>
+                  <div class="font-semibold text-gray-500 dark:text-gray-400 mb-1">前端页面 (${pages.length})</div>
+                  ${pages.length ? pages.map(p => `<div><a href="${escapeHtml(p.url)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline font-mono text-[11px]">${escapeHtml(p.url)}</a></div>`).join('') : '<span class="text-gray-400">无</span>'}
+                </div>
+                <div>
+                  <div class="font-semibold text-gray-500 dark:text-gray-400 mb-1">事件钩子 (${hooks.length})</div>
+                  ${hooks.length ? hooks.map(h => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(h.event)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+                </div>
+                <div>
+                  <div class="font-semibold text-gray-500 dark:text-gray-400 mb-1">Mixin 注入 (${mixins.length})</div>
+                  ${mixins.length ? mixins.map(mx => `<div class="font-mono text-[11px] text-purple-700 dark:text-purple-300 truncate" title="${escapeHtml(mx.target || '')}">[${escapeHtml(mx.type)}:${escapeHtml(mx.point || mx.operation || '')}] ${escapeHtml(mx.target || '')}${mx.method ? '#' + escapeHtml(mx.method) : ''}</div>`).join('') : '<span class="text-gray-400">无</span>'}
+                </div>
               </div>
-              <div class="flex items-center gap-2 text-xs">
-                <button onclick="toggleMod('${escapeHtml(m.modId)}', ${!m.enabled})" class="px-3 py-1.5 rounded-lg ${m.enabled ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' : 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'} hover:opacity-80">${m.enabled ? '禁用' : '启用'}</button>
-                <button onclick="editModConfig('${escapeHtml(m.modId)}')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:opacity-80">配置</button>
-                <button onclick="uninstallMod('${escapeHtml(m.modId)}', '${escapeHtml(m.name)}')" class="px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:opacity-80">卸载</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs pt-2 border-t border-gray-100 dark:border-gray-700">
-              <div>
-                <div class="text-gray-400 mb-1">后端接口 (${(m.routes || []).length})</div>
-                ${(m.routes || []).length ? m.routes.map(r => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(r.method)} ${escapeHtml(r.fullPath)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
-              </div>
-              <div>
-                <div class="text-gray-400 mb-1">SQLite 表 (${(m.tables || []).length})</div>
-                ${(m.tables || []).length ? m.tables.map(t => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(t)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
-              </div>
-              <div>
-                <div class="text-gray-400 mb-1">前端页面与导航 (${(m.pages || []).length} / ${(m.navItems || []).length})</div>
-                ${(m.pages || []).length ? m.pages.map(p => `<div><a href="${escapeHtml(p.url)}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline font-mono text-[11px]">${escapeHtml(p.url)}</a></div>`).join('') : '<span class="text-gray-400">无</span>'}
-              </div>
-              <div>
-                <div class="text-gray-400 mb-1">后端事件钩子 (${(m.hooks || []).length})</div>
-                ${(m.hooks || []).length ? m.hooks.map(h => `<div class="font-mono text-[11px] text-gray-700 dark:text-gray-300 truncate">${escapeHtml(h.event)}</div>`).join('') : '<span class="text-gray-400">无</span>'}
-              </div>
-            </div>
-          </div>
-        `).join('');
+            </td>
+          </tr>
+        `;
+        }).join('');
       } catch (err) {
-        box.innerHTML = `<p class="text-red-500 text-sm">${escapeHtml(err.message || '加载模组列表失败')}</p>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message || '加载模组列表失败')}</td></tr>`;
       }
     }
 
@@ -2145,7 +2348,9 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     async function uninstallMod(modId, name) {
-      if (!confirm(`确定卸载 Mod「${name}」(${modId})？`)) return;
+      const m = adminModsCache.find(x => x.modId === modId);
+      const label = name || (m && m.name) || modId;
+      if (!confirm(`确定卸载 Mod「${label}」(${modId})？`)) return;
       const dropTables = confirm(`是否同时删除该 Mod 创建的命名空间表 (mod_${modId}_*)？\n点「确定」删除数据表，点「取消」保留数据表。`);
       try {
         await apiCall('DELETE', `/mods/${encodeURIComponent(modId)}?drop_tables=${dropTables ? '1' : '0'}`);
@@ -2159,12 +2364,12 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     let modStoreCatalogCache = { mods: [], sources: [], categories: [] };
 
     async function loadModStore(forceRefresh) {
-      const grid = document.getElementById('modStoreGrid');
+      const tbody = document.getElementById('modStoreGrid');
       const statusEl = document.getElementById('modStoreSourcesStatus');
       const srcBtn = document.getElementById('btnModStoreSources');
       if (srcBtn) srcBtn.classList.toggle('hidden', !hasPerm('mod.manage'));
-      if (!grid) return;
-      grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">正在从模组商店拉取目录...</div>';
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">正在从模组商店拉取目录...</td></tr>';
       try {
         const qs = forceRefresh ? '?refresh=1' : '';
         const data = await apiCall('GET', `/mods/store/catalog${qs}`);
@@ -2184,19 +2389,21 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           const errs = (modStoreCatalogCache.sources || []).filter(s => !s.ok);
           statusEl.innerHTML = errs.length
             ? `<span class="text-amber-600 dark:text-amber-400">商店源 ${okCount}/${totalSrc} 可用（${escapeHtml(errs[0].error || '部分拉取失败')}）</span>`
-            : `已连接 ${okCount}/${totalSrc} 个商店源 · 共 ${(modStoreCatalogCache.mods || []).length} 个模组`;
+            : `已连接 ${okCount}/${totalSrc} 个商店源`;
         }
         renderModStoreCards();
       } catch (err) {
-        grid.innerHTML = `<div class="col-span-full text-center text-sm text-red-500 py-8">${escapeHtml(err.message || '加载模组商店失败')}</div>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message || '加载模组商店失败')}</td></tr>`;
       }
     }
 
     function renderModStoreCards() {
-      const grid = document.getElementById('modStoreGrid');
-      if (!grid) return;
+      const tbody = document.getElementById('modStoreGrid');
+      const countEl = document.getElementById('modStoreCount');
+      if (!tbody) return;
       const kw = (document.getElementById('modStoreSearch')?.value || '').trim().toLowerCase();
       const cat = document.getElementById('modStoreCategory')?.value || 'all';
+      const totalAll = (modStoreCatalogCache.mods || []).length;
       const list = (modStoreCatalogCache.mods || []).filter(m => {
         if (cat !== 'all' && m.category !== cat) return false;
         if (!kw) return true;
@@ -2205,54 +2412,57 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
           (m.description || '').toLowerCase().includes(kw) ||
           (m.tags || []).some(t => String(t).toLowerCase().includes(kw));
       });
+      if (countEl) {
+        countEl.textContent = list.length === totalAll
+          ? `共 ${totalAll} 个可用模组`
+          : `显示 ${list.length} / ${totalAll} 个模组`;
+      }
 
       if (!list.length) {
-        grid.innerHTML = '<div class="col-span-full text-center text-sm text-gray-400 py-10">当前筛选条件下暂无可用模组</div>';
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">当前筛选条件下暂无可用模组</td></tr>';
         return;
       }
 
-      grid.innerHTML = list.map(m => {
+      tbody.innerHTML = list.map(m => {
         const stateBadge = m.hasUpdate
           ? `<span class="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">可更新 (本地 v${escapeHtml(m.installedVersion)})</span>`
           : (m.installed
             ? '<span class="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">已安装</span>'
             : '<span class="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">未安装</span>');
-        const btnLabel = m.hasUpdate ? `更新到 v${escapeHtml(m.version)}` : (m.installed ? '重新安装' : '一键安装');
+        const btnLabel = m.hasUpdate ? `更新到 v${escapeHtml(m.version)}` : (m.installed ? '重装' : '一键安装');
         const btnCls = m.hasUpdate
-          ? 'bg-amber-600 hover:bg-amber-700 text-white'
-          : (m.installed ? 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600' : 'bg-indigo-600 hover:bg-indigo-700 text-white');
+          ? 'text-amber-600 dark:text-amber-400 font-medium'
+          : (m.installed ? 'text-gray-600 dark:text-gray-300' : 'text-indigo-600 dark:text-indigo-400 font-medium');
         const kb = m.sizeBytes ? `${(m.sizeBytes / 1024).toFixed(1)} KB` : '';
 
         return `
-          <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm flex flex-col justify-between gap-4">
-            <div class="space-y-2">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <div class="font-semibold text-base text-gray-900 dark:text-white">${escapeHtml(m.name)}</div>
-                  <div class="flex items-center gap-1.5 mt-1 flex-wrap">
-                    <code class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code>
-                    <span class="text-xs text-gray-400">v${escapeHtml(m.version)}</span>
-                    <span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">${escapeHtml(m.category || '扩展')}</span>
-                  </div>
-                </div>
-                ${stateBadge}
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">
+              <div class="font-medium text-gray-900 dark:text-white">${escapeHtml(m.name)}</div>
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(m.description || '暂无描述')}</div>
+              <div class="flex flex-wrap items-center gap-1 mt-1">
+                ${(m.tags || []).map(t => `<span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">#${escapeHtml(t)}</span>`).join('')}
+                <span class="text-[11px] text-gray-400">作者：${escapeHtml((m.authors || []).join(', ') || '匿名')}${kb ? ` · ${escapeHtml(kb)}` : ''}</span>
               </div>
-              <p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">${escapeHtml(m.description || '暂无描述')}</p>
-              <div class="flex flex-wrap gap-1">
-                ${(m.tags || []).map(t => `<span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">#${escapeHtml(t)}</span>`).join('')}
-              </div>
-              <div class="text-[11px] text-gray-400 space-y-0.5 pt-2 border-t border-gray-100 dark:border-gray-700">
-                <div>作者：${escapeHtml((m.authors || []).join(', ') || '匿名')}${kb ? ` · 包体积 ${escapeHtml(kb)}` : ''}</div>
-                <div>来源：${escapeHtml(m.sourceName || '模组商店')} · SHA-256 校验</div>
-                ${(m.tables || []).length ? `<div class="truncate">数据表：<code>${escapeHtml(m.tables.join(', '))}</code></div>` : ''}
-                ${(m.permissions || []).length ? `<div class="truncate">注册权限：<code>${escapeHtml(m.permissions.join(', '))}</code></div>` : ''}
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
-              ${m.pageUrl ? `<a href="${escapeHtml(m.pageUrl)}" target="_blank" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">打开页面 →</a>` : '<span class="text-[11px] text-gray-400 font-mono">兼容 ' + escapeHtml(m.noldojVersion || '>=2.0.0') + '</span>'}
-              <button onclick="installStoreMod('${escapeHtml(m.modId)}', ${Number(m.sourceId) || 0}, this)" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold ${btnCls}">${btnLabel}</button>
-            </div>
-          </div>
+            </td>
+            <td class="px-4 py-3 text-xs whitespace-nowrap">
+              <div><code class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">ns: ${escapeHtml(m.namespace)}</code></div>
+              <div class="mt-1"><span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">${escapeHtml(m.category || '扩展')}</span></div>
+            </td>
+            <td class="px-4 py-3 text-center text-sm whitespace-nowrap">
+              <div>v${escapeHtml(m.version)}</div>
+              <div class="text-[11px] text-gray-400 font-mono">${escapeHtml(m.noldojVersion || '>=2.0.0')}</div>
+            </td>
+            <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+              <div>${escapeHtml(m.sourceName || '模组商店')}</div>
+              <div class="text-[11px] text-gray-400">SHA-256 校验</div>
+            </td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">${stateBadge}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              ${m.pageUrl ? `<a href="${escapeHtml(m.pageUrl)}" target="_blank" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">页面</a>` : ''}
+              <button onclick="installStoreMod('${escapeHtml(m.modId)}', ${Number(m.sourceId) || 0}, this)" class="text-xs hover:underline ${btnCls}">${btnLabel}</button>
+            </td>
+          </tr>
         `;
       }).join('');
     }
@@ -2365,7 +2575,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       } catch (err) { showToast(err.message || '恢复失败', 'error'); }
     }
 
-    // 按当前用户细化权限控制可见的管理标签
+    // 按当前用户细化权限控制可见的管理标签，并同步折叠分组状态
     (function initAdminTabsVisibility() {
       const tabPermMap = {
         problems: ['problem.create', 'problem.edit', 'problem.delete', 'problem.testdata', 'problem.reindex'],
@@ -2389,11 +2599,31 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         btn.classList.toggle('hidden', !ok);
         if (ok && !firstVisible) firstVisible = tab;
       }
+
+      // 隐藏没有可见子项的分类分组
+      document.querySelectorAll('[data-admin-cat]').forEach(section => {
+        const catId = section.getAttribute('data-admin-cat');
+        const body = document.getElementById(`admin-cat-${catId}`);
+        if (!body) return;
+        const items = Array.from(body.querySelectorAll('button[role="tab"], a'));
+        const anyVisible = items.some(el => !el.classList.contains('hidden'));
+        section.classList.toggle('hidden', !anyVisible);
+      });
+
+      // 恢复持久化的分类折叠状态
+      const collapsed = getCollapsedAdminCats();
+      for (const catId of collapsed) {
+        setAdminCategoryExpanded(catId, false, false);
+      }
+
       const urlTab = new URLSearchParams(window.location.search).get('tab');
       if (urlTab && tabPermMap[urlTab] && hasAnyPerm(tabPermMap[urlTab])) {
         showTab(urlTab);
       } else if (firstVisible && firstVisible !== 'problems') {
         showTab(firstVisible);
+      } else if (firstVisible) {
+        const cat = ADMIN_TAB_CATEGORY_MAP[firstVisible];
+        if (cat) setAdminCategoryExpanded(cat, true, false);
       }
     })();
 

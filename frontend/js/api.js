@@ -170,6 +170,7 @@ async function refreshUser() {
         const pathName = window.location.pathname;
         const page = pathName.split('/').pop().replace('.html', '');
         navEl.innerHTML = renderNav(page);
+        if (typeof hydrateModNav === 'function') hydrateModNav();
       }
     }
     return u;
@@ -303,6 +304,15 @@ function roleBadge(role, roleName) {
   return badges[role] || '';
 }
 
+const NAV_DROPDOWN_IDS = [
+  'nav-dd-practice',
+  'nav-dd-assessment',
+  'nav-dd-community',
+  'nav-dd-manage',
+  'nav-dd-mods',
+  'nav-dd-user',
+];
+
 function renderNav(activePage) {
   try {
     const user = getUser();
@@ -315,12 +325,126 @@ function renderNav(activePage) {
     const isDark = document.documentElement.classList.contains('dark');
     const sunIcon = `<svg class="w-5 h-5 dark-toggle-icon ${isDark ? 'hidden' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>`;
     const moonIcon = `<svg class="w-5 h-5 dark-toggle-icon ${isDark ? '' : 'hidden'}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`;
+    const chevronSvg = (id, extraCls = '') =>
+      `<svg id="${id}" class="w-3.5 h-3.5 transition-transform duration-150 ${extraCls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>`;
+
+    const categories = [
+      {
+        id: 'practice',
+        label: '训练',
+        items: [
+          { key: 'problems', href: '/pages/problems.html', label: '题库' },
+          { key: 'problem-sets', href: '/pages/problem-sets.html', label: '题单' },
+          { key: 'submissions', href: '/pages/submissions.html', label: '提交记录' },
+          { key: 'ide', href: '/pages/ide.html', label: '在线编程' },
+        ],
+      },
+      {
+        id: 'assessment',
+        label: '竞赛测评',
+        items: [
+          { key: 'contests', href: '/pages/contests.html', label: '比赛' },
+          { key: 'exams', href: '/pages/exams.html', label: '试卷' },
+          { key: 'homeworks', href: '/pages/homeworks.html', label: '作业' },
+        ],
+      },
+      {
+        id: 'community',
+        label: '社区数据',
+        items: [
+          { key: 'articles', href: '/pages/articles.html', label: '文章' },
+          { key: 'announcements', href: '/pages/announcements.html', label: '公告' },
+          { key: 'rating', href: '/pages/rating.html', label: '排行' },
+          { key: 'wordcloud', href: '/pages/wordcloud.html', label: '云图' },
+        ],
+      },
+    ];
+
+    const manageItems = [];
+    if (canAccessAdmin) manageItems.push({ key: 'admin', href: '/pages/admin.html', label: '管理面板' });
+    if (canUseUpload) manageItems.push({ key: 'upload', href: '/pages/upload.html', label: '图床' });
+    if (canManageLanguages) manageItems.push({ key: 'languages', href: '/pages/languages.html', label: '语言管理' });
+    if (manageItems.length > 0) {
+      categories.push({ id: 'manage', label: '站务管理', items: manageItems });
+    }
+
+    const userLearningItems = [
+      { key: 'profile', href: '/pages/profile.html', label: '个人资料' },
+      { key: 'dashboard', href: '/pages/dashboard.html', label: '数据看板' },
+      { key: 'notebook', href: '/pages/notebook.html', label: '错题本' },
+      { key: 'favorites', href: '/pages/favorites.html', label: '收藏' },
+      { key: 'achievements', href: '/pages/achievements.html', label: '成就' },
+    ];
+    const userActive = ['profile', 'dashboard', 'notebook', 'favorites', 'achievements', 'settings'].includes(activePage);
+
+    const desktopDropdownsHtml = categories.map(cat => {
+      const ddId = `nav-dd-${cat.id}`;
+      const catActive = cat.items.some(it => it.key === activePage);
+      const triggerCls = catActive
+        ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
+        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700';
+      const linksHtml = cat.items.map(it => {
+        const itemCls = activePage === it.key
+          ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium'
+          : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700';
+        return `<a href="${it.href}" class="block px-3.5 py-2 text-sm transition-colors ${itemCls}"${cur(it.key)}>${it.label}</a>`;
+      }).join('');
+      return `
+      <div class="relative" data-nav-dropdown-wrap="${ddId}">
+        <button type="button" id="${ddId}Btn" onclick="toggleNavDropdown('${ddId}', event)" aria-expanded="false" aria-controls="${ddId}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${triggerCls}">
+          <span>${cat.label}</span>
+          ${chevronSvg(`${ddId}Icon`)}
+        </button>
+        <div id="${ddId}" data-nav-dropdown="${ddId}" class="hidden absolute left-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-gray-800 shadow-lg border border-gray-100 dark:border-gray-700 py-1.5 z-50">
+          ${linksHtml}
+        </div>
+      </div>`;
+    }).join('');
+
+    const mobileGroups = categories.slice();
+    if (user) {
+      mobileGroups.push({
+        id: 'account',
+        label: '个人中心',
+        items: [
+          ...userLearningItems,
+          { key: 'notifications', href: '/pages/notifications.html', label: '通知中心' },
+          { key: 'messages', href: '/pages/messages.html', label: '私信' },
+          { key: 'settings', href: '/pages/settings.html', label: '私人令牌' },
+        ],
+      });
+    }
+
+    const mobileAccordionsHtml = mobileGroups.map((grp, idx) => {
+      const grpId = `mobile-nav-${grp.id}`;
+      const grpActive = grp.items.some(it => it.key === activePage);
+      const open = grpActive || (!mobileGroups.some(g => g.items.some(it => it.key === activePage)) && idx === 0);
+      const headCls = grpActive
+        ? 'bg-indigo-50/70 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300'
+        : 'bg-gray-50/70 dark:bg-gray-700/40 text-gray-700 dark:text-gray-200';
+      const linksHtml = grp.items.map(it => {
+        const itemCls = activePage === it.key
+          ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
+          : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700';
+        return `<a href="${it.href}" class="block px-3 py-1.5 rounded-lg text-sm font-medium ${itemCls}"${cur(it.key)}>${it.label}</a>`;
+      }).join('');
+      return `
+      <div class="border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden">
+        <button type="button" id="${grpId}Btn" onclick="toggleMobileNavGroup('${grpId}')" aria-expanded="${open ? 'true' : 'false'}" aria-controls="${grpId}" class="w-full flex items-center justify-between px-3 py-2 text-sm font-semibold transition-colors ${headCls}">
+          <span>${grp.label}</span>
+          ${chevronSvg(`${grpId}Icon`, open ? 'rotate-180' : '')}
+        </button>
+        <div id="${grpId}" class="${open ? '' : 'hidden '}px-2 py-1.5 space-y-0.5 bg-white dark:bg-gray-800">
+          ${linksHtml}
+        </div>
+      </div>`;
+    }).join('');
 
     return `
     <nav role="navigation" aria-label="主导航" class="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-14">
-          <div class="flex items-center space-x-4 flex-shrink-0">
+          <div class="flex items-center space-x-3 flex-shrink-0">
             <a href="/pages/index.html" class="flex items-center space-x-2">
               <svg class="w-7 h-7 text-indigo-600 dark:text-indigo-400" fill="currentColor" viewBox="0 0 24 24"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>
               <span class="text-xl font-bold text-gray-900 dark:text-white">NoldOJ</span>
@@ -328,22 +452,17 @@ function renderNav(activePage) {
             <button id="mobileMenuBtn" onclick="toggleMobileMenu()" aria-label="切换导航菜单" aria-expanded="false" aria-controls="mobileMenu" class="md:hidden p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            <div class="hidden md:flex space-x-0.5 flex-shrink-0">
-              <a href="/pages/problems.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='problems'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('problems')}>题库</a>
-              <a href="/pages/problem-sets.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='problem-sets'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('problem-sets')}>题单</a>
-              <a href="/pages/submissions.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='submissions'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('submissions')}>提交记录</a>
-              <a href="/pages/articles.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='articles'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('articles')}>文章</a>
-              <a href="/pages/announcements.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='announcements'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('announcements')}>公告</a>
-              <a href="/pages/ide.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='ide'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('ide')}>在线编程</a>
-              ${canUseUpload ? `<a href="/pages/upload.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
-<a href="/pages/rating.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='rating'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('rating')}>排行</a>
-              <a href="/pages/wordcloud.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='wordcloud'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('wordcloud')}>云图</a>
-              <a href="/pages/contests.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='contests'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('contests')}>比赛</a>
-              <a href="/pages/exams.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='exams'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('exams')}>试卷</a>
-              <a href="/pages/homeworks.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
-              ${canAccessAdmin ? `<a href="/pages/admin.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
-              ${canManageLanguages ? `<a href="/pages/languages.html" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
-              <span id="modNavDesktop" class="inline-flex items-center space-x-0.5"></span>
+            <div class="hidden md:flex items-center space-x-1 flex-shrink-0">
+              ${desktopDropdownsHtml}
+              <div id="navModDropdownWrap" class="relative hidden" data-nav-dropdown-wrap="nav-dd-mods">
+                <button type="button" id="nav-dd-modsBtn" onclick="toggleNavDropdown('nav-dd-mods', event)" aria-expanded="false" aria-controls="nav-dd-mods" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">
+                  <span>扩展模组</span>
+                  ${chevronSvg('nav-dd-modsIcon')}
+                </button>
+                <div id="nav-dd-mods" data-nav-dropdown="nav-dd-mods" class="hidden absolute left-0 mt-1.5 w-44 rounded-xl bg-white dark:bg-gray-800 shadow-lg border border-gray-100 dark:border-gray-700 py-1.5 z-50">
+                  <div id="modNavDesktop"></div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="flex items-center space-x-2 flex-shrink-0">
@@ -363,18 +482,22 @@ function renderNav(activePage) {
               <span id="msgBadge" class="hidden absolute -top-1 -right-1 bg-emerald-500 text-white text-xs rounded-full px-1.5 min-w-[18px] text-center">0</span>
             </a>` : ''}
             ${user ? `
-              <div class="flex items-center space-x-2 flex-shrink-0">
-                <span class="text-sm text-gray-700 dark:text-gray-300">${escapeHtml(user.nickname || user.username || '')}</span>
-                <span id="nav-rating" class="px-1.5 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">R:${user.rating || 1500}</span>
-                ${roleBadge(user.role, user.role_name)}
-                <a href="/pages/profile.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">资料</a>
-                <a href="/pages/notebook.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">错题本</a>
-                <a href="/pages/favorites.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">收藏</a>
-                <a href="/pages/achievements.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">成就</a>
-                <a href="/pages/dashboard.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">看板</a>
-                <a href="/pages/settings.html" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">令牌</a>
-                <button onclick="showPasswordModal()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">设置</button>
-                <button onclick="logout()" class="text-sm text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300">退出</button>
+              <div class="relative flex-shrink-0" data-nav-dropdown-wrap="nav-dd-user">
+                <button type="button" id="nav-dd-userBtn" onclick="toggleNavDropdown('nav-dd-user', event)" aria-expanded="false" aria-controls="nav-dd-user" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors ${userActive ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'}">
+                  <span class="max-w-[96px] truncate">${escapeHtml(user.nickname || user.username || '')}</span>
+                  <span id="nav-rating" class="px-1.5 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">R:${user.rating || 1500}</span>
+                  ${roleBadge(user.role, user.role_name)}
+                  ${chevronSvg('nav-dd-userIcon', 'text-gray-400')}
+                </button>
+                <div id="nav-dd-user" data-nav-dropdown="nav-dd-user" class="hidden absolute right-0 mt-1.5 w-48 rounded-xl bg-white dark:bg-gray-800 shadow-lg border border-gray-100 dark:border-gray-700 py-1.5 z-50">
+                  <div class="px-3.5 py-1 text-xs font-medium text-gray-400 dark:text-gray-500">学习中心</div>
+                  ${userLearningItems.map(it => `<a href="${it.href}" class="block px-3.5 py-2 text-sm transition-colors ${activePage === it.key ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur(it.key)}>${it.label}</a>`).join('')}
+                  <div class="my-1 border-t border-gray-100 dark:border-gray-700"></div>
+                  <div class="px-3.5 py-1 text-xs font-medium text-gray-400 dark:text-gray-500">账号设置</div>
+                  <a href="/pages/settings.html" class="block px-3.5 py-2 text-sm transition-colors ${activePage === 'settings' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('settings')}>私人令牌</a>
+                  <button type="button" onclick="closeAllNavDropdowns(); showPasswordModal()" class="w-full text-left block px-3.5 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">修改密码</button>
+                  <button type="button" onclick="logout()" class="w-full text-left block px-3.5 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">退出</button>
+                </div>
               </div>
             ` : `
               <a href="/pages/login.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-medium">登录</a>
@@ -385,25 +508,17 @@ function renderNav(activePage) {
       </div>
     </nav>
     <div id="mobileMenu" role="navigation" aria-label="移动导航" class="hidden md:hidden bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-      <div class="max-w-7xl mx-auto px-4 py-3 space-y-1">
-        <a href="/pages/problems.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='problems'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('problems')}>题库</a>
-        <a href="/pages/problem-sets.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='problem-sets'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('problem-sets')}>题单</a>
-        <a href="/pages/submissions.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='submissions'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('submissions')}>提交记录</a>
-        ${user ? `<a href="/pages/notebook.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='notebook'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('notebook')}>错题本</a>
-        <a href="/pages/notifications.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='notifications'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('notifications')}>通知中心</a>
-        <a href="/pages/messages.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='messages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('messages')}>私信</a>
-        <a href="/pages/settings.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='settings'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('settings')}>令牌</a>` : ''}
-        <a href="/pages/articles.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='articles'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('articles')}>文章</a>
-        <a href="/pages/announcements.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='announcements'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('announcements')}>公告</a>
-        <a href="/pages/ide.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='ide'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('ide')}>在线编程</a>
-        ${canUseUpload ? `<a href="/pages/upload.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='upload'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('upload')}>图床</a>` : ''}
-        <a href="/pages/rating.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='rating'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('rating')}>排行</a>
-        <a href="/pages/contests.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='contests'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('contests')}>比赛</a>
-        <a href="/pages/exams.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='exams'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('exams')}>试卷</a>
-        <a href="/pages/homeworks.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='homeworks'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('homeworks')}>作业</a>
-        ${canAccessAdmin ? `<a href="/pages/admin.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='admin'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('admin')}>管理</a>` : ''}
-        ${canManageLanguages ? `<a href="/pages/languages.html" class="block px-3 py-2 rounded-md text-base font-medium ${activePage==='languages'?'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300':'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('languages')}>语言</a>` : ''}
-        <div id="modNavMobile"></div>
+      <div class="max-w-7xl mx-auto px-4 py-3 space-y-2">
+        ${mobileAccordionsHtml}
+        <div id="mobileModGroupWrap" class="hidden border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden">
+          <button type="button" id="mobile-nav-modsBtn" onclick="toggleMobileNavGroup('mobile-nav-mods')" aria-expanded="false" aria-controls="mobile-nav-mods" class="w-full flex items-center justify-between px-3 py-2 text-sm font-semibold bg-gray-50/70 dark:bg-gray-700/40 text-gray-700 dark:text-gray-200">
+            <span>扩展模组</span>
+            ${chevronSvg('mobile-nav-modsIcon')}
+          </button>
+          <div id="mobile-nav-mods" class="hidden px-2 py-1.5 space-y-0.5 bg-white dark:bg-gray-800">
+            <div id="modNavMobile"></div>
+          </div>
+        </div>
       </div>
     </div>
     <div id="passwordModal" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
@@ -425,6 +540,56 @@ function renderNav(activePage) {
 
 function showPasswordModal() { document.getElementById('passwordModal').classList.remove('hidden'); }
 function closePasswordModal() { document.getElementById('passwordModal').classList.add('hidden'); }
+
+function closeAllNavDropdowns(exceptId) {
+  if (typeof document === 'undefined') return;
+  const ids = new Set(NAV_DROPDOWN_IDS);
+  if (typeof document.querySelectorAll === 'function') {
+    for (const el of document.querySelectorAll('[data-nav-dropdown]')) {
+      if (el && el.id) ids.add(el.id);
+    }
+  }
+  for (const id of ids) {
+    if (exceptId && id === exceptId) continue;
+    const panel = document.getElementById(id);
+    if (panel) panel.classList.add('hidden');
+    const btn = document.getElementById(`${id}Btn`);
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    const icon = document.getElementById(`${id}Icon`);
+    if (icon) icon.classList.remove('rotate-180');
+  }
+}
+
+function toggleNavDropdown(id, ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  if (typeof document === 'undefined') return;
+  const panel = document.getElementById(id);
+  if (!panel) return;
+  const willOpen = panel.classList.contains('hidden');
+  closeAllNavDropdowns(id);
+  if (willOpen) {
+    panel.classList.remove('hidden');
+  } else {
+    panel.classList.add('hidden');
+  }
+  const btn = document.getElementById(`${id}Btn`);
+  if (btn) btn.setAttribute('aria-expanded', String(willOpen));
+  const icon = document.getElementById(`${id}Icon`);
+  if (icon) icon.classList.toggle('rotate-180', willOpen);
+}
+
+function toggleMobileNavGroup(id) {
+  if (typeof document === 'undefined') return;
+  const panel = document.getElementById(id);
+  if (!panel) return;
+  const isNowHidden = panel.classList.toggle('hidden');
+  const expanded = !isNowHidden;
+  const btn = document.getElementById(`${id}Btn`);
+  if (btn) btn.setAttribute('aria-expanded', String(expanded));
+  const icon = document.getElementById(`${id}Icon`);
+  if (icon) icon.classList.toggle('rotate-180', expanded);
+}
+
 function toggleMobileMenu() {
   const menu = document.getElementById('mobileMenu');
   if (menu) menu.classList.toggle('hidden');
@@ -438,6 +603,8 @@ async function hydrateModNav() {
   if (typeof fetch !== 'function' || typeof document === 'undefined') return;
   const desktop = document.getElementById('modNavDesktop');
   const mobile = document.getElementById('modNavMobile');
+  const desktopWrap = document.getElementById('navModDropdownWrap');
+  const mobileWrap = document.getElementById('mobileModGroupWrap');
   if (!desktop && !mobile) return;
   try {
     const token = getToken();
@@ -445,23 +612,34 @@ async function hydrateModNav() {
     const res = await fetch('/api/v1/mods/public/ui', { headers });
     if (!res.ok) return;
     const data = await res.json();
-    const items = Array.isArray(data && data.navItems) ? data.navItems : [];
+    const items = Array.isArray(data && data.navItems)
+      ? data.navItems.filter(item => String(item && item.href || '').startsWith('/mods/'))
+      : [];
     const curPath = (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
+    let hasActiveMod = false;
     if (desktop) {
       desktop.innerHTML = items.map(item => {
         const href = String(item.href || '');
-        if (!href.startsWith('/mods/')) return '';
         const active = curPath === href;
-        return `<a href="${escapeHtml(href)}" class="px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
+        if (active) hasActiveMod = true;
+        return `<a href="${escapeHtml(href)}" class="block px-3.5 py-2 text-sm transition-colors ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
       }).join('');
     }
     if (mobile) {
       mobile.innerHTML = items.map(item => {
         const href = String(item.href || '');
-        if (!href.startsWith('/mods/')) return '';
         const active = curPath === href;
-        return `<a href="${escapeHtml(href)}" class="block px-3 py-2 rounded-md text-base font-medium ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
+        if (active) hasActiveMod = true;
+        return `<a href="${escapeHtml(href)}" class="block px-3 py-1.5 rounded-lg text-sm font-medium ${active ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}"${active ? ' aria-current="page"' : ''}>${escapeHtml(item.label || item.modId)}</a>`;
       }).join('');
+    }
+    if (desktopWrap) desktopWrap.classList.toggle('hidden', items.length === 0);
+    if (mobileWrap) mobileWrap.classList.toggle('hidden', items.length === 0);
+    if (hasActiveMod) {
+      const modBtn = document.getElementById('nav-dd-modsBtn');
+      if (modBtn) {
+        modBtn.classList.add('bg-indigo-50', 'dark:bg-indigo-900/30', 'text-indigo-700', 'dark:text-indigo-300');
+      }
     }
   } catch { /* 静默降级，不影响核心导航 */ }
 }
@@ -469,6 +647,16 @@ async function hydrateModNav() {
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { hydrateModNav(); }, 0);
+  });
+  document.addEventListener('click', (ev) => {
+    const target = ev && ev.target;
+    if (target && typeof target.closest === 'function' && target.closest('[data-nav-dropdown-wrap]')) {
+      return;
+    }
+    closeAllNavDropdowns();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev && ev.key === 'Escape') closeAllNavDropdowns();
   });
 }
 

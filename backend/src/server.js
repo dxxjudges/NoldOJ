@@ -47,6 +47,17 @@ async function main() {
   await initDB();
   logInfo('DB', 'Database initialized.');
 
+  // 提前初始化内置 Mod 与 Mixin 引擎（NeoForge 风格分阶段加载），
+  // 确保针对后端路由/服务的 code/bytes/method Mixin 在业务模块首次 require 前即已就位。
+  const { modLoader } = require('../mods/modLoader');
+  const { mixinManager } = require('../mods/mixinManager');
+  const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
+  try {
+    await modLoader.loadAll();
+  } catch (e) {
+    logError('MODS', `Mod 加载器初始化异常: ${sanitizeLog(String(e && e.message || e))}`);
+  }
+
   const app = express();
 
   // 反向代理（cloudflared 等本地隧道）情况下才信任最近一跳，使 req.ip 取到真实客户端 IP。
@@ -143,20 +154,59 @@ async function main() {
   // 静态资源仅暴露安全子目录，避免整个前端目录被遍历
   const frontendRoot = path.join(__dirname, '../../frontend');
   const pagesRoot = path.join(frontendRoot, 'pages');
-  app.use('/css', express.static(path.join(frontendRoot, 'css'), { dotfiles: 'deny' }));
-  app.use('/js', express.static(path.join(frontendRoot, 'js'), { dotfiles: 'deny' }));
-  app.use('/img', express.static(path.join(frontendRoot, 'img'), { dotfiles: 'deny' }));
-  // HTML 页面经 nonce 注入中间件，使 CSP 无需 unsafe-inline 即可执行内联脚本；
+  const STATIC_MIME = {
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf'
+  };
+  function serveWithAssetMixin(mountName, baseDir) {
+    const absBase = path.resolve(baseDir);
+    return (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const rel = String(req.path || '').replace(/^\/+/, '');
+      if (!rel || rel.includes('..') || rel.includes('\\') || rel.split('/').some(seg => seg.startsWith('.'))) {
+        return next();
+      }
+      const assetKey = `frontend/${mountName}/${rel}`;
+      if (!mixinManager.hasAssetMixinsFor(assetKey)) return next();
+      const filePath = path.resolve(absBase, rel);
+      if (filePath !== absBase && !filePath.startsWith(absBase + path.sep)) return next();
+      fs.readFile(filePath, (err, rawBuf) => {
+        if (err) return next();
+        const transformed = mixinManager.applyAssetMixins(assetKey, rawBuf, { req, res });
+        const ext = path.extname(filePath).toLowerCase();
+        if (STATIC_MIME[ext]) res.setHeader('Content-Type', STATIC_MIME[ext]);
+        res.send(transformed);
+      });
+    };
+  }
+  app.use('/css', serveWithAssetMixin('css', path.join(frontendRoot, 'css')), express.static(path.join(frontendRoot, 'css'), { dotfiles: 'deny' }));
+  app.use('/js', serveWithAssetMixin('js', path.join(frontendRoot, 'js')), express.static(path.join(frontendRoot, 'js'), { dotfiles: 'deny' }));
+  app.use('/img', serveWithAssetMixin('img', path.join(frontendRoot, 'img')), express.static(path.join(frontendRoot, 'img'), { dotfiles: 'deny' }));
+  // HTML 页面经 Mixin 字节流/源码注入与 CSP nonce 注入中间件，使注入的脚本与页面内联脚本均可安全执行；
   // 其余静态资源（css/js/img 外的）回退到 express.static。
   app.use((req, res, next) => {
     let rel = null;
     if (req.path === '/') rel = 'index.html';
     else if (req.path.endsWith('.html')) rel = req.path.replace(/^\/pages\//, '').replace(/^\//, '');
     if (!rel || /\.\.|\\/.test(rel)) return next();
-    fs.readFile(path.join(pagesRoot, rel), 'utf8', (err, html) => {
+    fs.readFile(path.join(pagesRoot, rel), (err, rawBuf) => {
       if (err) return next();
+      const assetKey = `frontend/pages/${rel}`;
+      const transformedBuf = mixinManager.hasAssetMixinsFor(assetKey)
+        ? mixinManager.applyAssetMixins(assetKey, rawBuf, { req, res, mimeType: 'text/html' })
+        : rawBuf;
       const nonce = res.locals.cspNonce;
-      res.type('html').send(injectNonce(html, nonce));
+      res.type('html').send(injectNonce(transformedBuf.toString('utf8'), nonce));
     });
   });
   app.use(express.static(pagesRoot, { dotfiles: 'deny' }));
@@ -217,15 +267,9 @@ async function main() {
   const messageRoutes = require('../routes/messages');
   const permissionRoutes = require('../routes/permissions');
   const { router: modRoutes, createModFrontendMiddleware } = require('../routes/mods');
-  const { modLoader } = require('../mods/modLoader');
-  const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 
-  // 初始化内置 Mod 系统（NeoForge 风格分阶段加载：发现→依赖解析→构造→注册→初始化）
-  try {
-    await modLoader.loadAll();
-  } catch (e) {
-    logError('MODS', `Mod 加载器初始化异常: ${sanitizeLog(String(e && e.message || e))}`);
-  }
+  // HTTP 响应字节流 Mixin 中间件（无 http:* mixin 时为 O(1) 零开销直通）
+  app.use(mixinManager.createHttpMixinMiddleware());
 
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/problems', problemRoutes);
@@ -320,10 +364,14 @@ async function main() {
     if (req.path.startsWith('/api/')) {
       return sendNotFound(res, 'API endpoint not found.');
     }
-    fs.readFile(path.join(pagesRoot, 'index.html'), 'utf8', (err, html) => {
+    fs.readFile(path.join(pagesRoot, 'index.html'), (err, rawBuf) => {
       if (err) return res.status(404).send('Not found');
+      const assetKey = 'frontend/pages/index.html';
+      const transformedBuf = mixinManager.hasAssetMixinsFor(assetKey)
+        ? mixinManager.applyAssetMixins(assetKey, rawBuf, { req, res, mimeType: 'text/html' })
+        : rawBuf;
       const nonce = res.locals.cspNonce;
-      res.type('html').send(injectNonce(html, nonce));
+      res.type('html').send(injectNonce(transformedBuf.toString('utf8'), nonce));
     });
   });
 

@@ -1599,6 +1599,10 @@ PAT 调用需要 `account` scope。
 
 需 `mod.manage` 权限。
 
+### GET /mods/mixins — 列出已注册的 Mod Mixin
+
+需 `mod.manage` 权限。返回全部活跃 Mixin（方法切面 `method`、源码注入 `code`、字节流变换 `bytes`）的归属模组、目标路径、注入位置、优先级与生效状态。
+
 ### GET /mods — 列出所有已发现 Mod
 
 需 `mod.manage` 权限。返回全部 Mod 状态、命名空间、表、路由、页面、导航项与事件钩子摘要。

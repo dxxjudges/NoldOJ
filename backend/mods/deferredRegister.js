@@ -9,7 +9,8 @@ const REGISTRY_TYPES = Object.freeze([
   'nav_items',
   'pages',
   'permissions',
-  'hooks'
+  'hooks',
+  'mixins'
 ]);
 
 class DeferredHolder {
