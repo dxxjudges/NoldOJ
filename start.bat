@@ -21,7 +21,7 @@ if exist "problems" (
         if !errorlevel! equ 0 (
             echo [OK] problems/ migrated to backend/data/problems/
         ) else (
-            echo [!!] Failed to migrate problems/ (permission issue?)
+            echo [!!] Failed to migrate problems/ - permission issue?
         )
     ) else (
         echo [..] backend/data/problems/ already exists, skipping migration
@@ -66,9 +66,9 @@ cd ..
 
 REM == Sandbox check (CliJudge dxx-judge-kernel primary, legacy sandbox_runner.exe fallback) ======
 if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows\dxx-judge-kernel.exe" (
-    echo [OK] Sandbox kernel: dxx-judge-kernel (Windows x64) ready
+    echo [OK] Sandbox kernel: dxx-judge-kernel Windows x64 ready
 ) else if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows-arm64\dxx-judge-kernel-windows-arm64.exe" (
-    echo [OK] Sandbox kernel: dxx-judge-kernel (Windows ARM64) ready
+    echo [OK] Sandbox kernel: dxx-judge-kernel Windows ARM64 ready
 ) else if exist "backend\sandbox\sandbox_runner.cpp" (
     where g++ >nul 2>&1
     if !errorlevel! equ 0 (
@@ -77,15 +77,15 @@ if exist "backend\node_modules\dxx-judge-kernel\prebuilds\windows\dxx-judge-kern
         if exist "backend\sandbox\sandbox_runner.exe" (
             echo [OK] sandbox_runner.exe rebuilt
         ) else (
-            echo [!!] sandbox_runner.exe build failed - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+            echo [!!] sandbox_runner.exe build failed - judging will FAIL CLOSED. Set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode
         )
     ) else (
-        echo [!!] Sandbox kernel missing and g++ not found - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+        echo [!!] Sandbox kernel missing and g++ not found - judging will FAIL CLOSED. Set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode
     )
 ) else if exist "backend\sandbox\sandbox_runner.exe" (
     echo [OK] Legacy sandbox_runner.exe kept
 ) else (
-    echo [!!] Sandbox kernel missing - judging will FAIL CLOSED (set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode)
+    echo [!!] Sandbox kernel missing - judging will FAIL CLOSED. Set NoldOJ_ALLOW_NO_SANDBOX=1 for unsafe legacy mode
 )
 
 REM == Generate timestamp for log folder ======
