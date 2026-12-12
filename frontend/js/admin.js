@@ -1934,6 +1934,11 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     }
 
     async function openUserPermModal(userId) {
+      // 弹窗模板位于「权限管理」面板内；从「用户管理」点“权限”时该面板 display:none，
+      // 弹窗自身的 hidden 去掉了也仍然不可见。因此首次打开时把它挂到 body 下，
+      // 这样任意标签页都能直接打开，不需要先手动切到「权限管理」。
+      const modal = document.getElementById('userPermModal');
+      if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
       try {
         await ensurePermCatalogAndRoles(false);
         const detail = await apiCall('GET', `/permissions/users/${userId}`);
