@@ -31,7 +31,7 @@ Authorization: Bearer noldoj_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | scope | 允许的操作 |
 | --- | --- |
 | `read` | 所有 GET / HEAD / OPTIONS 请求 |
-| `submit` | `POST /submissions`、`POST /exams/:id/submit`、`/ide` 下的非 GET 请求 |
+| `submit` | `POST /submissions`、`POST /exams/:id/submit`、`POST /homeworks/:id/questions/:qid/submit`、`/ide` 下的非 GET 请求 |
 | `write` | 其他非 GET 写操作（受限接口与 `/users/me*` 除外） |
 | `account` | `/users/me` 及其子路径的写操作（令牌管理除外） |
 
@@ -1549,7 +1549,113 @@ PAT 调用需要 `account` scope。
 
 ### GET /system/status — 系统运行状态仪表盘
 
-需 admin/su。返回运行时长、主机/平台、CPU、内存、Node 版本、数据库大小、资源计数（users/problems/submissions/testCases/pendingReview）、今日统计与判题队列（最近 20 条）。
+需 `system.status` 权限（默认 admin/su）。返回版本号、运行时长、主机/平台、沙箱内核状态、CPU、内存、Node 版本、数据库大小、资源计数（users/problems/submissions/testCases/pendingReview）、今日统计与判题队列（最近 20 条）。
+
+---
+
+## 11.7 细化权限管理模块 `/permissions`
+
+### GET /permissions/catalog — 获取权限目录与内置预设列表
+
+需 `permission.manage` 或 `user.view_list` 权限。返回按分组聚合的全部权限项（含内置权限与 Mod 动态注册权限）及内置预设列表（`user` / `teacher` / `admin` / `su`）。
+
+### GET /permissions/roles — 列出全部角色
+
+需 `permission.manage` 或 `user.view_list` 权限。返回 4 套内置预设及所有自定义角色。
+
+### POST /permissions/roles — 创建自定义角色
+
+需 `permission.manage` 权限。请求体：`{ name, slug?, description?, priority?, permissions? }`（`priority` 为 0-99 整数，100 保留给超级管理员）。
+
+### PUT /permissions/roles/:id — 更新角色
+
+需 `permission.manage` 权限。可更新 `name`、`description`、`permissions`；自定义角色可更新 `priority`；超级管理员预设不允许缩减权限。
+
+### POST /permissions/roles/:id/reset — 恢复内置预设出厂默认权限
+
+需 `permission.manage` 权限，仅对内置预设生效。
+
+### DELETE /permissions/roles/:id — 删除自定义角色
+
+需 `permission.manage` 权限。内置预设不可删除；原属该角色的用户自动回退为普通用户预设。
+
+### GET /permissions/users/:userId — 查询用户权限详情
+
+需 `permission.manage` 权限。返回用户基础角色、基础权限、单用户覆盖（`grants` / `denies`）与最终生效权限 `effective_permissions`。
+
+### PUT /permissions/users/:userId — 更新用户角色与单用户权限覆盖
+
+需 `permission.manage` 权限。请求体可包含 `role` 或 `role_id` 以及 `grants` / `denies` 权限数组。
+
+---
+
+## 11.8 内置 Mod 与模组商店模块 `/mods`
+
+### GET /mods/public/ui — 公开导航与 UI 元数据
+
+可选认证。返回当前用户可见的已启用 Mod 导航项与 UI 元数据。
+
+### GET /mods/events — 列出可用核心事件目录
+
+需 `mod.manage` 权限。
+
+### GET /mods — 列出所有已发现 Mod
+
+需 `mod.manage` 权限。返回全部 Mod 状态、命名空间、表、路由、页面、导航项与事件钩子摘要。
+
+### POST /mods/upload — 上传安装 `.nmod` / `.zip` 模组包
+
+需 `mod.manage` 权限，`multipart/form-data`，字段名 `file`（最大 16MB）。安装后自动热重载。
+
+### POST /mods/reload — 热重载 `mods/` 目录
+
+需 `mod.manage` 权限。
+
+### GET /mods/:modId/meta — 查询单个 Mod 详情
+
+需 `mod.manage` 权限。
+
+### PUT /mods/:modId/toggle — 启用或禁用指定 Mod
+
+需 `mod.manage` 权限。请求体：`{ "enabled": true | false }`。
+
+### PUT /mods/:modId/config — 更新指定 Mod 独立配置 JSON
+
+需 `mod.manage` 权限。请求体：`{ "config": { ... } }`。
+
+### DELETE /mods/:modId — 卸载指定 Mod
+
+需 `mod.manage` 权限。可选查询参数 `drop_tables=1`（或 `true`）同步删除该 Mod 的命名空间数据表。
+
+### GET /mods/store/sources — 列出模组商店源
+
+需 `mod.store` 权限。返回各商店源及自动识别的来源类型（`github` / `gitee` / `custom`）。
+
+### POST /mods/store/sources — 添加模组商店源
+
+需 `mod.manage` 权限。请求体：`{ "name": "...", "url": "..." }`，支持 GitHub、Gitee 仓库/目录链接或自定义 HTTPS `registry.json`。
+
+### PUT /mods/store/sources/:id — 更新模组商店源
+
+需 `mod.manage` 权限。请求体：`{ name?, url?, enabled? }`。
+
+### DELETE /mods/store/sources/:id — 删除模组商店源
+
+需 `mod.manage` 权限。
+
+### POST /mods/store/sources/reset — 恢复官方模组商店源
+
+需 `mod.manage` 权限。
+
+### GET /mods/store/catalog — 浏览模组商店目录
+
+需 `mod.store` 权限。支持查询参数 `q`、`category`、`refresh=1|true`。
+
+### POST /mods/store/install — 从模组商店安装模组
+
+需 `mod.store` 权限。请求体：`{ "modId": "...", "sourceId": 1, "refresh": false }`（`sourceId`、`refresh` 可选）。下载后校验 SHA-256 并自动安装启用。
+
+> 已启用 Mod 动态注册的命名空间接口统一挂载在 `/api/v1/mods/:modId/*`，前端页面与静态资源挂载在 `/mods/:modId/*`。
 
 ---
 

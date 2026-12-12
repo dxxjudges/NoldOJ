@@ -6557,4 +6557,581 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  # ===== PERMISSIONS =====
+  /permissions/catalog:
+    get:
+      tags: [权限管理]
+      summary: 获取权限目录与内置预设列表
+      description: 需 `permission.manage` 或 `user.view_list` 权限。返回按分组聚合的全部内置与 Mod 动态注册权限点。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 权限目录（presets / groups / total）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /permissions/roles:
+    get:
+      tags: [权限管理]
+      summary: 列出全部角色（4 套内置预设 + 自定义角色）
+      description: 需 `permission.manage` 或 `user.view_list` 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 角色列表（roles）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [权限管理]
+      summary: 创建自定义角色
+      description: 需 `permission.manage` 权限。自定义角色优先级为 0-99（100 保留给超级管理员）。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+                slug: { type: string, description: "可选，2-48 位小写字母开头标识，留空自动生成" }
+                description: { type: string, maxLength: 256 }
+                priority: { type: integer, minimum: 0, maximum: 99, default: 10 }
+                permissions:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201':
+          description: 创建成功，返回角色对象（role）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /permissions/roles/{id}:
+    put:
+      tags: [权限管理]
+      summary: 更新角色信息与权限
+      description: 需 `permission.manage` 权限。内置预设可改名称、描述与默认权限（超级管理员预设不可缩减）；自定义角色可改优先级。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 64 }
+                description: { type: string, maxLength: 256 }
+                priority: { type: integer, minimum: 0, maximum: 99 }
+                permissions:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: 更新成功，返回角色对象（role）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [权限管理]
+      summary: 删除自定义角色
+      description: 需 `permission.manage` 权限。内置预设不可删除；删除后原属该角色的用户自动回退为普通用户预设。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 删除成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /permissions/roles/{id}/reset:
+    post:
+      tags: [权限管理]
+      summary: 将内置预设恢复为出厂默认权限
+      description: 需 `permission.manage` 权限，仅对内置预设角色（user/teacher/admin）生效。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 恢复成功，返回更新后的角色对象（role）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /permissions/users/{userId}:
+    get:
+      tags: [权限管理]
+      summary: 查询指定用户的角色、单用户权限覆盖与最终生效权限
+      description: 需 `permission.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 用户角色、基础权限、覆盖项（grants/denies）与最终生效权限
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [权限管理]
+      summary: 更新指定用户的角色及单用户授予/禁止覆盖
+      description: 需 `permission.manage` 权限。可单独更新角色（`role` 或 `role_id`），或更新 `grants`/`denies` 覆盖数组；同一权限不可同时出现在 `grants` 与 `denies` 中。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, description: "角色 slug（内置预设或自定义角色）" }
+                role_id: { type: integer, description: "角色 ID（与 role 二选一）" }
+                grants:
+                  type: array
+                  items: { type: string }
+                denies:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: 更新成功，返回最新用户角色与生效权限
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ===== MODS & MOD STORE =====
+  /mods/public/ui:
+    get:
+      tags: [Mod 系统]
+      summary: 获取已启用 Mod 的公开导航与 UI 元数据
+      description: 可选认证。按当前用户权限过滤可访问的 Mod 导航栏入口。
+      responses:
+        '200':
+          description: 公开导航项与 UI 元数据
+
+  /mods/events:
+    get:
+      tags: [Mod 系统]
+      summary: 列出可用核心事件目录
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 核心事件名称列表（events）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods:
+    get:
+      tags: [Mod 系统]
+      summary: 列出所有已发现 Mod
+      description: 需 `mod.manage` 权限。返回各 Mod 的启停状态、命名空间、数据表、接口、页面、导航项与钩子摘要。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Mod 列表（mods）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods/upload:
+    post:
+      tags: [Mod 系统]
+      summary: 上传安装 .nmod / .zip 模组包并热重载
+      description: 需 `mod.manage` 权限。单文件上限 16MB，仅允许 `.nmod` 或 `.zip` 扩展名。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: ".nmod 或 .zip 模组包（最大 16MB）"
+      responses:
+        '201':
+          description: 安装成功并已加载
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods/reload:
+    post:
+      tags: [Mod 系统]
+      summary: 热重载 mods/ 目录
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 重载完成，返回当前 Mod 列表
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods/{modId}/meta:
+    get:
+      tags: [Mod 系统]
+      summary: 查询单个 Mod 详情
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: modId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Mod 详情（mod）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mods/{modId}/toggle:
+    put:
+      tags: [Mod 系统]
+      summary: 启用或禁用指定 Mod
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: modId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: 状态已更新
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mods/{modId}/config:
+    put:
+      tags: [Mod 系统]
+      summary: 更新指定 Mod 的独立配置 JSON
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: modId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [config]
+              properties:
+                config:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: 配置已保存并生效
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mods/{modId}:
+    delete:
+      tags: [Mod 系统]
+      summary: 卸载指定 Mod
+      description: 需 `mod.manage` 权限。可选 `drop_tables=1` 同步清理该 Mod 的 `mod_<modId>_*` 命名空间数据表。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: modId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: drop_tables
+          in: query
+          schema: { type: string, enum: ['0', '1', 'true', 'false'] }
+          description: 设为 1 或 true 时同步删除 Mod 数据表
+      responses:
+        '200':
+          description: 卸载成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mods/store/sources:
+    get:
+      tags: [Mod 系统]
+      summary: 列出模组商店源
+      description: 需 `mod.store` 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 商店源列表（sources，含 provider 标识 github/gitee/custom）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Mod 系统]
+      summary: 添加模组商店源
+      description: 需 `mod.manage` 权限。支持 GitHub 仓库/目录链接、Gitee 仓库/目录链接与自定义 `registry.json` HTTPS 地址。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url]
+              properties:
+                name: { type: string, maxLength: 64 }
+                url: { type: string }
+      responses:
+        '201':
+          description: 添加成功（source）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods/store/sources/{id}:
+    put:
+      tags: [Mod 系统]
+      summary: 更新模组商店源
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 64 }
+                url: { type: string }
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: 更新成功（source）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Mod 系统]
+      summary: 删除模组商店源
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 删除成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mods/store/sources/reset:
+    post:
+      tags: [Mod 系统]
+      summary: 恢复官方模组商店源
+      description: 需 `mod.manage` 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 已恢复官方源（sources）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mods/store/catalog:
+    get:
+      tags: [Mod 系统]
+      summary: 浏览模组商店目录
+      description: 需 `mod.store` 权限。拉取并合并所有已启用源的模组索引，支持关键字、分类过滤与强制刷新缓存。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+          description: 搜索关键字
+        - name: category
+          in: query
+          schema: { type: string }
+          description: 分类筛选
+        - name: refresh
+          in: query
+          schema: { type: string, enum: ['0', '1', 'true', 'false'] }
+          description: 设为 1 或 true 时忽略缓存重新拉取
+      responses:
+        '200':
+          description: 模组目录列表与源拉取状态
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: 上游商店源拉取失败
+
+  /mods/store/install:
+    post:
+      tags: [Mod 系统]
+      summary: 从模组商店安装模组
+      description: 需 `mod.store` 权限。下载 `.nmod` 包并校验 SHA-256 后自动安装并启用。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modId]
+              properties:
+                modId: { type: string }
+                sourceId: { type: integer, description: "可选，指定从哪个商店源安装" }
+                refresh: { type: boolean, description: "可选，安装前是否强制刷新目录缓存" }
+      responses:
+        '201':
+          description: 安装并启用成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+
 

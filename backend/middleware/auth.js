@@ -118,6 +118,7 @@ function requiredPatScope(req) {
   if (method === 'POST' && full === '/api/v1/submissions') return 'submit';
   if (/^\/api\/v1\/ide(\/|$)/.test(full) && method !== 'GET') return 'submit';
   if (method === 'POST' && /^\/api\/v1\/exams\/\d+\/submit$/.test(full)) return 'submit';
+  if (method === 'POST' && /^\/api\/v1\/homeworks\/\d+\/questions\/\d+\/submit$/.test(full)) return 'submit';
   return 'write';
 }
 
