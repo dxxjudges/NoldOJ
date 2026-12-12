@@ -127,6 +127,7 @@ describe('私人令牌（HTTP 鉴权与 scope）', () => {
     app.post('/api/v1/submissions', requireAuth, (req, res) => res.json({ ok: true }));
     app.post('/api/v1/ide/run', requireAuth, (req, res) => res.json({ ok: true }));
     app.post('/api/v1/exams/1/submit', requireAuth, (req, res) => res.json({ ok: true }));
+    app.post('/api/v1/homeworks/1/questions/2/submit', requireAuth, (req, res) => res.json({ ok: true }));
     app.post('/api/v1/articles', requireAuth, (req, res) => res.json({ ok: true }));
     app.get('/api/v1/optional', optionalAuth, (req, res) => res.json({ id: req.user ? req.user.id : null }));
 
@@ -176,10 +177,15 @@ describe('私人令牌（HTTP 鉴权与 scope）', () => {
     assert.equal(denied.status, 403);
     assert.match((await denied.json()).message, /submit/);
 
+    const hwDenied = await req('/homeworks/1/questions/2/submit', { method: 'POST', headers: auth(readToken), body: '{}' });
+    assert.equal(hwDenied.status, 403);
+    assert.match((await hwDenied.json()).message, /submit/);
+
     const submitToken = (await createViaHttp({ name: 'submit', expires_in_days: 30, scopes: ['read', 'submit'] })).token;
     assert.equal((await req('/submissions', { method: 'POST', headers: auth(submitToken), body: '{}' })).status, 200);
     assert.equal((await req('/ide/run', { method: 'POST', headers: auth(submitToken), body: '{}' })).status, 200);
     assert.equal((await req('/exams/1/submit', { method: 'POST', headers: auth(submitToken), body: '{}' })).status, 200);
+    assert.equal((await req('/homeworks/1/questions/2/submit', { method: 'POST', headers: auth(submitToken), body: '{}' })).status, 200);
   });
 
   it('write 与 account 分别控制业务写操作和个人资料', async () => {
