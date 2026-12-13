@@ -145,6 +145,89 @@ async function initDB() {
   // 文件 IO 题：程序读写的具体文件名（judge-kernel 以 workDir 为 CWD，判题前写入/判题后读取）
   if (!probCols.includes('input_file')) sqlDb.exec("ALTER TABLE problems ADD COLUMN input_file TEXT DEFAULT ''");
   if (!probCols.includes('output_file')) sqlDb.exec("ALTER TABLE problems ADD COLUMN output_file TEXT DEFAULT ''");
+  // CliJudge 兼容字段：io_mode / 浮点容差 / SPJ 可执行文件 / 答案扩展名 / 交互器 / grader / 生成器
+  const cliProbCols = [
+    ["io_mode", "TEXT DEFAULT 'stdio'"],
+    ['float_abs_tolerance', 'REAL DEFAULT 0'],
+    ['float_rel_tolerance', 'REAL DEFAULT 0'],
+    ['special_judge_exe', "TEXT DEFAULT ''"],
+    ['answer_file_extension', "TEXT DEFAULT 'out'"],
+    ['source_file_name', "TEXT DEFAULT ''"],
+    ['subtask_dependence', "TEXT DEFAULT '{}'"],
+    ['interactor_code', "TEXT DEFAULT ''"],
+    ['interactor_data', "TEXT DEFAULT ''"],
+    ['interactor_name', "TEXT DEFAULT ''"],
+    ['grader_files', "TEXT DEFAULT '{}'"],
+    ['generator_code', "TEXT DEFAULT ''"],
+    ['generator_exe', "TEXT DEFAULT ''"]
+  ];
+  for (const [col, ddl] of cliProbCols) {
+    if (!probCols.includes(col)) sqlDb.exec(`ALTER TABLE problems ADD COLUMN ${col} ${ddl}`);
+  }
+  // problem_type / compare_mode / subtask_mode 的 CHECK 约束无法 ALTER，需重建表。
+  // 触发条件：旧定义里没有 CliJudge 的题型/比较模式/子任务模式取值。
+  const probRow = sqlDb.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='problems'").get();
+  const probSql = probRow ? String(probRow.sql) : '';
+  if (probSql && (!probSql.includes("'answers_only'") || !probSql.includes("'text_line'") || !probSql.includes("'all_or_nothing'"))) {
+    sqlDb.exec('PRAGMA foreign_keys = OFF');
+    try {
+      sqlDb.exec(`CREATE TABLE problems_migrate (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        background TEXT DEFAULT '',
+        input_desc TEXT DEFAULT '',
+        output_desc TEXT DEFAULT '',
+        hint TEXT DEFAULT '',
+        time_limit INTEGER DEFAULT 1000,
+        memory_limit INTEGER DEFAULT 256,
+        problem_type TEXT DEFAULT 'traditional' CHECK(problem_type IN ('traditional','file_io','interactive','interaction','self_interaction','communication','communication_exec','submit_answer','answers_only')),
+        io_mode TEXT DEFAULT 'stdio' CHECK(io_mode IN ('stdio','file')),
+        input_file TEXT DEFAULT '',
+        output_file TEXT DEFAULT '',
+        compare_mode TEXT DEFAULT 'text_strict' CHECK(compare_mode IN ('text_strict','text_relaxed','real_number','spj','text_line','text_no_space','float_abs','float_rel','float_all','spj_lemon','spj_testlib')),
+        real_number_tolerance TEXT DEFAULT '{"absolute":0.001,"relative":0.001}',
+        float_abs_tolerance REAL DEFAULT 0,
+        float_rel_tolerance REAL DEFAULT 0,
+        spj_code TEXT DEFAULT '',
+        special_judge_exe TEXT DEFAULT '',
+        answer_file_extension TEXT DEFAULT 'out',
+        source_file_name TEXT DEFAULT '',
+        subtask_dependence TEXT DEFAULT '{}',
+        interactor_code TEXT DEFAULT '',
+        interactor_data TEXT DEFAULT '',
+        interactor_name TEXT DEFAULT '',
+        grader_files TEXT DEFAULT '{}',
+        generator_code TEXT DEFAULT '',
+        generator_exe TEXT DEFAULT '',
+        allowed_languages TEXT DEFAULT '[]',
+        subtask_mode TEXT DEFAULT 'simple' CHECK(subtask_mode IN ('simple','advanced','group','all_or_nothing')),
+        scoring_script TEXT DEFAULT '',
+        sample_input TEXT DEFAULT '',
+        sample_output TEXT DEFAULT '',
+        difficulty INTEGER DEFAULT 0,
+        is_public INTEGER DEFAULT 1,
+        is_hidden INTEGER DEFAULT 0,
+        visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','groups')),
+        provider TEXT DEFAULT '',
+        created_by INTEGER,
+        exam_id INTEGER,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now')),
+        FOREIGN KEY (created_by) REFERENCES users(id),
+        FOREIGN KEY (exam_id) REFERENCES exams(id) ON DELETE CASCADE
+      )`);
+      const oldProbCols = tableCols('problems');
+      const newProbCols = tableCols('problems_migrate');
+      const pick = newProbCols.filter(c => oldProbCols.includes(c));
+      sqlDb.exec(`INSERT INTO problems_migrate (${pick.join(',')}) SELECT ${pick.join(',')} FROM problems`);
+      sqlDb.exec('DROP TABLE problems');
+      sqlDb.exec('ALTER TABLE problems_migrate RENAME TO problems');
+      logInfo('DB', 'problems table rebuilt with CliJudge problem types / compare modes');
+    } finally {
+      sqlDb.exec('PRAGMA foreign_keys = ON');
+    }
+  }
 
   const artCols = tableCols('articles');
   if (!artCols.includes('provider')) sqlDb.exec("ALTER TABLE articles ADD COLUMN provider TEXT DEFAULT ''");

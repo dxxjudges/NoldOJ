@@ -7,7 +7,10 @@ const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
 const repo = require('../../repositories/problems');
-const { normalizeSamples, normalizeTolerance, normalizeIoFileName, resolveIoFileNames } = require('./helpers');
+const { normalizeSamples, normalizeTolerance, normalizeIoFileName,
+  normalizeProblemType, normalizeCompareMode, normalizeSubtaskMode, resolveIoConfig,
+  normalizeAnswerExt, normalizeEmbeddedCode, normalizeGraderFiles, normalizeExternalExe,
+  normalizeSubtaskDependence, normalizeFloatTolerance } = require('./helpers');
 
 const { sendNotFound } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
@@ -15,8 +18,44 @@ const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 
 const router = express.Router();
 
+// CliJudge 扩展字段归一化（create 全量应用；update 仅应用请求中出现的字段）。
+// 返回 null 表示存在非法值，调用方统一返回 400。
+function normalizeCliFields(body, problemType, ioIn, ioOut) {
+  const compareMode = normalizeCompareMode(body.compare_mode);
+  if (!compareMode) return null;
+  const subtaskMode = normalizeSubtaskMode(body.subtask_mode);
+  if (!subtaskMode) return null;
+  const answerExt = normalizeAnswerExt(body.answer_file_extension);
+  if (answerExt === null) return null;
+  const interactorCode = normalizeEmbeddedCode(body.interactor_code);
+  const generatorCode = normalizeEmbeddedCode(body.generator_code);
+  if (interactorCode === null || generatorCode === null) return null;
+  const graderFiles = normalizeGraderFiles(body.grader_files);
+  if (graderFiles === null) return null;
+  const dependence = normalizeSubtaskDependence(body.subtask_dependence);
+  if (dependence === null) return null;
+  const absTol = normalizeFloatTolerance(body.float_abs_tolerance);
+  const relTol = normalizeFloatTolerance(body.float_rel_tolerance);
+  if (absTol === null || relTol === null) return null;
+  const externals = {};
+  for (const key of ['special_judge_exe', 'interactor_data', 'generator_exe']) {
+    const v = normalizeExternalExe(body[key], config.problemsDir);
+    if (v === null) return null;
+    externals[key] = v;
+  }
+  const sourceName = normalizeIoFileName(body.source_file_name);
+  const interactorName = normalizeIoFileName(body.interactor_name);
+  if (sourceName === null || interactorName === null) return null;
+  return {
+    compareMode, subtaskMode, answerExt, interactorCode, generatorCode, graderFiles,
+    dependence, absTol, relTol, externals,
+    sourceName: sourceName || '', interactorName: interactorName || '',
+    io: resolveIoConfig(problemType, body.io_mode, ioIn, ioOut)
+  };
+}
+
 router.post('/', requireAuth, requirePermission('problem.create'), (req, res) => {
-  const { title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, sample_input, sample_output, subtask_mode, difficulty, is_hidden } = req.body;
+  const { title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, real_number_tolerance, spj_code, allowed_languages, is_public, provider, sample_input, sample_output, difficulty, is_hidden } = req.body;
   if (!title) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Title is required.' });
   }
@@ -38,13 +77,20 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'samples 必须为 [{input,output,note}] 数组。' });
   }
   const first = samples && samples[0] ? samples[0] : null;
-  // 文件 IO：file_io 题必须带可写的纯文件名（缺省 in.txt / out.txt），其它题型清空
+  const pType = normalizeProblemType(problem_type);
+  if (!pType) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'problem_type 非法。' });
+  }
+  // 文件 IO：file_io / self_interaction 必须带可写的纯文件名（缺省 in.txt / out.txt），其它题型按 io_mode 归一化
   const ioIn = normalizeIoFileName(input_file);
   const ioOut = normalizeIoFileName(output_file);
   if (ioIn === null || ioOut === null) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'input_file / output_file 必须是纯文件名（仅字母、数字、点、下划线、短横线，最长 64 字符）。' });
   }
-  const ioFiles = resolveIoFileNames(problem_type || 'traditional', ioIn, ioOut);
+  const cli = normalizeCliFields(req.body, pType, ioIn, ioOut);
+  if (!cli) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '题目扩展字段非法（比较方式/子任务模式/容差/交互器/生成器/grader 或外部可执行文件路径）。' });
+  }
   repo.insertProblem({
     id: newId,
     title,
@@ -55,19 +101,32 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
     hint: hint || '',
     time_limit: time_limit || 1000,
     memory_limit: memory_limit || 256,
-    problem_type: problem_type || 'traditional',
-    input_file: ioFiles.input_file,
-    output_file: ioFiles.output_file,
-    compare_mode: compare_mode || 'text_strict',
+    problem_type: pType,
+    io_mode: cli.io.io_mode,
+    input_file: cli.io.input_file,
+    output_file: cli.io.output_file,
+    compare_mode: cli.compareMode,
     real_number_tolerance: JSON.stringify(newTolerance || { absolute: 0.001, relative: 0.001 }),
+    float_abs_tolerance: cli.absTol,
+    float_rel_tolerance: cli.relTol,
     spj_code: spj_code || '',
+    special_judge_exe: cli.externals.special_judge_exe,
+    answer_file_extension: cli.answerExt,
+    source_file_name: cli.sourceName,
+    subtask_dependence: cli.dependence,
+    interactor_code: cli.interactorCode,
+    interactor_data: cli.externals.interactor_data,
+    interactor_name: cli.interactorName,
+    grader_files: cli.graderFiles,
+    generator_code: cli.generatorCode,
+    generator_exe: cli.externals.generator_exe,
     allowed_languages: JSON.stringify(allowed_languages || []),
     is_public: is_public !== undefined ? (is_public ? 1 : 0) : 1,
     provider: provider || '',
     created_by: req.user.id,
     sample_input: first ? first.input : (sample_input || ''),
     sample_output: first ? first.output : (sample_output || ''),
-    subtask_mode: subtask_mode || 'simple',
+    subtask_mode: cli.subtaskMode,
     difficulty: difficulty !== undefined ? parseInt(difficulty) || 0 : 0,
     is_hidden: is_hidden !== undefined ? (is_hidden ? 1 : 0) : 0
   });
@@ -91,7 +150,7 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
     return res.status(400).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'Cannot edit a problem that is part of a contest.' });
   }
 
-  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'input_file', 'output_file', 'compare_mode', 'real_number_tolerance', 'spj_code', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden'];
+  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'io_mode', 'input_file', 'output_file', 'compare_mode', 'real_number_tolerance', 'float_abs_tolerance', 'float_rel_tolerance', 'spj_code', 'special_judge_exe', 'answer_file_extension', 'source_file_name', 'subtask_dependence', 'interactor_code', 'interactor_data', 'interactor_name', 'grader_files', 'generator_code', 'generator_exe', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden'];
   // 防御纵深：列名仅允许合法标识符，杜绝任何注入 SQL SET 子句的可能
   for (const field of fields) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(field)) {
@@ -124,17 +183,51 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
       && normalizeTolerance(req.body.real_number_tolerance) === null) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'real_number_tolerance 必须是 {absolute, relative} 且为 0~1e9 的有限数值。' });
   }
-  // 文件 IO：题型或文件名变更时统一归一化（file_io 缺省 in.txt/out.txt，其它题型清空）
-  if (req.body.problem_type !== undefined || req.body.input_file !== undefined || req.body.output_file !== undefined) {
-    const effectiveType = req.body.problem_type !== undefined ? req.body.problem_type : problem.problem_type;
+  // 文件 IO / 扩展字段：题型、io_mode、文件名或任一 CliJudge 字段变化时统一归一化
+  const CLI_KEYS = ['io_mode', 'answer_file_extension', 'source_file_name', 'subtask_dependence', 'interactor_code', 'interactor_data', 'interactor_name', 'grader_files', 'generator_code', 'generator_exe', 'special_judge_exe', 'float_abs_tolerance', 'float_rel_tolerance'];
+  const touchesCli = CLI_KEYS.some(k => req.body[k] !== undefined)
+    || req.body.problem_type !== undefined || req.body.input_file !== undefined
+    || req.body.output_file !== undefined || req.body.compare_mode !== undefined
+    || req.body.subtask_mode !== undefined;
+  if (touchesCli) {
+    const effectiveType = req.body.problem_type !== undefined
+      ? normalizeProblemType(req.body.problem_type)
+      : problem.problem_type;
+    if (!effectiveType) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'problem_type 非法。' });
+    }
     const ioIn = normalizeIoFileName(req.body.input_file !== undefined ? req.body.input_file : problem.input_file);
     const ioOut = normalizeIoFileName(req.body.output_file !== undefined ? req.body.output_file : problem.output_file);
     if (ioIn === null || ioOut === null) {
       return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'input_file / output_file 必须是纯文件名（仅字母、数字、点、下划线、短横线，最长 64 字符）。' });
     }
-    const ioFiles = resolveIoFileNames(effectiveType, ioIn, ioOut);
-    req.body.input_file = ioFiles.input_file;
-    req.body.output_file = ioFiles.output_file;
+    const body = { ...req.body };
+    for (const key of CLI_KEYS) if (body[key] === undefined) body[key] = problem[key];
+    body.compare_mode = req.body.compare_mode !== undefined ? req.body.compare_mode : problem.compare_mode;
+    body.subtask_mode = req.body.subtask_mode !== undefined ? req.body.subtask_mode : problem.subtask_mode;
+    body.io_mode = req.body.io_mode !== undefined ? req.body.io_mode : problem.io_mode;
+    const cli = normalizeCliFields(body, effectiveType, ioIn, ioOut);
+    if (!cli) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '题目扩展字段非法（比较方式/子任务模式/容差/交互器/生成器/grader 或外部可执行文件路径）。' });
+    }
+    req.body.problem_type = effectiveType;
+    req.body.io_mode = cli.io.io_mode;
+    req.body.input_file = cli.io.input_file;
+    req.body.output_file = cli.io.output_file;
+    req.body.compare_mode = cli.compareMode;
+    req.body.subtask_mode = cli.subtaskMode;
+    req.body.answer_file_extension = cli.answerExt;
+    req.body.source_file_name = cli.sourceName;
+    req.body.interactor_name = cli.interactorName;
+    req.body.subtask_dependence = cli.dependence;
+    req.body.interactor_code = cli.interactorCode;
+    req.body.generator_code = cli.generatorCode;
+    req.body.grader_files = cli.graderFiles;
+    req.body.special_judge_exe = cli.externals.special_judge_exe;
+    req.body.interactor_data = cli.externals.interactor_data;
+    req.body.generator_exe = cli.externals.generator_exe;
+    req.body.float_abs_tolerance = cli.absTol;
+    req.body.float_rel_tolerance = cli.relTol;
   }
   const u = buildUpdates(fields.map(f => ({ key: f, value: req.body[f], transform: v => transformValue(f, v) })), { touchUpdatedAt: true });
   if (u.count === 0 && req.body.samples === undefined) {

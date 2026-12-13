@@ -64,9 +64,11 @@
               <select id="pType" onchange="syncIoOptions(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
                 <option value="traditional">传统题</option>
                 <option value="file_io">文件IO</option>
-                <option value="interactive">交互题</option>
-                <option value="communication">通信题</option>
-                <option value="submit_answer">提交答案</option>
+                <option value="interaction">交互题</option>
+                <option value="self_interaction">自交互题</option>
+                <option value="communication">通信题（合并编译）</option>
+                <option value="communication_exec">通信题（grader 主进程）</option>
+                <option value="answers_only">提交答案</option>
               </select>
             </div>
             <div>
@@ -82,7 +84,12 @@
               <select id="pCompare" onchange="syncCompareOptions(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
                 <option value="text_strict">严格比对</option>
                 <option value="text_relaxed">宽松比对</option>
-                <option value="real_number">浮点容差</option>
+                <option value="text_line">逐行比对 (text_line)</option>
+                <option value="text_no_space">忽略空白 (text_no_space)</option>
+                <option value="real_number">浮点容差（旧）</option>
+                <option value="float_abs">绝对误差 (float_abs)</option>
+                <option value="float_rel">相对误差 (float_rel)</option>
+                <option value="float_all">综合误差 (float_all)</option>
                 <option value="spj">Special Judge</option>
               </select>
             </div>
@@ -135,6 +142,40 @@
           <div id="spjBox" class="hidden p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <label for="pSpjCode" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Special Judge 校验脚本 (JavaScript)</label>
             <textarea id="pSpjCode" rows="5" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-xs dark:bg-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="// 可访问 input, output, answer，返回 true / false 或 { score, message }"></textarea>
+          </div>
+
+          <!-- 题型扩展配置（CliJudge 兼容：交互器 / 生成器 / grader / 答案扩展名） -->
+          <div id="typeExtraBox" class="hidden space-y-3 p-3.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div id="ioModeWrap" class="hidden">
+                <label for="pIoMode" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">IO 模式</label>
+                <select id="pIoMode" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+                  <option value="stdio">标准输入输出 (stdio)</option>
+                  <option value="file">文件读写 (file)</option>
+                </select>
+              </div>
+              <div id="answerExtWrap" class="hidden">
+                <label for="pAnswerExt" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">答案文件扩展名</label>
+                <input id="pAnswerExt" value="out" placeholder="out" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+              </div>
+              <div id="sourceNameWrap" class="hidden">
+                <label for="pSourceName" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">选手可执行文件名</label>
+                <input id="pSourceName" placeholder="Main" class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-800 dark:text-white">
+              </div>
+            </div>
+            <div id="interactorWrap" class="hidden">
+              <label for="pInteractorCode" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">交互器源码（C++，作为对端进程与选手双向通信）</label>
+              <textarea id="pInteractorCode" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-xs dark:bg-gray-900 dark:text-white" placeholder="// 支持 testlib 风格：向 stderr 输出 verdict ... / score ..."></textarea>
+            </div>
+            <div id="generatorWrap" class="hidden">
+              <label for="pGeneratorCode" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">测试点生成器源码（C++，以测试点号作为参数，向工作目录写 data.in / data.out）</label>
+              <textarea id="pGeneratorCode" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-xs dark:bg-gray-900 dark:text-white" placeholder="// argv[1] = 测试点编号"></textarea>
+            </div>
+            <div id="graderWrap" class="hidden">
+              <label for="pGraderFiles" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">grader 源码（JSON 对象：{ "文件名": "源码内容" }）</label>
+              <textarea id="pGraderFiles" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-xs dark:bg-gray-900 dark:text-white" placeholder='{ "grader.cpp": "..." }'></textarea>
+              <p class="text-xs text-gray-400 mt-1">communication 会与选手源码合并编译；communication_exec 以 grader.* 为主进程。</p>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
@@ -280,13 +321,15 @@
 
     function syncCompareOptions() {
       const mode = document.getElementById('pCompare').value;
-      document.getElementById('realNumberBox').classList.toggle('hidden', mode !== 'real_number');
-      document.getElementById('spjBox').classList.toggle('hidden', mode !== 'spj');
+      const isFloat = mode === 'real_number' || mode === 'float_abs' || mode === 'float_rel' || mode === 'float_all';
+      document.getElementById('realNumberBox').classList.toggle('hidden', !isFloat);
+      document.getElementById('spjBox').classList.toggle('hidden', !mode.startsWith('spj'));
     }
 
-    // 文件 IO 题才显示文件名配置
+    // 按题型显示扩展配置（文件 IO / 答案扩展名 / 交互器 / 生成器 / grader）
     function syncIoOptions() {
-      const isFileIo = document.getElementById('pType').value === 'file_io';
+      const type = document.getElementById('pType').value;
+      const isFileIo = type === 'file_io' || type === 'self_interaction';
       document.getElementById('fileIoBox').classList.toggle('hidden', !isFileIo);
       if (isFileIo) {
         const inEl = document.getElementById('pInputFile');
@@ -294,6 +337,16 @@
         if (!inEl.value.trim()) inEl.value = 'in.txt';
         if (!outEl.value.trim()) outEl.value = 'out.txt';
       }
+      const show = (id, cond) => document.getElementById(id).classList.toggle('hidden', !cond);
+      show('ioModeWrap', !isFileIo);
+      show('answerExtWrap', type === 'answers_only');
+      show('sourceNameWrap', type === 'communication_exec');
+      show('interactorWrap', type === 'interaction');
+      show('generatorWrap', type !== 'answers_only' && type !== 'interaction');
+      show('graderWrap', type === 'communication' || type === 'communication_exec' || type === 'interaction');
+      const anyVisible = !isFileIo || type === 'answers_only' || type === 'communication_exec'
+        || type === 'interaction' || type === 'communication';
+      document.getElementById('typeExtraBox').classList.toggle('hidden', !anyVisible);
     }
 
     function collectSamples() {
@@ -384,9 +437,9 @@
       if (!body) return;
       const title = document.getElementById('pTitle').value.trim() || '（未填写题目标题）';
       const type = document.getElementById('pType').value;
-      const typeMap = { traditional: '传统题', file_io: '文件IO', interactive: '交互题', communication: '通信题', submit_answer: '提交答案' };
+      const typeMap = { traditional: '传统题', file_io: '文件IO', interaction: '交互题', self_interaction: '自交互题', communication: '通信题（合并编译）', communication_exec: '通信题（grader 主进程）', answers_only: '提交答案', interactive: '交互题', submit_answer: '提交答案' };
       const cmp = document.getElementById('pCompare').value;
-      const cmpMap = { text_strict: '严格比对', text_relaxed: '宽松比对', real_number: '浮点容差', spj: 'Special Judge' };
+      const cmpMap = { text_strict: '严格比对', text_relaxed: '宽松比对', text_line: '逐行比对', text_no_space: '忽略空白', real_number: '浮点容差', float_abs: '绝对误差', float_rel: '相对误差', float_all: '综合误差', spj: 'Special Judge', spj_lemon: 'Special Judge', spj_testlib: 'Special Judge' };
       const diff = parseInt(document.getElementById('pDifficulty').value, 10) || 0;
       const diffLabels = ['入门', '简单', '普通', '中等', '较难', '困难'];
       const tl = document.getElementById('pTimeLimit').value || '1000';
@@ -529,6 +582,12 @@
         time_limit: parseInt(document.getElementById('pTimeLimit').value, 10) || 1000,
         memory_limit: parseInt(document.getElementById('pMemLimit').value, 10) || 256,
         compare_mode: compareMode,
+        io_mode: document.getElementById('pIoMode').value,
+        answer_file_extension: document.getElementById('pAnswerExt').value.trim() || 'out',
+        source_file_name: document.getElementById('pSourceName').value.trim(),
+        interactor_code: document.getElementById('pInteractorCode').value,
+        generator_code: document.getElementById('pGeneratorCode').value,
+        grader_files: document.getElementById('pGraderFiles').value.trim() || '{}',
         subtask_mode: document.getElementById('pSubtask').value,
         provider: document.getElementById('pProvider').value.trim(),
         samples: collectSamples(),
@@ -542,6 +601,10 @@
           absolute: Number(document.getElementById('pTolAbs').value) || 0.001,
           relative: Number(document.getElementById('pTolRel').value) || 0.001
         };
+      }
+      if (compareMode === 'float_abs' || compareMode === 'float_rel' || compareMode === 'float_all') {
+        payload.float_abs_tolerance = Number(document.getElementById('pTolAbs').value) || 0;
+        payload.float_rel_tolerance = Number(document.getElementById('pTolRel').value) || 0;
       }
       if (compareMode === 'spj') {
         payload.spj_code = document.getElementById('pSpjCode').value;
@@ -623,6 +686,17 @@
           document.getElementById('pOutput').value = p.output_desc || '';
           document.getElementById('pHint').value = p.hint || '';
           document.getElementById('pSpjCode').value = p.spj_code || '';
+          document.getElementById('pIoMode').value = p.io_mode || 'stdio';
+          document.getElementById('pAnswerExt').value = p.answer_file_extension || 'out';
+          document.getElementById('pSourceName').value = p.source_file_name || '';
+          document.getElementById('pInteractorCode').value = p.interactor_code || '';
+          document.getElementById('pGeneratorCode').value = p.generator_code || '';
+          try {
+            const gf = typeof p.grader_files === 'string' ? JSON.parse(p.grader_files || '{}') : (p.grader_files || {});
+            document.getElementById('pGraderFiles').value = Object.keys(gf).length ? JSON.stringify(gf, null, 2) : '';
+          } catch { document.getElementById('pGraderFiles').value = ''; }
+          if (p.float_abs_tolerance !== undefined) document.getElementById('pTolAbs').value = p.float_abs_tolerance;
+          if (p.float_rel_tolerance !== undefined) document.getElementById('pTolRel').value = p.float_rel_tolerance;
 
           try {
             const tol = typeof p.real_number_tolerance === 'string'

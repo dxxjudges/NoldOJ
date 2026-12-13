@@ -275,7 +275,7 @@ function resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows) {
   return { execFile, execArgs };
 }
 
-function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows) {
+function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, extra) {
   return new Promise((resolve, reject) => {
     const kernelBin = getKernelBinaryPath();
     if (!kernelBin) {
@@ -283,8 +283,8 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
     }
 
     const resolvedCmd = resolveRunCommand(workDir, srcFile, exeFile, lang, isWindows);
-    let execFile = resolvedCmd.execFile;
-    const execArgs = [...resolvedCmd.execArgs];
+    let execFile = (extra && extra.exePath) ? extra.exePath : resolvedCmd.execFile;
+    const execArgs = (extra && Array.isArray(extra.args)) ? [...extra.args] : [...resolvedCmd.execArgs];
     const maxProcs = config.sandbox.maxProcesses || 64;
     const outputLimitBytes = config.sandbox.maxOutputSize || (16 * 1024 * 1024);
     const requestedMemMb = Math.max(1, Number(memoryLimitMb) || 256);
@@ -320,6 +320,16 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
       outputLimitBytes,
       trusted: false
     };
+    // CliJudge 题型扩展：交互器 / 自交互 / checker / 可信运行（grader）
+    if (extra) {
+      if (extra.interactor) req.interactor = extra.interactor;
+      if (extra.selfInteraction) req.selfInteraction = extra.selfInteraction;
+      if (extra.checker) req.checker = extra.checker;
+      if (extra.env) req.env = extra.env;
+      if (extra.maxProcesses) req.maxProcesses = extra.maxProcesses;
+      if (extra.outputLimitBytes) req.outputLimitBytes = extra.outputLimitBytes;
+      if (extra.trusted) req.trusted = true;
+    }
 
     const startTime = Date.now();
     // Windows 下 Node.js 24 在 Low IL 令牌下初始化系统 DLL 会报 0xC0000142 (STATUS_DLL_INIT_FAILED)。
@@ -428,13 +438,25 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
       const outputExceeded = rawSignal === 'OUTPUT_LIMIT' || !!res.stdoutTruncated || !!res.stderrTruncated;
       const signal = outputExceeded ? 'OUTPUT_LIMIT' : (oomByPeak ? 'MEMORY_LIMIT' : rawSignal);
 
+      const decodeSide = (side) => side ? ({
+        exitCode: typeof side.exitCode === 'number' ? side.exitCode : -1,
+        signal: (!side.signal || side.signal === 'null') ? null : side.signal,
+        timeMs: typeof side.timeMs === 'number' ? side.timeMs : 0,
+        memoryKB: typeof side.memoryKB === 'number' ? side.memoryKB : 0,
+        stdout: Buffer.from(side.stdout || '', 'base64').toString('utf8'),
+        stderr: Buffer.from(side.stderr || '', 'base64').toString('utf8')
+      }) : null;
+
       doneResolve({
         stdout,
         stderr,
         exitCode: typeof res.exitCode === 'number' ? res.exitCode : -1,
         timeUsed: typeof res.timeMs === 'number' ? res.timeMs : (Date.now() - startTime),
         memoryUsed,
-        signal
+        signal,
+        peer: decodeSide(res.peer),
+        checker: decodeSide(res.checker),
+        pairMode: res.pairMode || null
       });
     });
   });
@@ -684,9 +706,9 @@ function runCodeLegacy(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memo
 // 默认 fail-closed: 两者均不可用时拒绝判题，不静默回退裸跑。
 // 本地开发确需裸跑时显式设 NoldOJ_ALLOW_NO_SANDBOX=1（不安全）。
 const allowNoSandbox = process.env.NoldOJ_ALLOW_NO_SANDBOX === '1';
-function runCode(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, problemType) {
+function runCode(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, problemType, extra) {
   if (getKernelBinaryPath()) {
-    return runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows);
+    return runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, extra);
   }
   if (hasSandboxRunner && isWindows) {
     return runCodeSandboxed(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb, isWindows, problemType === 'file_io');
@@ -756,10 +778,29 @@ function cleanupOrphanProcesses() {
   }
 }
 
+// ── CliJudge 附属组件编译 ───────────────────────────────────
+// 交互器 / 生成器 / grader / communication 合并编译都要求 C++ 工具链，
+// 与 C++ 判题共用同一台编译环境；失败信息原样返回给调用方。
+function compileCppSources(sources, workDir, exeName, withPthread) {
+  const isWindows = process.platform === 'win32';
+  const actualExe = path.join(workDir, exeName + (isWindows ? '.exe' : ''));
+  const args = ['-O2', '-Wall', '-std=c++17'];
+  if (withPthread) args.push('-pthread');
+  args.push('-o', actualExe, ...sources);
+  try {
+    const r = spawnSync('g++', args, { cwd: workDir, timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+    if (r.status === 0) return { success: true, output: String(r.stdout || ''), exePath: actualExe };
+    return { success: false, output: String(r.stderr || r.stdout || 'Compilation failed'), exePath: actualExe };
+  } catch (err) {
+    return { success: false, output: String(err.message || 'Compilation failed'), exePath: actualExe };
+  }
+}
+
 module.exports = {
   prepareWorkDir,
   prepareWorkDirMulti,
   compile,
+  compileCppSources,
   runCode,
   cleanupWorkDir,
   loadLanguageConfig,

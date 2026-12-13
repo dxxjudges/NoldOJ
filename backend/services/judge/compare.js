@@ -20,6 +20,57 @@ function compareTextRelaxed(expected, actual) {
   return normalize(expected) === normalize(actual);
 }
 
+// ── CliJudge 对齐的比较方式 ─────────────────────────────────
+// CliJudge: text_strict 统一 CRLF；text_line 逐行去行末空白；
+// text_no_space 按空白切 token；float_* 按容差逐 token 比较。
+function splitLinesTrim(s) {
+  const lines = String(s).split('\n').map(line => line.replace(/[ \t\r]+$/, ''));
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+function compareTextLine(expected, actual) {
+  const e = splitLinesTrim(expected);
+  const a = splitLinesTrim(actual);
+  const n = Math.min(e.length, a.length);
+  for (let i = 0; i < n; i++) if (e[i] !== a[i]) return false;
+  return e.length === a.length;
+}
+
+function tokenize(s) {
+  return String(s).split(/[ \t\r\n]+/).filter(Boolean);
+}
+
+function compareTextNoSpace(expected, actual) {
+  const e = tokenize(expected);
+  const a = tokenize(actual);
+  if (e.length !== a.length) return false;
+  for (let i = 0; i < e.length; i++) if (e[i] !== a[i]) return false;
+  return true;
+}
+
+function compareFloatCli(expected, actual, mode, absTol, relTol) {
+  const e = tokenize(expected);
+  const a = tokenize(actual);
+  if (e.length !== a.length) return false;
+  for (let i = 0; i < e.length; i++) {
+    const ev = Number(e[i]);
+    const av = Number(a[i]);
+    if (!isFinite(ev) || !isFinite(av)) {
+      // NaN/Inf 必须同型；非数字 token 退回字符串严格比较
+      if (e[i] !== a[i]) return false;
+      continue;
+    }
+    const diff = Math.abs(ev - av);
+    let bad;
+    if (mode === 'float_abs') bad = diff > (absTol > 0 ? absTol : 1e-6);
+    else if (mode === 'float_rel') bad = diff > (relTol > 0 ? relTol : 1e-6) * Math.abs(ev);
+    else bad = diff > (absTol > 0 ? absTol : 1e-6) && diff > (relTol > 0 ? relTol : 1e-6) * Math.abs(ev);
+    if (bad) return false;
+  }
+  return true;
+}
+
 function compareRealNumber(expected, actual, tolerance) {
   const expectedLines = expected.trim().split(/\s+/);
   const actualLines = actual.trim().split(/\s+/);
@@ -44,6 +95,13 @@ function compareRealNumber(expected, actual, tolerance) {
 function compareOutputSync(expected, actual, problem) {
   const mode = problem.compare_mode;
   if (mode === 'text_relaxed') return { ok: compareTextRelaxed(expected, actual), checkerError: null };
+  if (mode === 'text_line') return { ok: compareTextLine(expected, actual), checkerError: null };
+  if (mode === 'text_no_space') return { ok: compareTextNoSpace(expected, actual), checkerError: null };
+  if (mode === 'float_abs' || mode === 'float_rel' || mode === 'float_all') {
+    const absTol = Number(problem.float_abs_tolerance) || 0;
+    const relTol = Number(problem.float_rel_tolerance) || 0;
+    return { ok: compareFloatCli(expected, actual, mode, absTol, relTol), checkerError: null };
+  }
   if (mode === 'real_number') {
     let tolerance = { absolute: 0.001, relative: 0.001 };
     if (problem.real_number_tolerance !== undefined && problem.real_number_tolerance !== null && problem.real_number_tolerance !== '') {
@@ -63,7 +121,7 @@ function compareOutputSync(expected, actual, problem) {
 }
 
 async function compareOutputEx(expected, actual, problem) {
-  if (problem.compare_mode === 'spj') {
+  if (problem.compare_mode === 'spj' || problem.compare_mode === 'spj_lemon' || problem.compare_mode === 'spj_testlib') {
     const r = await runSPJEx(problem.spj_code, expected, actual);
     if (r.error) return { ok: false, checkerError: r.error };
     return { ok: r.pass, checkerError: null };
@@ -73,7 +131,7 @@ async function compareOutputEx(expected, actual, problem) {
 
 // 对外保持原签名：非 SPJ 模式同步返回布尔（现有单测与调用方依赖这一点），SPJ 返回 Promise
 function compareOutput(expected, actual, problem) {
-  if (problem.compare_mode === 'spj') {
+  if (problem.compare_mode === 'spj' || problem.compare_mode === 'spj_lemon' || problem.compare_mode === 'spj_testlib') {
     return compareOutputEx(expected, actual, problem).then(r => r.ok);
   }
   return compareOutputSync(expected, actual, problem).ok;

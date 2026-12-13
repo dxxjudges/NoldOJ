@@ -13,7 +13,10 @@ const { createRateLimit } = require('../../middleware/ratelimit');
 const config = require('../../config/config');
 const { aiEnabled, aiChatJSON } = require('../../services/aiClient');
 const repo = require('../../repositories/problems');
-const { upload, normalizeSamples, normalizeTolerance, safeReadFile, normalizeIoFileName, resolveIoFileNames } = require('./helpers');
+const { upload, normalizeSamples, normalizeTolerance, normalizeIoFileName,
+  normalizeProblemType, normalizeCompareMode, normalizeSubtaskMode, resolveIoConfig,
+  normalizeAnswerExt, normalizeEmbeddedCode, normalizeGraderFiles,
+  normalizeSubtaskDependence, normalizeFloatTolerance } = require('./helpers');
 const { logError } = require('../../utils/logger');
 
 // R9-3: 查重任务创建限流（每分钟最多 10 次），防并发堆积耗尽 CPU
@@ -133,9 +136,35 @@ router.post('/:id/ai-testdata', requireAuth, requirePermission('problem.testdata
   }
 });
 
+// ── CliJudge 导入导出兼容 ───────────────────────────────────
+// 导出时把 NoldOJ 的旧别名映射成 CliJudge 的规范取值，保证导出的包可被 CliJudge 直接导入。
+function exportProblemType(p) {
+  if (p.problem_type === 'submit_answer') return 'answers_only';
+  if (p.problem_type === 'interactive') return 'interaction';
+  if (p.problem_type === 'file_io') return 'traditional';
+  return p.problem_type || 'traditional';
+}
+
+function exportCompareMode(p) {
+  if (p.compare_mode === 'text_relaxed') return 'text_line';
+  if (p.compare_mode === 'real_number') return 'float_all';
+  return p.compare_mode || 'text_strict';
+}
+
+function exportIoMode(p) {
+  return (p.problem_type === 'file_io' || p.io_mode === 'file') ? 'file' : 'stdio';
+}
+
+function parseJson(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch { return fallback; }
+}
+
 // 功能14：导出题目（JSON/ZIP，teacher+）
 // GET /api/v1/problems/:id/export?format=json|zip
-// 返回完整题目数据（含测试点/标签/分组），zip 模式附带 .in/.out 文件供重新导入
+// 导出结构以 CliJudge 为准：{version, exported_at, problem, test_cases}；
+// ZIP 额外提供 testdata/case_N.in|.out 并把测试点改成文件引用。
 router.get('/:id/export', requireAuth, requirePermission('problem.export'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
@@ -143,55 +172,89 @@ router.get('/:id/export', requireAuth, requirePermission('problem.export'), (req
   }
   const format = (req.query.format || 'zip').toLowerCase();
 
-  const testCases = repo.listTestCases(problem.id);
+  const testCases = repo.listTestCasesWithGroups(problem.id);
   const testGroups = repo.listTestGroups(problem.id);
   const tags = repo.listProblemTagNames(problem.id);
   const categories = repo.listProblemCategoryNames(problem.id);
 
+  const tolerance = parseJson(problem.real_number_tolerance, { absolute: 0.001, relative: 0.001 });
+  const floatAbs = Number(problem.float_abs_tolerance) || Number(tolerance.absolute) || 0;
+  const floatRel = Number(problem.float_rel_tolerance) || Number(tolerance.relative) || 0;
+
+  const problemOut = {
+    title: problem.title,
+    description: problem.description,
+    background: problem.background || '',
+    input_desc: problem.input_desc,
+    output_desc: problem.output_desc,
+    hint: problem.hint,
+    time_limit: problem.time_limit,
+    memory_limit: problem.memory_limit,
+    is_public: !!problem.is_public,
+    is_hidden: !!problem.is_hidden,
+    sample_input: problem.sample_input,
+    sample_output: problem.sample_output,
+    subtask_mode: problem.subtask_mode || 'simple',
+    problem_type: exportProblemType(problem),
+    compare_mode: exportCompareMode(problem),
+    io_mode: exportIoMode(problem),
+    input_file: problem.input_file || '',
+    output_file: problem.output_file || '',
+    float_abs_tolerance: floatAbs,
+    float_rel_tolerance: floatRel,
+    spj_code: problem.spj_code || '',
+    special_judge_exe: problem.special_judge_exe || '',
+    answer_file_extension: problem.answer_file_extension || 'out',
+    source_file_name: problem.source_file_name || '',
+    subtask_dependence: parseJson(problem.subtask_dependence, {}),
+    interactor_code: problem.interactor_code || '',
+    interactor_data: problem.interactor_data || '',
+    interactor_name: problem.interactor_name || '',
+    grader_files: parseJson(problem.grader_files, {}),
+    generator_code: problem.generator_code || '',
+    generator_exe: problem.generator_exe || '',
+    allowed_languages: parseJson(problem.allowed_languages, []),
+    // NoldOJ 扩展字段（CliJudge 会原样保留，不影响其判题）
+    real_number_tolerance: tolerance,
+    scoring_script: problem.scoring_script || '',
+    provider: problem.provider || '',
+    difficulty: problem.difficulty || 0,
+    samples: repo.getSamples(problem.id)
+  };
+
+  const problemDir = path.join(config.problemsDir, String(problem.id));
+  // 测试点数据可能以内联文本或磁盘文件（input_file/output_file）形式存在，导出时统一内联
+  const readCaseData = (filePath) => {
+    if (!filePath) return '';
+    const root = path.resolve(config.problemsDir);
+    const resolved = path.isAbsolute(filePath) ? path.normalize(filePath) : path.resolve(problemDir, filePath);
+    if (resolved !== root && !resolved.startsWith(root + path.sep)) return '';
+    try { return fs.readFileSync(resolved, 'utf8'); } catch { return ''; }
+  };
+
+  const casesOut = testCases.map((tc, i) => {
+    const sortOrder = tc.sort_order || (i + 1);
+    return {
+      name: `case_${sortOrder}`,
+      input_data: tc.input_data || readCaseData(tc.input_file),
+      output_data: tc.output_data || readCaseData(tc.output_file),
+      score: Number(tc.score) || 0,
+      time_limit: tc.time_limit || problem.time_limit,
+      memory_limit: tc.memory_limit || problem.memory_limit,
+      sort_order: sortOrder,
+      subtask_id: Number(tc.subtask_id) || 1
+    };
+  });
+
   const bundle = {
     version: 1,
-    exported_at: new Date().toISOString(),
-    problem: {
-      title: problem.title,
-      description: problem.description,
-      background: problem.background || '',
-      input_desc: problem.input_desc,
-      output_desc: problem.output_desc,
-      hint: problem.hint,
-      time_limit: problem.time_limit,
-      memory_limit: problem.memory_limit,
-      problem_type: problem.problem_type,
-      input_file: problem.input_file || '',
-      output_file: problem.output_file || '',
-      compare_mode: problem.compare_mode,
-      real_number_tolerance: problem.real_number_tolerance ? JSON.parse(problem.real_number_tolerance) : { absolute: 0.001, relative: 0.001 },
-      spj_code: problem.spj_code,
-      scoring_script: problem.scoring_script,
-      allowed_languages: problem.allowed_languages ? JSON.parse(problem.allowed_languages) : [],
-      is_public: !!problem.is_public,
-      is_hidden: !!problem.is_hidden,
-      provider: problem.provider,
-      sample_input: problem.sample_input,
-      sample_output: problem.sample_output,
-      samples: repo.getSamples(problem.id),
-      subtask_mode: problem.subtask_mode,
-      difficulty: problem.difficulty
-    },
-    tags,
-    categories,
+    exported_at: new Date().toISOString().replace(/\.\d{3}Z$/, ''),
+    problem: problemOut,
+    test_cases: casesOut,
+    // NoldOJ 扩展：分组/标签/分类（CliJudge 忽略未知顶层字段）
     test_groups: testGroups,
-    test_cases: testCases.map(tc => ({
-      name: `case_${tc.sort_order || tc.id}`,
-      input_data: tc.input_data,
-      output_data: tc.output_data,
-      input_file: tc.input_file && !path.isAbsolute(tc.input_file) ? tc.input_file : '',
-      output_file: tc.output_file && !path.isAbsolute(tc.output_file) ? tc.output_file : '',
-      score: tc.score,
-      time_limit: tc.time_limit,
-      memory_limit: tc.memory_limit,
-      sort_order: tc.sort_order,
-      group_id: tc.group_id
-    }))
+    tags,
+    categories
   };
 
   if (format === 'json') {
@@ -200,21 +263,25 @@ router.get('/:id/export', requireAuth, requirePermission('problem.export'), (req
     return res.json(bundle);
   }
 
-  // ZIP 模式：problem.json + 每个测试点写入磁盘文件后打包
-  const problemDir = path.join(config.problemsDir, String(problem.id));
+  // ZIP 模式：problem.json + testdata/case_N.in|.out，测试点改为文件引用
   fs.mkdirSync(problemDir, { recursive: true });
   const zip = new AdmZip();
-  zip.addFile('problem.json', Buffer.from(JSON.stringify(bundle, null, 2), 'utf8'));
-  for (const tc of testCases) {
-    const name = `case_${tc.sort_order || tc.id}`;
-    const input = tc.input_data || (tc.input_file && safeReadFile(problemDir, tc.input_file)) || '';
-    const output = tc.output_data || (tc.output_file && safeReadFile(problemDir, tc.output_file)) || '';
-    zip.addFile(`testdata/${name}.in`, Buffer.from(input, 'utf8'));
-    zip.addFile(`testdata/${name}.out`, Buffer.from(output, 'utf8'));
-  }
-  if (testGroups.length > 0) {
-    zip.addFile('test_groups.json', Buffer.from(JSON.stringify(testGroups, null, 2), 'utf8'));
-  }
+  const zipBundle = {
+    ...bundle,
+    test_cases: casesOut.map((tc) => {
+      const copy = { ...tc };
+      const input = copy.input_data || '';
+      const output = copy.output_data || '';
+      delete copy.input_data;
+      delete copy.output_data;
+      copy.input_file = `testdata/${tc.name}.in`;
+      copy.output_file = `testdata/${tc.name}.out`;
+      zip.addFile(`testdata/${tc.name}.in`, Buffer.from(input, 'utf8'));
+      zip.addFile(`testdata/${tc.name}.out`, Buffer.from(output, 'utf8'));
+      return copy;
+    })
+  };
+  zip.addFile('problem.json', Buffer.from(JSON.stringify(zipBundle, null, 2), 'utf8'));
   const buf = zip.toBuffer();
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="problem_${problem.id}.zip"`);
@@ -259,21 +326,33 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
       }
       bundle = JSON.parse(entry.getData().toString('utf8'));
       if (bundle && bundle.problem) {
-        // 从 ZIP 中读取 testdata/ 下的 .in/.out 文件覆盖/补充 inline 测试点
-        const tcMap = new Map((bundle.test_cases || []).map(tc => [tc.name, tc]));
+        // 按测试点 input_file/output_file 引用回读 ZIP 内文件（与 CliJudge ZIP 导入一致）
+        const entryMap = new Map();
         for (const e of entries) {
-          if (e.isDirectory) continue;
-          const p = e.entryName.replace(/\\/g, '/');
-          const m = p.match(/^testdata\/([^/]+)\.(in|out)$/);
-          if (!m) continue;
-          const name = m[1];
-          const ext = m[2];
-          const existing = tcMap.get(name) || {};
-          if (ext === 'in') existing.input_data = e.getData().toString('utf8');
-          else existing.output_data = e.getData().toString('utf8');
-          tcMap.set(name, existing);
+          if (!e.isDirectory) entryMap.set(e.entryName.replace(/\\/g, '/'), e);
         }
-        bundle.test_cases = Array.from(tcMap.values());
+        for (const tc of bundle.test_cases || []) {
+          if (!tc.input_data && tc.input_file) {
+            const ref = String(tc.input_file).replace(/\\/g, '/');
+            const e = entryMap.get(ref);
+            if (!e) {
+              cleanup();
+              return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `ZIP 中缺少测试点文件: ${ref}` });
+            }
+            tc.input_data = e.getData().toString('utf8');
+            delete tc.input_file;
+          }
+          if (!tc.output_data && tc.output_file) {
+            const ref = String(tc.output_file).replace(/\\/g, '/');
+            const e = entryMap.get(ref);
+            if (!e) {
+              cleanup();
+              return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `ZIP 中缺少测试点文件: ${ref}` });
+            }
+            tc.output_data = e.getData().toString('utf8');
+            delete tc.output_file;
+          }
+        }
       }
     } else if (fname.endsWith('.json') || fname.endsWith('.json.gz')) {
       bundle = JSON.parse(fs.readFileSync(req.file.path, 'utf8'));
@@ -301,7 +380,30 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
       cleanup();
       return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'problem.input_file / problem.output_file 必须是纯文件名。' });
     }
-    const importIo = resolveIoFileNames(p.problem_type || 'traditional', importIoIn, importIoOut);
+    // CliJudge 规范字段：题型 / 比较方式 / 子任务模式 / io_mode / 容差 / 交互器 / 生成器 / grader
+    const pType = normalizeProblemType(p.problem_type || 'traditional');
+    const pCompare = normalizeCompareMode(p.compare_mode || 'text_strict');
+    const pSubtask = normalizeSubtaskMode(p.subtask_mode || 'simple');
+    const pAnswerExt = normalizeAnswerExt(p.answer_file_extension);
+    const pInteractorCode = normalizeEmbeddedCode(p.interactor_code);
+    const pGeneratorCode = normalizeEmbeddedCode(p.generator_code);
+    const pGraderFiles = normalizeGraderFiles(p.grader_files);
+    const pDependence = normalizeSubtaskDependence(p.subtask_dependence);
+    const pAbsTol = normalizeFloatTolerance(p.float_abs_tolerance);
+    const pRelTol = normalizeFloatTolerance(p.float_rel_tolerance);
+    if (!pType || !pCompare || !pSubtask || pAnswerExt === null || pInteractorCode === null
+      || pGeneratorCode === null || pGraderFiles === null || pDependence === null
+      || pAbsTol === null || pRelTol === null) {
+      cleanup();
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '导入包中的题型/比较方式/子任务模式/容差/交互器/生成器/grader 字段非法。' });
+    }
+    const importIo = resolveIoConfig(pType, p.io_mode, importIoIn, importIoOut);
+    // 外部可执行文件路径只在本地 problems 目录内有效，否则清空（跨机器路径无意义）
+    const keepLocalExe = (value) => {
+      if (!value || typeof value !== 'string') return '';
+      const resolved = path.isAbsolute(value) ? path.normalize(value) : path.resolve(config.problemsDir, value);
+      return fs.existsSync(resolved) ? value : '';
+    };
     const newId = repo.findNextId('problems');
     repo.insertImportedProblem({
       id: newId,
@@ -313,30 +415,59 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
       hint: p.hint || '',
       time_limit: importTl,
       memory_limit: importMl,
-      problem_type: p.problem_type || 'traditional',
+      problem_type: pType,
+      io_mode: importIo.io_mode,
       input_file: importIo.input_file,
       output_file: importIo.output_file,
-      compare_mode: p.compare_mode || 'text_strict',
+      compare_mode: pCompare,
       real_number_tolerance: JSON.stringify(importTolerance || { absolute: 0.001, relative: 0.001 }),
+      float_abs_tolerance: pAbsTol,
+      float_rel_tolerance: pRelTol,
       spj_code: p.spj_code || '',
+      special_judge_exe: keepLocalExe(p.special_judge_exe),
+      answer_file_extension: pAnswerExt,
+      source_file_name: normalizeIoFileName(p.source_file_name) || '',
+      subtask_dependence: pDependence,
+      interactor_code: pInteractorCode,
+      interactor_data: keepLocalExe(p.interactor_data),
+      interactor_name: normalizeIoFileName(p.interactor_name) || '',
+      grader_files: pGraderFiles,
+      generator_code: pGeneratorCode,
+      generator_exe: keepLocalExe(p.generator_exe),
       scoring_script: p.scoring_script || '',
-      allowed_languages: JSON.stringify(p.allowed_languages || []),
+      allowed_languages: JSON.stringify(Array.isArray(p.allowed_languages) ? p.allowed_languages : []),
       is_public: p.is_public !== undefined ? (p.is_public ? 1 : 0) : 1,
       provider: p.provider || '',
       created_by: req.user.id,
       sample_input: p.sample_input || '',
       sample_output: p.sample_output || '',
-      subtask_mode: p.subtask_mode || 'simple',
+      subtask_mode: pSubtask,
       difficulty: p.difficulty !== undefined ? parseInt(p.difficulty) || 0 : 0,
       is_hidden: p.is_hidden !== undefined ? (p.is_hidden ? 1 : 0) : 0
     });
 
     // 写入分组（先建分组，便于 test_cases 的 group_id 重映射到新 id，D-M8）
-    const groups = bundle.test_groups || [];
+    const groups = Array.isArray(bundle.test_groups) ? bundle.test_groups : [];
     const groupIdMap = {};
+    const subtaskGroupMap = {};
     for (const g of groups) {
-      const r = repo.insertTestGroup(newId, g.subtask_id || null, g.score || 0, g.aggregator || 'sum', g.dependency || '', g.scoring_script || '');
+      const r = repo.insertTestGroup(newId, g.subtask_id || null, g.score || 0, g.aggregator || 'sum', typeof g.dependency === 'string' ? g.dependency : JSON.stringify(g.dependency || []), g.scoring_script || '');
       groupIdMap[g.id] = r.lastInsertRowid;
+      if (g.subtask_id != null) subtaskGroupMap[String(g.subtask_id)] = r.lastInsertRowid;
+    }
+
+    // CliJudge 包没有 test_groups：按测试点 subtask_id 自动建组，保证分组计分与导出可往返
+    const rawTcs = Array.isArray(bundle.test_cases) ? bundle.test_cases : [];
+    if (groups.length === 0 && rawTcs.some(tc => tc.subtask_id !== undefined)) {
+      const sums = new Map();
+      for (const tc of rawTcs) {
+        const sid = tc.subtask_id !== undefined ? String(tc.subtask_id) : '1';
+        sums.set(sid, (sums.get(sid) || 0) + (Number(tc.score) || 0));
+      }
+      for (const [sid, totalScore] of sums) {
+        const r = repo.insertTestGroup(newId, sid, totalScore, 'sum', '[]', '');
+        subtaskGroupMap[sid] = r.lastInsertRowid;
+      }
     }
 
     // R12-1: 导入多样例(Array.isArray 校验; 旧格式无 samples 字段则跳过, 旧字段已随 INSERT 写入)
@@ -350,9 +481,10 @@ router.post('/import', requireAuth, requirePermission('problem.create'), upload.
       const base = f.replace(/\\/g, '/').split('/').pop();
       return /^[\w.-]+$/.test(base) ? base : '';
     };
-    const tcs = bundle.test_cases || [];
-    tcs.forEach((tc, i) => {
-      const mappedGroup = tc.group_id != null ? (groupIdMap[tc.group_id] || null) : null;
+    rawTcs.forEach((tc, i) => {
+      let mappedGroup = null;
+      if (tc.group_id != null && groupIdMap[tc.group_id]) mappedGroup = groupIdMap[tc.group_id];
+      else if (tc.subtask_id !== undefined && subtaskGroupMap[String(tc.subtask_id)]) mappedGroup = subtaskGroupMap[String(tc.subtask_id)];
       repo.insertImportedTestCase({
         problem_id: newId,
         input_data: tc.input_data || '',
