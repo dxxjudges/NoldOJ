@@ -984,3 +984,111 @@ function resetVisibilityControl(radioName, selId) {
   syncVisibilityGroupsInput(radioName, sel ? sel.id : selId);
 }
 
+
+// ── EULA 首次访问同意 ──────────────────────────────────────
+// 修改 EULA_VERSION 会让所有已同意用户重新确认一次协议。
+const EULA_VERSION = '1';
+const EULA_STORAGE_KEY = 'NoldOJ_eula_agreed';
+
+function hasAcceptedEula() {
+  try {
+    return localStorage.getItem(EULA_STORAGE_KEY) === EULA_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+function markEulaAccepted() {
+  try {
+    localStorage.setItem(EULA_STORAGE_KEY, EULA_VERSION);
+  } catch {
+    // 隐私模式或存储被禁用时无法持久化，本次会话内仍允许继续使用
+  }
+}
+
+// 首次访问时展示不可绕过的同意弹窗；未同意前阻止页面交互。
+function showEulaGate() {
+  if (hasAcceptedEula()) return;
+  // 协议页面本身不弹窗，便于用户完整阅读
+  if (/\/pages\/eula\.html$/i.test(window.location.pathname)) return;
+  if (document.getElementById('eulaGate')) return;
+
+  if (!document.getElementById('eulaGateStyle')) {
+    const style = document.createElement('style');
+    style.id = 'eulaGateStyle';
+    style.textContent = `
+      #eulaGate .eula-card { background:#fff; color:#374151; }
+      #eulaGate .eula-title { color:#111827; }
+      #eulaGate .eula-muted { color:#6b7280; }
+      #eulaGate .eula-list { color:#374151; }
+      #eulaGate .eula-link { color:#4f46e5; }
+      #eulaGate .eula-decline { background:#fff; color:#374151; border:1px solid #d1d5db; }
+      #eulaGate .eula-agree { background:#4f46e5; color:#fff; }
+      #eulaGate .eula-warn { color:#b45309; background:#fffbeb; border:1px solid #fde68a; }
+      .dark #eulaGate .eula-card { background:#1f2937; color:#d1d5db; }
+      .dark #eulaGate .eula-title { color:#f9fafb; }
+      .dark #eulaGate .eula-muted { color:#9ca3af; }
+      .dark #eulaGate .eula-list { color:#d1d5db; }
+      .dark #eulaGate .eula-link { color:#a5b4fc; }
+      .dark #eulaGate .eula-decline { background:#374151; color:#e5e7eb; border:1px solid #4b5563; }
+      .dark #eulaGate .eula-warn { color:#fcd34d; background:#3f2d12; border:1px solid #78350f; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  const overlay = document.createElement('div');
+  overlay.id = 'eulaGate';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'eulaGateTitle');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(17,24,39,.62);';
+  overlay.innerHTML = `
+    <div class="eula-card" style="width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.3);font-size:14px;line-height:1.7;">
+      <h2 id="eulaGateTitle" class="eula-title" style="margin:0 0 4px;font-size:20px;font-weight:700;">最终用户许可协议（EULA）</h2>
+      <p class="eula-muted" style="margin:0 0 16px;font-size:12px;">首次使用前，请阅读并同意以下条款。</p>
+      <ul class="eula-list" style="margin:0 0 16px;padding-left:20px;">
+        <li>NoldOJ 是自托管软件，你访问的站点由其部署运营方独立运营并承担相应责任。</li>
+        <li>软件按「现状」提供，不保证评测结果绝对准确，也不对间接或后果性损失承担责任。</li>
+        <li>你可以部署、修改、导入导出题目与安装模组，但不得攻击沙箱、越权访问数据或用于违法用途。</li>
+        <li>模组以主进程权限运行；第三方源模组由源提供方负责，生产环境建议仅使用官方源。</li>
+      </ul>
+      <p class="eula-muted" style="margin:0 0 8px;">
+        完整条款见
+        <a class="eula-link" href="/pages/eula.html" target="_blank" rel="noopener">《最终用户许可协议》</a>，
+        并同时适用
+        <a class="eula-link" href="/pages/terms.html" target="_blank" rel="noopener">《用户协议》</a>与
+        <a class="eula-link" href="/pages/privacy.html" target="_blank" rel="noopener">《隐私政策》</a>。
+      </p>
+      <p id="eulaDeclineHint" class="eula-warn" style="display:none;margin:0 0 12px;padding:8px 12px;border-radius:8px;">
+        需要同意本协议后才能继续使用。你可以先阅读完整条款，再返回此处确认。
+      </p>
+      <div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" id="eulaDeclineBtn" class="eula-decline" style="padding:9px 18px;border-radius:8px;font-size:14px;cursor:pointer;">不同意</button>
+        <button type="button" id="eulaAgreeBtn" class="eula-agree" style="padding:9px 18px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">同意并继续</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  document.body.style.overflow = 'hidden';
+
+  const agreeBtn = document.getElementById('eulaAgreeBtn');
+  const declineBtn = document.getElementById('eulaDeclineBtn');
+  const declineHint = document.getElementById('eulaDeclineHint');
+
+  agreeBtn.addEventListener('click', () => {
+    markEulaAccepted();
+    overlay.remove();
+    document.body.style.overflow = '';
+  });
+  declineBtn.addEventListener('click', () => {
+    declineHint.style.display = 'block';
+  });
+  agreeBtn.focus();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', showEulaGate);
+} else {
+  showEulaGate();
+}
+
