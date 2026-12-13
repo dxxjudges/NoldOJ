@@ -262,6 +262,8 @@ cd NoldOJ
 ./init.sh
 # 非交互自动安装所有缺失环境：./init.sh --yes
 # 只检查不安装：./init.sh --no-install
+# 国内网络可改用镜像（可选）：
+#   NODE_MIRROR=https://npmmirror.com/mirrors/node NPM_REGISTRY=https://registry.npmmirror.com ./init.sh --yes
 
 # 3a. Windows 启动
 start.bat
@@ -311,6 +313,18 @@ update.bat
 4. **生产环境建议**：学校、机构等正式部署场景，建议**关闭自定义模组源功能**，仅使用官方源模组。
 5. **安全反馈渠道**：若发现官方模组存在安全漏洞或版权问题，请通过项目 Issue 页面反馈（{{REPO_ISSUE_URL}}）。维护者会在核实后尽快修复或下架。
 6. **免责声明**：在法律允许的最大范围内，NoldOJ 及其贡献者不对因使用本软件、官方模组或第三方模组所造成的任何直接、间接、偶然或后果性损失承担责任。
+
+## 反馈渠道
+
+| 类型 | 渠道 | 说明 |
+|------|------|------|
+| Bug / 功能建议 | GitHub Issues | 提交前请先搜索已有 Issue |
+| 模组问题 | GitHub Issues | 第三方源模组请联系源提供方 |
+| 安全漏洞 | dxxtest@outlook.com（标题加 [SECURITY]） | 请勿开公开 Issue，见 SECURITY.md |
+
+本项目为单人维护的开源项目，我通常会在 1–3 个工作日内首次回应，但不承诺具体的修复或实现时间。
+
+一般性使用问题请先查阅文档与已有 Issue，多数常见问题已有答案。
 
 ## 测试
 
