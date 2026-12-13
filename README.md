@@ -245,27 +245,31 @@
 
 从 [Releases](https://github.com/dxxjudges/NoldOJ/releases/latest) 下载 `OJDependenciesSetup.exe`（约 424MB），需要管理员权限：
 
-- **必选**：NoldOJ 本体、MinGW64、Node.js
-- **可选**：Git、Java 26 (JDK)、Python、Cloudflared
+- **必选**：NoldOJ 本体、Node.js
+- **可选**：MinGW64（C/C++ 编译）、Git、Java 26 (JDK)、Python、Cloudflared
 - **仅局域网内使用请勿勾选 Cloudflared**：它只用于通过 Cloudflare Tunnel 把站点暴露到公网，不选时快捷方式指向 `start.bat`，勾选后指向 `st.bat`
-- 默认安装到 `C:\NoldOJ\`，安装后约 1.89GB（只装必选约 1.01GB），安装时无需联网
+- 默认安装到 `C:\NoldOJ\`，完整安装约 1.9GB（只装必选约 120MB），安装完成后会自动执行 `init.bat` 拉取代码并安装后端依赖
 
 #### 方式二：跨平台源码安装（Windows / Linux / Android Termux）
 
 ```bash
-# 1. 克隆仓库并安装后端依赖（自动拉取 dxx-judge-kernel 沙箱内核）
+# 1. 克隆仓库
 git clone https://github.com/dxxjudges/NoldOJ.git
-cd NoldOJ/backend
-npm install
-cd ..
+cd NoldOJ
 
-# 2a. Windows 启动
+# 2. 一键初始化（检查系统环境、按需安装编译器等、安装后端依赖与沙箱内核）
+#    Windows: init.bat        Linux / Android Termux: ./init.sh
+./init.sh
+# 非交互自动安装所有缺失环境：./init.sh --yes
+# 只检查不安装：./init.sh --no-install
+
+# 3a. Windows 启动
 start.bat
 
-# 2b. Linux 启动（Ubuntu 24.04 等禁用非特权 userns 的环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
+# 3b. Linux 启动（Ubuntu 24.04 等禁用非特权 userns 的环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
 ./start.sh
 
-# 2c. Android (Termux ARM64) 安装运行环境并启动
+# 3c. Android (Termux ARM64) 安装运行环境并启动
 pkg install nodejs clang python git
 ./start.sh
 ```
