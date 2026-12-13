@@ -11,6 +11,12 @@ DO_PULL=1
 DO_DEPS=1
 ALLOW_INSTALL=1
 
+# 下载源可覆盖（国内环境可指向镜像；默认保持官方源）
+NODE_MIRROR="${NODE_MIRROR:-https://nodejs.org/dist}"
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
+NODESOURCE_DEB="${NODESOURCE_DEB:-https://deb.nodesource.com/setup_24.x}"
+NODESOURCE_RPM="${NODESOURCE_RPM:-https://rpm.nodesource.com/setup_24.x}"
+
 usage() {
   cat <<EOF
 用法: ./init.sh [选项]
@@ -23,6 +29,12 @@ usage() {
   -h, --help       显示本帮助
 
 交互模式会列出缺失的环境，可自行选择要安装的项目。
+
+可用环境变量（用于镜像/内网源，默认官方地址）:
+  NODE_MIRROR       Node.js 官方二进制目录，默认 https://nodejs.org/dist
+  NPM_REGISTRY      npm 软件源，默认 https://registry.npmjs.org
+  NODESOURCE_DEB    Debian/Ubuntu NodeSource 脚本地址
+  NODESOURCE_RPM    RHEL/Fedora NodeSource 脚本地址
 EOF
 }
 
@@ -112,8 +124,12 @@ is_git_ok() {
   command -v git >/dev/null 2>&1
 }
 
-# 通用兜底：从 nodejs.org 解压官方二进制到 /usr/local（适用于 glibc 发行版）
+# 通用兜底：从 nodejs.org（或 NODE_MIRROR）解压官方二进制到 /usr/local
 install_node_tarball() {
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "[!!] 未找到 curl，无法下载官方二进制包"
+    return 1
+  fi
   arch="$(uname -m)"
   case "$arch" in
     x86_64|amd64) node_arch="x64" ;;
@@ -121,13 +137,13 @@ install_node_tarball() {
     armv7l|armv7) node_arch="armv7l" ;;
     *) echo "[!!] 不支持的 CPU 架构：$arch"; return 1 ;;
   esac
-  ver="$(curl -fsSL https://nodejs.org/dist/index.json | grep -o '"version":"v24\.[0-9.]*"' | head -n 1 | cut -d'"' -f4)"
+  ver="$(curl -fsSL "$NODE_MIRROR/index.json" | grep -o '"version":"v24\.[0-9.]*"' | head -n 1 | cut -d'"' -f4)"
   if [ -z "$ver" ]; then
-    echo "[!!] 无法获取 Node.js 24 版本号"
+    echo "[!!] 无法从 $NODE_MIRROR 获取 Node.js 24 版本号"
     return 1
   fi
   file="node-$ver-linux-$node_arch.tar.xz"
-  url="https://nodejs.org/dist/$ver/$file"
+  url="$NODE_MIRROR/$ver/$file"
   tmp="$(mktemp -d)"
   echo "[..] 下载 $url"
   if ! curl -fsSL "$url" -o "$tmp/$file"; then
@@ -188,14 +204,42 @@ else
       BRANCH="main"
     fi
     git update-index --refresh >/dev/null 2>&1 || true
+    SYNC_SKIP=0
     if ! git diff-index --quiet HEAD -- 2>/dev/null; then
-      echo "[..] 检测到本地改动，同步时会覆盖已跟踪文件"
+      echo "[!!] 检测到本地未提交改动（可能是 .env、配置或本地代码修改）"
+      CHOICE="1"
+      if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
+        printf '  1) git stash 暂存本地改动后继续更新（默认，可恢复）\n  2) 放弃本地改动并继续更新\n  3) 跳过本次更新，保留本地改动\n请选择 [1]: '
+        read -r CHOICE || CHOICE="1"
+        [ -z "$CHOICE" ] && CHOICE="1"
+      fi
+      case "$CHOICE" in
+        2)
+          echo "[..] 将放弃本地改动并同步"
+          ;;
+        3)
+          echo "[..] 已跳过更新，本地改动保持不变"
+          SYNC_SKIP=1
+          ;;
+        *)
+          if git stash push -m "init.sh auto-stash $(date +%Y%m%d%H%M%S)" >/dev/null 2>&1; then
+            echo "[OK] 本地改动已暂存，可用 git stash list / git stash pop 恢复"
+          else
+            echo "[!!] 暂存本地改动失败，为避免数据丢失已跳过更新"
+            SYNC_SKIP=1
+          fi
+          ;;
+      esac
     fi
-    echo "[..] 同步到 origin/$BRANCH"
-    if git reset --hard "origin/$BRANCH"; then
-      echo "[OK] 代码已是最新"
+    if [ "$SYNC_SKIP" -eq 1 ]; then
+      echo "[..] 保留当前代码继续"
     else
-      echo "[!!] 同步失败，继续使用当前代码"
+      echo "[..] 同步到 origin/$BRANCH"
+      if git reset --hard "origin/$BRANCH"; then
+        echo "[OK] 代码已是最新"
+      else
+        echo "[!!] 同步失败，继续使用当前代码"
+      fi
     fi
   else
     echo "[!!] 拉取失败，继续使用当前代码"
@@ -270,7 +314,7 @@ install_apt() {
     echo "[..] 安装 Node.js 24（发行版仓库优先，版本不足时用 NodeSource）"
     $SUDO apt-get install -y nodejs npm >/dev/null 2>&1 || true
     if ! is_node_ok; then
-      curl -fsSL https://deb.nodesource.com/setup_24.x | $SUDO bash - || true
+      curl -fsSL "$NODESOURCE_DEB" | $SUDO bash - || true
       $SUDO apt-get install -y nodejs || true
     fi
     if ! is_node_ok; then
@@ -299,7 +343,7 @@ install_dnf() {
     echo "[..] 安装 Node.js 24（发行版仓库优先，版本不足时用 NodeSource）"
     $SUDO $DNF install -y nodejs npm >/dev/null 2>&1 || true
     if ! is_node_ok; then
-      curl -fsSL https://rpm.nodesource.com/setup_24.x | $SUDO bash - || true
+      curl -fsSL "$NODESOURCE_RPM" | $SUDO bash - || true
       $SUDO $DNF install -y nodejs || true
     fi
     if ! is_node_ok; then
@@ -373,21 +417,26 @@ install_termux() {
 }
 
 if [ -n "$INSTALL_LIST" ] && [ "$ALLOW_INSTALL" -eq 1 ]; then
-  case "$FAMILY" in
-    apt) install_apt ;;
-    dnf) install_dnf ;;
-    pacman) install_pacman ;;
-    zypper) install_zypper ;;
-    apk) install_apk ;;
-    termux) install_termux ;;
-    *)
-      echo "[!!] 未识别的发行版，请手动安装以下环境："
-      echo "     Node.js 24+ : https://nodejs.org/"
-      echo "     C/C++       : g++ / clang++"
-      echo "     Python 3    : python3"
-      echo "     Java JDK    : OpenJDK 17+"
-      ;;
-  esac
+  if [ "$FAMILY" != "termux" ] && [ "$(id -u)" -ne 0 ] && [ -z "$SUDO" ]; then
+    echo "[!!] 当前不是 root 且未找到 sudo，无法安装系统软件包。"
+    echo "     请使用 root/sudo 重新运行，或手动安装后加 --no-install 仅做检查。"
+  else
+    case "$FAMILY" in
+      apt) install_apt ;;
+      dnf) install_dnf ;;
+      pacman) install_pacman ;;
+      zypper) install_zypper ;;
+      apk) install_apk ;;
+      termux) install_termux ;;
+      *)
+        echo "[!!] 未识别的发行版，请手动安装以下环境："
+        echo "     Node.js 24+ : https://nodejs.org/"
+        echo "     C/C++       : g++ / clang++"
+        echo "     Python 3    : python3"
+        echo "     Java JDK    : OpenJDK 17+"
+        ;;
+    esac
+  fi
   echo ""
   echo "安装后状态："
   print_status
@@ -400,6 +449,13 @@ if ! is_node_ok; then
   if [ "$IS_ANDROID" -eq 1 ]; then
     echo "        Termux：pkg install nodejs"
   fi
+  exit 1
+fi
+
+# 运行时预检：Node 版本够不代表编译时启用了 node:sqlite（Termux 的 nodejs 可能没有）
+if ! node -e "require('node:sqlite')" >/dev/null 2>&1; then
+  echo "[ERROR] 当前 Node 未启用 node:sqlite，NoldOJ 无法运行。"
+  echo "        请更换官方构建的 Node.js 24+（Termux 可尝试 pkg upgrade nodejs）。"
   exit 1
 fi
 
@@ -419,14 +475,15 @@ else
     exit 1
   fi
   cd backend
+  echo "[..] npm registry：$NPM_REGISTRY"
   if [ -d "node_modules" ]; then
     echo "[..] 同步依赖：npm install"
-    npm install --no-audit --no-fund
+    npm install --registry "$NPM_REGISTRY" --no-audit --no-fund
   else
     echo "[..] 首次安装：npm ci"
-    npm ci --no-audit --no-fund || {
+    npm ci --registry "$NPM_REGISTRY" --no-audit --no-fund || {
       echo "[!!] npm ci 失败，改用 npm install 重试"
-      npm install --no-audit --no-fund
+      npm install --registry "$NPM_REGISTRY" --no-audit --no-fund
     }
   fi
   cd "$SCRIPT_DIR"
