@@ -1074,6 +1074,12 @@ function showEulaGate() {
   const agreeBtn = document.getElementById('eulaAgreeBtn');
   const declineBtn = document.getElementById('eulaDeclineBtn');
   const declineHint = document.getElementById('eulaDeclineHint');
+  // 极简 DOM 环境（如测试夹具的桩）不解析 innerHTML，取不到按钮时放弃弹窗
+  if (!agreeBtn || !declineBtn || !declineHint) {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    document.body.style.overflow = '';
+    return;
+  }
 
   agreeBtn.addEventListener('click', () => {
     markEulaAccepted();
