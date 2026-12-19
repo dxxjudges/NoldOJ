@@ -220,17 +220,25 @@ function runWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memo
       try {
         const raw = Buffer.concat(outChunks).toString('utf8').trim();
         const out = JSON.parse(raw);
-        const stdout = out.stdoutBase64 ? Buffer.from(out.stdoutBase64, 'base64').toString('utf8') : (out.stdout || '');
-        const stderr = out.stderrBase64 ? Buffer.from(out.stderrBase64, 'base64').toString('utf8') : (out.stderr || errText || '');
-        const timeMs = Math.max(0, Math.round(Number(out.timeMs ?? out.time_ms ?? 0)));
-        const memoryKb = Math.max(0, Math.round(Number(out.memoryKB ?? out.memoryKb ?? out.memory_kb ?? 0)));
+        if (!out || !out.ok) {
+          return reject(new Error((out && out.error) || `dxx-judge-kernel sandbox failed (signal ${(out && out.signal) || 'null'})`));
+        }
+        const rawSignal = (!out.signal || out.signal === 'null') ? null : String(out.signal);
+        if (rawSignal === 'SANDBOX_ERROR') {
+          return reject(new Error('dxx-judge-kernel sandbox isolation failed (SANDBOX_ERROR)'));
+        }
+        const stdout = Buffer.from(out.stdout || '', 'base64').toString('utf8');
+        const stderr = Buffer.from(out.stderr || '', 'base64').toString('utf8');
+        const timeMs = Math.max(0, Math.round(Number(out.timeMs ?? 0)));
+        const memoryKb = Math.max(0, Math.round(Number(out.memoryKB ?? 0)));
+        const exitCode = typeof out.exitCode === 'number' ? out.exitCode : -1;
+        const outputExceeded = rawSignal === 'OUTPUT_LIMIT' || Boolean(out.stdoutTruncated) || Boolean(out.stderrTruncated);
+        const oomByPeak = isManagedUnix && !rawSignal && memoryKb > requestedMemMb * 1024;
         let status = 'ok';
-        const v = String(out.status || out.verdict || '').toLowerCase();
-        if (v.includes('tle') || v.includes('time')) status = 'time_limit_exceeded';
-        else if (v.includes('mle') || v.includes('mem')) status = 'memory_limit_exceeded';
-        else if (isManagedUnix && memoryKb > requestedMemMb * 1024) status = 'memory_limit_exceeded';
-        else if (v.includes('re') || v.includes('runtime') || (typeof out.exitCode === 'number' && out.exitCode !== 0)) status = 'runtime_error';
-        resolve({ status, timeMs, memoryKb, stdout, stderr, exitCode: Number.isInteger(out.exitCode) ? out.exitCode : 0 });
+        if (rawSignal === 'MEMORY_LIMIT' || rawSignal === 'MLE' || oomByPeak) status = 'memory_limit_exceeded';
+        else if (rawSignal === 'SIGKILL' || rawSignal === 'TIME_LIMIT' || rawSignal === 'TLE' || timeMs >= req.timeLimitMs) status = 'time_limit_exceeded';
+        else if (outputExceeded || rawSignal === 'SECCOMP' || rawSignal === 'PROC_LIMIT' || (rawSignal && rawSignal !== 'null') || exitCode !== 0) status = 'runtime_error';
+        resolve({ status, timeMs, memoryKb, stdout, stderr: stderr || errText || '', exitCode });
       } catch (err) {
         reject(new Error(`Invalid kernel output: ${err.message} (${errText.slice(0, 200)})`));
       }
