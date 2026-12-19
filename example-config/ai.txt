@@ -21,6 +21,13 @@ TESTDATA_ENABLED=false
 TESTDATA_URL=http://localhost:11434/api/chat
 TESTDATA_MODEL=qwen3:1.7b
 TESTDATA_KEY=
+#
+# ── AI 总结（比赛/试卷结束后生成总结报告，支持工具调用与上下文压缩）──
+SUMMARY_ENABLED=false
+SUMMARY_URL=http://localhost:11434/api/chat
+SUMMARY_MODEL=qwen3:1.7b
+SUMMARY_KEY=
+SUMMARY_MAX_CONTEXT_TOKENS=12000
 # ============================================================
 # 说明：
 #  - 每个功能独立开关，可分别指向不同 Ollama 模型或远程 AI 服务。

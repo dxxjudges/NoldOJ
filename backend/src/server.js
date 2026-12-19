@@ -131,9 +131,10 @@ async function main() {
     const origin = req.headers.origin;
     const authHeader = req.headers.authorization || '';
     const hasCreds = !!(req.headers.cookie || /^Bearer\b/i.test(authHeader));
-    // 私人令牌供 CLI/脚本使用，天然不依赖 Cookie；仅严格匹配 PAT 形态且未携带 Cookie 时豁免。
+    // 私人令牌供 CLI/脚本使用，天然不依赖 Cookie；远端评测机使用 Bearer worker token；均免 Origin 校验。
     const isPatRequest = !req.headers.cookie && /^Bearer\s+noldoj_pat_[A-Za-z0-9_-]{32}$/.test(authHeader.trim());
-    if (!origin && hasCreds && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !isPatRequest) {
+    const isJudgeWorkerRequest = !req.headers.cookie && req.path.startsWith('/api/v1/judge-worker') && /^Bearer\s+/i.test(authHeader);
+    if (!origin && hasCreds && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !isPatRequest && !isJudgeWorkerRequest) {
       return res.status(403).json({ code: 4, reason: 'ERR_FORBIDDEN', message: 'Origin header is required for credentialed requests.' });
     }
     next();
@@ -266,6 +267,7 @@ async function main() {
   const dailyRoutes = require('../routes/daily');
   const messageRoutes = require('../routes/messages');
   const permissionRoutes = require('../routes/permissions');
+  const judgeWorkerRoutes = require('../routes/judgeWorker');
   const { router: modRoutes, createModFrontendMiddleware } = require('../routes/mods');
 
   // HTTP 响应字节流 Mixin 中间件（无 http:* mixin 时为 O(1) 零开销直通）
@@ -302,6 +304,7 @@ async function main() {
   app.use('/api/v1/daily', dailyRoutes);
   app.use('/api/v1/messages', messageRoutes);
   app.use('/api/v1/permissions', permissionRoutes);
+  app.use('/api/v1/judge-worker', judgeWorkerRoutes);
   app.use('/api/v1/mods', modRoutes);
   app.use('/mods', createModFrontendMiddleware(injectNonce));
 
@@ -332,6 +335,7 @@ async function main() {
     ['/api/v1/daily', '每日一题'],
     ['/api/v1/messages', '私信'],
     ['/api/v1/permissions', '细化权限管理'],
+    ['/api/v1/judge-worker', '远端评测机协议'],
     ['/api/v1/mods', '内置 Mod 系统'],
   ];
   logInfo('ROUTER', `Registered ${routeList.length} route groups:`);
@@ -405,6 +409,8 @@ async function main() {
   logInfo('CONFIG', `Captcha: ${config.captcha.enabled ? 'ON' : 'OFF'}`);
   logInfo('CONFIG', `JWT Access TTL: ${config.jwt.accessExpiry}, Refresh TTL: ${config.jwt.refreshExpiry}`);
   logInfo('CONFIG', `Sandbox Temp: ${config.sandbox.tempDir}`);
+  logInfo('CONFIG', `Judge Mode: ${config.judge.remoteEnabled ? 'REMOTE (workers via /api/v1/judge-worker)' : `LOCAL (${config.judge.maxThreads} threads)`}`);
+  if (config.apiOnly) logInfo('CONFIG', 'Server Mode: API_ONLY (frontend served separately)');
 
   // ── 安全水位告警：这些状态会显著削弱隔离/边界，启动时必须可见 ──
   const { getSandboxStatus, cleanupOrphanProcesses } = require('../sandbox/executor');

@@ -7158,3 +7158,167 @@ paths:
 
 
 
+
+  /users/me/email/send-codes:
+    post:
+      tags: [用户]
+      summary: 发送换绑邮箱验证码（旧邮箱 + 新邮箱双发）
+      description: "仅允许 JWT 登录会话调用（禁止 PAT）。若账号已绑定旧邮箱，将同时向旧邮箱与新邮箱发送验证码。"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_email]
+              properties:
+                new_email: { type: string, format: email }
+      responses:
+        '200':
+          description: 验证码发送成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/me/email/change:
+    post:
+      tags: [用户]
+      summary: 双邮箱验证码核验并更换绑定邮箱
+      description: "仅允许 JWT 登录会话调用（禁止 PAT）。若已绑定旧邮箱，必须同时校验 old_code 与 new_code；任一错误均不消耗另一有效验证码。"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_email, new_code]
+              properties:
+                new_email: { type: string, format: email }
+                old_code: { type: string }
+                new_code: { type: string }
+      responses:
+        '200':
+          description: 邮箱换绑成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /contests/{id}/ai-summary:
+    post:
+      tags: [比赛]
+      summary: 生成已结束比赛的 AI 总结报告
+      description: "需 contest.manage 权限，且仅在比赛完全结束后（end_time <= now）可用。内置题目、测试点与选手代码工具及上下文压缩。"
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: "返回 Markdown 总结、mode、toolsUsed 与 compactionStats"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /exams/{id}/ai-summary:
+    post:
+      tags: [试卷]
+      summary: 生成已结束试卷的 AI 总结报告
+      description: "需 exam.manage 或 exam.grade 权限，且仅在试卷完全结束后（存在合法 end_time <= now）可用。内置试题、测试点与答卷代码工具及上下文压缩。"
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: "返回 Markdown 总结、mode、toolsUsed 与 compactionStats"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /judge-worker/heartbeat:
+    post:
+      tags: [远端评测机]
+      summary: 评测机心跳上报与任务续租
+      description: "仅在 REMOTE_JUDGE_ENABLED=true 时启用，需携带 Authorization: Bearer <JUDGE_WORKER_TOKEN>。"
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 心跳已记录
+
+  /judge-worker/claim:
+    post:
+      tags: [远端评测机]
+      summary: 原子领取一条待评测任务
+      description: "仅在 REMOTE_JUDGE_ENABLED=true 时启用，需携带 JUDGE_WORKER_TOKEN。"
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: "返回 { job } 或 { job: null }"
+
+  /judge-worker/result:
+    post:
+      tags: [远端评测机]
+      summary: 回传最终评测结果与测试点明细
+      description: "仅在 REMOTE_JUDGE_ENABLED=true 时启用，需携带 JUDGE_WORKER_TOKEN。"
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 评测结果已入库并触发后处理
+
+  /judge-worker/workers:
+    get:
+      tags: [远端评测机]
+      summary: 查询在线远端评测机列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 返回在线评测机与活跃租约数量
+
+  /judge-worker/problems/{problemId}/testdata/{filename}:
+    get:
+      tags: [远端评测机]
+      summary: 下载大测试数据文件
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: problemId
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: filename
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 返回测试数据字节流

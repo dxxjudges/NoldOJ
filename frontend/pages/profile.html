@@ -14,32 +14,119 @@
   <script src="/js/api.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
+  <style>
+    .edit-preview-sticky {
+      display: flex;
+      flex-direction: column;
+      max-height: 75vh;
+    }
+    @media (min-width: 1024px) {
+      .edit-preview-sticky {
+        position: sticky;
+        top: 4.5rem;
+        max-height: calc(100vh - 5.5rem);
+      }
+    }
+    .edit-preview-scroll {
+      overflow-y: scroll;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(100, 116, 139, 0.55) transparent;
+    }
+    .edit-preview-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .edit-preview-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .edit-preview-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .edit-preview-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(100, 116, 139, 0.75);
+    }
+  </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
   <div id="nav"></div>
-  <div class="max-w-3xl mx-auto px-4 py-8">
-    <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white mb-6">个人资料</h1>
-    <div id="profile" aria-live="polite" class="text-center py-8 text-gray-400 dark:text-gray-500 dark:text-gray-400">加载中...</div>
+  <div id="profileContainer" class="max-w-3xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <h1 id="pageTitle" class="text-2xl font-bold text-gray-900 dark:text-white">个人资料</h1>
+      <div id="profileHeaderActions" class="hidden flex items-center gap-2">
+        <a href="/pages/settings.html" class="px-3.5 py-2 text-sm rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition">账号设置（邮箱 / 密码 / 令牌 / 图床）→</a>
+      </div>
+    </div>
+    <div id="profile" aria-live="polite" class="text-center py-8 text-gray-400 dark:text-gray-500">加载中...</div>
   </div>
   <script>
-    document.getElementById('nav').innerHTML = renderNav('');
+    document.getElementById('nav').innerHTML = renderNav('profile');
     const urlParams = new URLSearchParams(window.location.search);
     const viewUserId = urlParams.get('id');
     const currentUser = getUser();
     const isSelf = !viewUserId || (currentUser && String(currentUser.id) === String(viewUserId));
     let currentProfile = null;
+    let previewTimer = null;
 
-    // 是否 admin/su
     function isPrivileged(user) {
       return user && (user.role === 'admin' || user.role === 'su');
     }
-    // 该用户某项隐私数据当前访问者是否可见
     function canViewField(hidden) {
       if (isSelf || isPrivileged(currentUser)) return true;
       return !hidden;
     }
 
     document.getElementById('pageTitle').textContent = isSelf ? '个人资料' : '用户资料';
+    if (isSelf) {
+      document.getElementById('profileContainer').className = 'max-w-[1640px] mx-auto px-4 py-8';
+      const actions = document.getElementById('profileHeaderActions');
+      if (actions) actions.classList.remove('hidden');
+    }
+
+    function scheduleProfilePreview() {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderProfilePreview, 80);
+    }
+
+    function renderProfilePreview() {
+      const box = document.getElementById('profilePreviewBody');
+      if (!box || !currentProfile) return;
+      const u = currentProfile;
+      const nicknameEl = document.getElementById('edNickname');
+      const sigEl = document.getElementById('edSignature');
+      const bioEl = document.getElementById('edBio');
+      const nickname = (nicknameEl ? nicknameEl.value.trim() : '') || u.username || 'U';
+      const signature = sigEl ? sigEl.value.trim() : '';
+      const bio = bioEl ? bioEl.value : '';
+      const avatarChar = nickname[0] ? nickname[0].toUpperCase() : 'U';
+
+      box.innerHTML = `
+        <div class="flex items-center space-x-4 pb-4 border-b border-gray-100 dark:border-gray-700">
+          <div class="w-16 h-16 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
+            <span class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">${escapeHtml(avatarChar)}</span>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-xl font-bold text-gray-900 dark:text-white break-words">${escapeHtml(nickname)}</h3>
+            <div class="flex items-center flex-wrap gap-2 mt-1">
+              <span class="text-sm text-gray-500 dark:text-gray-400">@${escapeHtml(u.username)}</span>
+              ${roleBadge(u.role, u.role_name)}
+              <span class="px-2 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">Rating: ${u.rating || 1500}</span>
+            </div>
+          </div>
+        </div>
+        ${signature ? `<div class="p-3 bg-gray-50 dark:bg-gray-700/60 rounded-xl text-sm text-gray-600 dark:text-gray-300 italic border-l-4 border-indigo-400">"${escapeHtml(signature)}"</div>` : '<p class="text-xs text-gray-400 dark:text-gray-500">（暂未填写个性签名）</p>'}
+        <div>
+          <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">个人简介预览</h4>
+          ${(bio || '').trim()
+            ? `<div id="profilePreviewMarkdown" class="prose prose-sm dark:prose-invert max-w-none">${renderMarkdown(bio)}</div>`
+            : '<p class="text-sm text-gray-400 dark:text-gray-500">在左侧输入 Markdown / KaTeX 内容，这里将实时预览渲染效果。</p>'}
+        </div>
+      `;
+      const mdEl = document.getElementById('profilePreviewMarkdown');
+      if (mdEl) renderMathDefaults(mdEl);
+    }
 
     async function loadProfile() {
       try {
@@ -51,28 +138,31 @@
         }
         currentProfile = u;
 
-        document.getElementById('profile').innerHTML = `
-          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+        const profileCard = `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 ${isSelf ? 'max-w-4xl mx-auto mb-6' : ''}">
             <div class="flex items-center space-x-4 mb-6">
-              <div class="w-16 h-16 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
+              <div class="w-16 h-16 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
                 <span class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">${escapeHtml((u.nickname || u.username || 'U')[0].toUpperCase())}</span>
               </div>
-              <div>
-                <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(u.nickname || u.username)}</h2>
-                <div class="flex items-center space-x-2 mt-1">
-                  <span class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">@${escapeHtml(u.username)}</span>
-                  ${roleBadge(u.role)}
+              <div class="min-w-0">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white break-words">${escapeHtml(u.nickname || u.username)}</h2>
+                <div class="flex items-center flex-wrap gap-2 mt-1">
+                  <span class="text-sm text-gray-500 dark:text-gray-400">@${escapeHtml(u.username)}</span>
+                  ${roleBadge(u.role, u.role_name)}
                   ${(isSelf || isPrivileged(currentUser) || !u.hide_rating) ? `<span class="px-2 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">Rating: ${u.rating || 1500}</span>` : ''}
                 </div>
               </div>
               ${(!isSelf && currentUser) ? `<a href="/pages/messages.html?user=${encodeURIComponent(u.username)}" class="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>发私信</a>` : ''}
             </div>
 
-            ${(u.signature || '').trim() ? `<div class="mb-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl text-sm text-gray-600 dark:text-gray-400 italic border-l-4 border-indigo-300">"${escapeHtml(u.signature)}"</div>` : ''}
+            ${(u.signature || '').trim() ? `<div class="mb-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl text-sm text-gray-600 dark:text-gray-300 italic border-l-4 border-indigo-300">"${escapeHtml(u.signature)}"</div>` : ''}
 
-            ${(u.bio || '').trim() ? `<div class="mb-6"><div class="flex items-center justify-between mb-2"><h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">个人简介</h3><button onclick="copyBioMarkdown(this)" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">📋 复制 Markdown</button></div><div id="bioContent">${renderMarkdown(u.bio)}</div></div>` : ''}
+            ${(u.bio || '').trim() ? `<div class="mb-6"><div class="flex items-center justify-between mb-2"><h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">个人简介</h3><button onclick="copyBioMarkdown(this)" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">📋 复制 Markdown</button></div><div id="bioContent" class="prose prose-sm dark:prose-invert max-w-none">${renderMarkdown(u.bio)}</div></div>` : ''}
 
-            <div class="text-sm text-gray-400 dark:text-gray-500 dark:text-gray-400">注册时间: ${new Date(u.created_at).toLocaleDateString()}</div>
+            <div class="text-sm text-gray-400 dark:text-gray-500">
+              注册时间: ${new Date(u.created_at).toLocaleDateString()}
+              ${isSelf ? ` · 邮箱: ${u.email ? escapeHtml(u.email) : '<span class="text-amber-600 dark:text-amber-400">未绑定</span>'}` : ''}
+            </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 pt-4 border-t border-gray-100 dark:border-gray-700">
               ${canViewField(u.hide_achievements) ? `
@@ -103,75 +193,93 @@
                 <span class="text-sm text-gray-400 dark:text-gray-500">收藏</span>
               </div>`}
             </div>
-          </div>
-          ${isSelf ? `
-          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mt-4">
-            <h3 class="font-semibold text-gray-900 dark:text-white mb-4">编辑资料</h3>
-            <div class="space-y-4">
-              <div>
-                <label for="edNickname" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">昵称</label>
-                <input id="edNickname" value="${escapeHtml(u.nickname || '')}" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+          </div>`;
+
+        const editorGrid = isSelf ? `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start text-left">
+            <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h3 class="font-semibold text-gray-900 dark:text-white">编辑资料</h3>
+                <a href="/pages/settings.html#security" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">改邮箱 / 改密码 / 令牌 / 图床 →</a>
               </div>
-              <div>
-                <label for="edSignature" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">个性签名 <span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">（最多1000字，支持 D("内容") 动态签名）</span></label>
-                <textarea id="edSignature" rows="2" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white">${escapeHtml(u.signature || '')}</textarea>
-              </div>
-              <div>
-                <label for="edBio" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">个人简介 <span class="text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">（支持 Markdown 和 KaTeX 公式）</span></label>
-                <textarea id="edBio" rows="6" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" placeholder="# 关于我&#10;&#10;支持 **Markdown** 和 $E=mc^2$ 公式">${escapeHtml(u.bio || '')}</textarea>
-              </div>
-              <div class="flex items-center space-x-2">
-                <input type="checkbox" id="edHideRating" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_rating ? 'checked' : ''}>
-                <label for="edHideRating" class="text-sm text-gray-700 dark:text-gray-300">隐藏 Rating 排行榜</label>
-              </div>
-              <div class="border-t border-gray-100 dark:border-gray-700 pt-3 mt-2">
-                <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">隐私设置 <span class="text-xs text-gray-400 dark:text-gray-500 font-normal">对其它用户保密（管理员始终可见）</span></p>
-                <div class="space-y-2">
-                  <div class="flex items-center space-x-2">
-                    <input type="checkbox" id="edHideAchievements" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_achievements ? 'checked' : ''}>
-                    <label for="edHideAchievements" class="text-sm text-gray-700 dark:text-gray-300">隐藏我的成就</label>
-                  </div>
-                  <div class="flex items-center space-x-2">
-                    <input type="checkbox" id="edHideDashboard" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_dashboard ? 'checked' : ''}>
-                    <label for="edHideDashboard" class="text-sm text-gray-700 dark:text-gray-300">隐藏我的看板</label>
-                  </div>
-                  <div class="flex items-center space-x-2">
-                    <input type="checkbox" id="edHideFavorites" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_favorites ? 'checked' : ''}>
-                    <label for="edHideFavorites" class="text-sm text-gray-700 dark:text-gray-300">隐藏我的收藏</label>
+              <div class="space-y-4">
+                <div>
+                  <label for="edNickname" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">昵称</label>
+                  <input id="edNickname" maxlength="50" oninput="scheduleProfilePreview()" value="${escapeHtml(u.nickname || '')}" placeholder="输入新的昵称（最多 50 字）" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white">
+                </div>
+                <div>
+                  <label for="edSignature" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">个性签名 <span class="text-xs text-gray-400 dark:text-gray-500">（最多 1000 字）</span></label>
+                  <textarea id="edSignature" rows="2" oninput="scheduleProfilePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white">${escapeHtml(u.signature || '')}</textarea>
+                </div>
+                <div>
+                  <label for="edBio" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">个人简介 <span class="text-xs text-gray-400 dark:text-gray-500">（支持 Markdown 和 KaTeX 公式）</span></label>
+                  <textarea id="edBio" rows="10" oninput="scheduleProfilePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-y dark:bg-gray-900 dark:text-white" placeholder="# 关于我&#10;&#10;支持 **Markdown** 和 $E=mc^2$ 公式">${escapeHtml(u.bio || '')}</textarea>
+                </div>
+                <div class="border-t border-gray-100 dark:border-gray-700 pt-3">
+                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">隐私设置 <span class="text-xs text-gray-400 dark:text-gray-500 font-normal">对其它用户保密（管理员始终可见）</span></p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label class="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" id="edHideRating" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_rating ? 'checked' : ''}>
+                      <span>隐藏 Rating 排行榜</span>
+                    </label>
+                    <label class="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" id="edHideAchievements" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_achievements ? 'checked' : ''}>
+                      <span>隐藏我的成就</span>
+                    </label>
+                    <label class="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" id="edHideDashboard" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_dashboard ? 'checked' : ''}>
+                      <span>隐藏我的看板</span>
+                    </label>
+                    <label class="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" id="edHideFavorites" class="rounded text-indigo-600 dark:text-indigo-400" ${u.hide_favorites ? 'checked' : ''}>
+                      <span>隐藏我的收藏</span>
+                    </label>
                   </div>
                 </div>
-              </div>
-              <div class="border-t border-gray-100 dark:border-gray-700 pt-3 mt-2">
-                <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">代码公开</p>
-                <div class="flex items-center space-x-2">
-                  <input type="checkbox" id="edPublicCode" class="rounded text-indigo-600 dark:text-indigo-400" ${u.public_code !== 0 ? 'checked' : ''}>
-                  <label for="edPublicCode" class="text-sm text-gray-700 dark:text-gray-300">AC 后公开我的通过代码（他人可在题目页查看）</label>
+                <div class="border-t border-gray-100 dark:border-gray-700 pt-3">
+                  <label class="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" id="edPublicCode" class="rounded text-indigo-600 dark:text-indigo-400" ${u.public_code !== 0 ? 'checked' : ''}>
+                    <span>AC 后公开我的通过代码（他人可在题目页查看）</span>
+                  </label>
                 </div>
-              </div>
-              <div>
-                <label for="edPrefLang" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">偏好语言</label>
-                <select id="edPrefLang" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                  <option value="">不设置</option>
-                  <option value="c">C</option>
-                  <option value="cpp">C++</option>
-                  <option value="python3">Python 3</option>
-                  <option value="java">Java</option>
-                  <option value="javascript">JavaScript</option>
-                </select>
-              </div>
-              <div class="flex justify-end">
-                <button onclick="saveProfile()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存</button>
+                <div>
+                  <label for="edPrefLang" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">偏好语言</label>
+                  <select id="edPrefLang" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white">
+                    <option value="">不设置</option>
+                    <option value="c">C</option>
+                    <option value="cpp">C++</option>
+                    <option value="python3">Python 3</option>
+                    <option value="java">Java</option>
+                    <option value="javascript">JavaScript</option>
+                  </select>
+                </div>
+                <div class="flex justify-end">
+                  <button onclick="saveProfile()" class="px-6 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">保存资料</button>
+                </div>
               </div>
             </div>
-          </div>
-          ` : ''}
-        `;
+
+            <!-- 右侧：实时资料预览框（带滚动条） -->
+            <aside id="profilePreviewPane" aria-label="个人资料实时预览" class="edit-preview-sticky bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col">
+              <div class="shrink-0 px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-indigo-600 dark:text-indigo-400">👁️ 个人资料实时预览</span>
+                  <span class="text-xs text-gray-400">（与主页渲染一致）</span>
+                </div>
+                <button type="button" onclick="renderProfilePreview()" class="px-2.5 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">刷新预览</button>
+              </div>
+              <div id="profilePreviewBody" class="p-6 space-y-5 flex-1 min-h-0 edit-preview-scroll"></div>
+            </aside>
+          </div>` : '';
+
+        document.getElementById('profile').innerHTML = profileCard + editorGrid;
         if ((u.bio || '').trim()) {
           const bioEl = document.getElementById('bioContent');
           if (bioEl) renderMathDefaults(bioEl);
         }
         const prefLangSel = document.getElementById('edPrefLang');
         if (prefLangSel && u.preferred_language) prefLangSel.value = u.preferred_language;
+        if (isSelf) renderProfilePreview();
       } catch (err) {
         document.getElementById('profile').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载失败'}</p>`;
       }
@@ -179,9 +287,10 @@
 
     async function saveProfile() {
       try {
+        const nickname = document.getElementById('edNickname').value.trim();
         const prefLang = document.getElementById('edPrefLang').value;
         await apiCall('PUT', '/users/me', {
-          nickname: document.getElementById('edNickname').value,
+          nickname,
           signature: document.getElementById('edSignature').value,
           bio: document.getElementById('edBio').value,
           hide_rating: document.getElementById('edHideRating').checked,
@@ -192,10 +301,16 @@
           preferred_language: prefLang
         });
         const user = getUser();
-        if (user) { user.preferred_language = prefLang; setUser(user); }
+        if (user) {
+          user.nickname = nickname || user.username;
+          user.preferred_language = prefLang;
+          setUser(user);
+        }
+        document.getElementById('nav').innerHTML = renderNav('profile');
+        if (typeof hydrateModNav === 'function') hydrateModNav();
         showToast('资料已保存', 'success');
         loadProfile();
-      } catch (err) { showToast(err.message, 'error'); }
+      } catch (err) { showToast(err.message || '保存失败', 'error'); }
     }
 
     function copyBioMarkdown(btn) {
@@ -211,4 +326,3 @@
   </script>
 </body>
 </html>
-

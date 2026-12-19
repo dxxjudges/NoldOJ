@@ -46,7 +46,13 @@ const email = loadEmailConfig();
 function loadAiConfig() {
   const aiPath = path.join(__dirname, '..', '..', 'config', 'ai.txt');
   const defaults = { enabled: false, url: 'http://localhost:11434/api/chat', model: 'qwen3:1.7b', key: '' };
-  const result = { codeLengthLimit: 131072, security: { ...defaults }, hint: { ...defaults }, testdata: { ...defaults } };
+  const result = {
+    codeLengthLimit: 131072,
+    security: { ...defaults },
+    hint: { ...defaults },
+    testdata: { ...defaults },
+    summary: { ...defaults, maxContextTokens: 12000 }
+  };
   try {
     const content = fs.readFileSync(aiPath, 'utf8');
     for (const line of content.split('\n')) {
@@ -67,6 +73,15 @@ function loadAiConfig() {
       if (t.startsWith('TESTDATA_URL=')) result.testdata.url = t.split('=').slice(1).join('=');
       if (t.startsWith('TESTDATA_MODEL=')) result.testdata.model = t.split('=').slice(1).join('=');
       if (t.startsWith('TESTDATA_KEY=')) result.testdata.key = t.split('=').slice(1).join('=');
+      // AI 比赛/试卷总结
+      if (t.startsWith('SUMMARY_ENABLED=')) result.summary.enabled = t.split('=')[1] === 'true';
+      if (t.startsWith('SUMMARY_URL=')) result.summary.url = t.split('=').slice(1).join('=');
+      if (t.startsWith('SUMMARY_MODEL=')) result.summary.model = t.split('=').slice(1).join('=');
+      if (t.startsWith('SUMMARY_KEY=')) result.summary.key = t.split('=').slice(1).join('=');
+      if (t.startsWith('SUMMARY_MAX_CONTEXT_TOKENS=')) {
+        const v = parseInt(t.split('=')[1], 10);
+        if (v >= 1024) result.summary.maxContextTokens = v;
+      }
     }
   } catch {
     // config/ai.txt 缺失或不可读时使用内置默认值
@@ -75,6 +90,7 @@ function loadAiConfig() {
   for (const sec of ['url', 'model', 'key']) {
     if (!result.hint[sec]) result.hint[sec] = result.security[sec];
     if (!result.testdata[sec]) result.testdata[sec] = result.security[sec];
+    if (!result.summary[sec]) result.summary[sec] = result.security[sec];
   }
   hardenConfigFileAcl(aiPath); // R9-13
   return result;
@@ -145,27 +161,56 @@ function reloadSubmissionConfig() {
   return cfg.enabled;
 }
 
-// ── 判题并发: config/judge.txt 的 MAX_THREADS= 或环境变量 NoldOJ_JUDGE_THREADS，
-//    默认 (CPU 数 + 1) / 2，最小 1 ──
+// ── 判题并发与远端评测机配置: config/judge.txt、config/judge-worker.txt 或环境变量 ──
 function loadJudgeConfig() {
   const cpu = Math.max(1, (os.cpus() || []).length || 1);
   let maxThreads = Math.max(1, Math.floor((cpu + 1) / 2));
   const envVal = parseInt(process.env.NoldOJ_JUDGE_THREADS, 10);
   if (envVal && envVal > 0) maxThreads = envVal;
+  let remoteEnabled = process.env.REMOTE_JUDGE_ENABLED === 'true' || process.env.REMOTE_JUDGE_ENABLED === '1';
+  let workerToken = (process.env.JUDGE_WORKER_TOKEN || '').trim();
+  let leaseSeconds = parseInt(process.env.JUDGE_WORKER_LEASE_SEC || '120', 10);
+  if (!Number.isFinite(leaseSeconds) || leaseSeconds < 15) leaseSeconds = 120;
+
   try {
     const p = path.join(__dirname, '..', '..', 'config', 'judge.txt');
     const content = fs.readFileSync(p, 'utf8');
     for (const line of content.split('\n')) {
       const t = line.trim();
+      if (!t || t.startsWith('#')) continue;
       if (t.startsWith('MAX_THREADS=')) {
         const v = parseInt(t.split('=')[1], 10);
         if (v && v > 0) maxThreads = v;
+      }
+      if (t.startsWith('REMOTE_JUDGE_ENABLED=')) remoteEnabled = t.split('=').slice(1).join('=').trim() === 'true';
+      if (t.startsWith('JUDGE_WORKER_TOKEN=')) workerToken = t.split('=').slice(1).join('=').trim();
+      if (t.startsWith('JUDGE_WORKER_LEASE_SEC=')) {
+        const v = parseInt(t.split('=')[1], 10);
+        if (Number.isFinite(v) && v >= 15) leaseSeconds = v;
       }
     }
   } catch {
     // config/judge.txt 缺失或不可读时使用默认并发数
   }
-  return { maxThreads };
+
+  const workerCfgPath = path.join(__dirname, '..', '..', 'config', 'judge-worker.txt');
+  try {
+    const content = fs.readFileSync(workerCfgPath, 'utf8');
+    for (const line of content.split('\n')) {
+      const t = line.trim();
+      if (!t || t.startsWith('#')) continue;
+      if (t.startsWith('REMOTE_JUDGE_ENABLED=')) remoteEnabled = t.split('=').slice(1).join('=').trim() === 'true';
+      if (t.startsWith('JUDGE_WORKER_TOKEN=')) workerToken = t.split('=').slice(1).join('=').trim();
+      if (t.startsWith('JUDGE_WORKER_LEASE_SEC=')) {
+        const v = parseInt(t.split('=')[1], 10);
+        if (Number.isFinite(v) && v >= 15) leaseSeconds = v;
+      }
+    }
+  } catch {
+    // config/judge-worker.txt 缺失时忽略
+  }
+  hardenConfigFileAcl(workerCfgPath);
+  return { maxThreads, remoteEnabled, workerToken, leaseSeconds };
 }
 
 const judgeCfg = loadJudgeConfig();
@@ -269,6 +314,7 @@ function loadSecurityContact() {
 
 module.exports = {
   port: parseInt(process.env.PORT || '3000', 10),
+  apiOnly: process.env.API_ONLY === 'true' || process.env.API_ONLY === '1',
   jwt: {
     accessSecret: jwt.accessSecret,
     refreshSecret: jwt.refreshSecret,
@@ -324,7 +370,8 @@ module.exports = {
   ai: {
     security: ai.security,
     hint: ai.hint,
-    testdata: ai.testdata
+    testdata: ai.testdata,
+    summary: ai.summary
   },
   captcha: {
     enabled: captchaCfg.enabled

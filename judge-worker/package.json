@@ -1,0 +1,13 @@
+{
+  "name": "noldoj-judge-worker",
+  "version": "3.0.0",
+  "private": true,
+  "description": "NoldOJ 独立远端评测机（多机部署专用，零数据库依赖）",
+  "main": "worker.js",
+  "scripts": {
+    "start": "node worker.js"
+  },
+  "dependencies": {
+    "dxx-judge-kernel": "^1.4.0"
+  }
+}

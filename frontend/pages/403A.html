@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>403A 权限不足 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100">
+  <div id="nav"></div>
+  <main class="max-w-2xl mx-auto px-4 py-16">
+    <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-sm dark:shadow-gray-900/40 border border-gray-100 dark:border-gray-700 p-8 sm:p-10 text-center space-y-5">
+      <div class="mx-auto w-20 h-20 rounded-2xl bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 flex items-center justify-center">
+        <span class="text-2xl font-extrabold text-red-600 dark:text-red-400 tracking-tight">403A</span>
+      </div>
+      <div class="space-y-2">
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">访问被拒绝（403A）</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+          已自动为您刷新登录凭证，但当前账号仍无权访问该资源或执行此操作。
+        </p>
+      </div>
+      <div class="text-left bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 space-y-2 text-xs text-gray-600 dark:text-gray-300">
+        <div><span class="font-semibold text-gray-700 dark:text-gray-200">当前账号：</span><span id="errUser">未获取</span></div>
+        <div id="errFromWrap" class="hidden"><span class="font-semibold text-gray-700 dark:text-gray-200">来源页面：</span><code id="errFrom" class="break-all"></code></div>
+        <div id="errReasonWrap" class="hidden"><span class="font-semibold text-gray-700 dark:text-gray-200">服务端提示：</span><span id="errReason"></span></div>
+      </div>
+      <div class="flex items-center justify-center flex-wrap gap-3 pt-2">
+        <button type="button" onclick="history.length > 1 ? history.back() : (window.location.href='/pages/index.html')" class="px-5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition">返回上一页</button>
+        <a href="/pages/index.html" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">返回首页</a>
+        <a href="/pages/login.html" class="px-5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition">切换账号登录</a>
+      </div>
+    </div>
+  </main>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('');
+    const params = new URLSearchParams(window.location.search);
+    const from = params.get('from');
+    const reason = params.get('reason');
+    const u = getUser();
+    const userEl = document.getElementById('errUser');
+    if (u) {
+      userEl.textContent = `${u.nickname || u.username} (@${u.username}, ${u.role_name || u.role || 'user'})`;
+    } else {
+      userEl.textContent = '未登录';
+    }
+    if (from && from.startsWith('/')) {
+      document.getElementById('errFromWrap').classList.remove('hidden');
+      document.getElementById('errFrom').textContent = from;
+    }
+    if (reason) {
+      document.getElementById('errReasonWrap').classList.remove('hidden');
+      document.getElementById('errReason').textContent = reason;
+    }
+  </script>
+</body>
+</html>
