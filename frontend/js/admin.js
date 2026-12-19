@@ -1398,12 +1398,21 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
 
     // 功能15：导入题目（ZIP 或 JSON，支持多选，逐个导入后汇总结果）
     async function importProblem(files) {
-      const list = Array.from(files || []).filter(Boolean);
-      if (list.length === 0) return;
+      // 兼容三种入参：FileList（多选）、File（旧版页面的单文件传参）、数组
+      const list = (files instanceof Blob)
+        ? [files]
+        : Array.from(files || []).filter(f => f instanceof Blob);
+      const input = document.getElementById('importProblemInput');
+      if (list.length === 0) {
+        // 页面与脚本版本不一致（如浏览器缓存了旧版 admin.js）或未选中文件时走到这里
+        showToast('未获取到文件，请强制刷新页面（Ctrl+F5）后重试', 'error');
+        if (input) input.value = '';
+        return;
+      }
       const tip = list.length === 1
         ? '导入将创建一道新题目，确定继续？'
         : `将依次导入 ${list.length} 个文件，每个文件创建一道新题目，确定继续？`;
-      if (!confirm(tip)) { document.getElementById('importProblemInput').value = ''; return; }
+      if (!confirm(tip)) { if (input) input.value = ''; return; }
 
       let ok = 0;
       let lastMessage = '';
@@ -1442,7 +1451,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         }
         loadAdminProblems();
       } finally {
-        document.getElementById('importProblemInput').value = '';
+        if (input) input.value = '';
       }
     }
 
