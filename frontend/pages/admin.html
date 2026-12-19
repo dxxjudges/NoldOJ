@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script defer src="/js/katex/katex.min.js"></script>
   <script defer src="/js/katex/auto-render.min.js"></script>
-<script src="/js/xlsx.full.min.js"></script>
+  <script src="/js/xlsx.full.min.js"></script>
   <style>
     .CodeMirror { height: 200px; border-radius: 0.5rem; font-size: 13px; }
     textarea.script-editor { font-family: monospace; font-size: 13px; tab-size: 4; }
@@ -23,697 +23,888 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js" integrity="sha384-ZYmwuq4n2gOcNxMSiJ6jyTj+BbIrilr7p6dlq6q5nmSWKmsH9UU4K1qqjycMkfmR" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js" integrity="sha384-g0o+WW9mdIxA7LaaCKTkRm0M5TVT+Bb4s9eocxPsI2G0Xm0POG9iD6G6qP1IIsfS" crossorigin="anonymous"></script>
 </head>
-<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100">
   <div id="nav"></div>
+
   <div class="max-w-7xl mx-auto px-4 py-8">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">管理面板</h1>
-    <div role="tablist" aria-label="管理面板" class="flex space-x-2 mb-6 overflow-x-auto flex-wrap">
-      <button role="tab" aria-selected="true" aria-controls="panel-problems" onclick="showTab('problems')" id="tab-problems" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">题目管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-users" onclick="showTab('users')" id="tab-users" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">用户管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-groups" onclick="showTab('groups')" id="tab-groups" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">用户组</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-articles" onclick="showTab('articles')" id="tab-articles" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">文章管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-files" onclick="showTab('files')" id="tab-files" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">文件管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-contests" onclick="showTab('contests')" id="tab-contests" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">比赛管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-categories" onclick="showTab('categories')" id="tab-categories" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">分类管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-tags" onclick="showTab('tags')" id="tab-tags" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">标签管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-announcements" onclick="showTab('announcements')" id="tab-announcements" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">公告管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-permissions" onclick="showTab('permissions')" id="tab-permissions" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">权限管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-mods" onclick="showTab('mods')" id="tab-mods" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组管理</button>
-      <button role="tab" aria-selected="false" aria-controls="panel-modstore" onclick="showTab('modstore')" id="tab-modstore" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">模组商店</button>
-      <a href="/pages/exams.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">试卷管理</a>
-      <a href="/pages/homeworks.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">作业管理</a>
-      <a href="/pages/problem-sets.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">题单管理</a>
-      <a href="/pages/status.html" class="px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">系统状态</a>
+    <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">管理面板</h1>
+      <button type="button" id="adminSidebarToggleBtn" onclick="toggleAdminSidebar()" aria-expanded="false" aria-controls="adminSidebarNav" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-medium shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+        <span>功能分类菜单</span>
+        <svg id="adminSidebarToggleIcon" class="w-4 h-4 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </button>
     </div>
 
-    <div id="panel-problems">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">题目管理</h2>
-        <div class="flex space-x-2">
-          <label class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-semibold cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600">
-            📥 导入题目
-            <input id="importProblemInput" type="file" aria-label="导入题目文件" accept=".zip,.json" class="hidden" onchange="importProblem(this.files[0])">
-          </label>
-          <a href="/pages/problem-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建题目</a>
-        </div>
-      </div>
-
-      <div id="testManager" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-semibold" id="testManagerTitle">测试点管理</h3>
-          <button onclick="hideTestManager()" class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:text-gray-300">关闭</button>
-        </div>
-
-        <div class="mb-4 p-3 bg-blue-50 dark:bg-blue-900/30 rounded-xl text-sm text-blue-700 dark:text-blue-300">
-          <strong>变量说明:</strong> @statusX (AC=1,WA=2,TLE=3,MLE=4), @scoreX, @timeX, @memoryX, @total_score, @final_status, @final_time, @final_memory
-        </div>
-
-        <div id="groupsSection" class="mb-4">
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">测试分组 (Subtask)</h4>
-            <button onclick="showGroupEditor()" class="text-xs px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-lg hover:bg-green-200">+ 添加分组</button>
-          </div>
-          <div id="groupsList" aria-live="polite" class="space-y-2"></div>
-        </div>
-
-        <div id="groupEditor" class="hidden mt-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-xl border border-gray-200 dark:border-gray-700">
-          <h4 class="text-sm font-semibold mb-3" id="groupEditorTitle">添加分组</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <div>
-              <label for="gSubtaskId" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">Subtask ID</label>
-              <input id="gSubtaskId" type="text" placeholder="如 st1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="gScore" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">满分</label>
-              <input id="gScore" type="number" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="gAggregator" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">聚合方式</label>
-              <select id="gAggregator" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                <option value="sum">求和 (sum)</option>
-                <option value="min">取最小 (min)</option>
-                <option value="max">取最大 (max)</option>
-                <option value="min_score">最低分 (min_score)</option>
-                <option value="max_time">最长时间 (max_time)</option>
-                <option value="custom">自定义 (custom)</option>
-              </select>
-            </div>
-            <div>
-              <label for="gDependency" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">依赖分组 ID (逗号分隔)</label>
-              <input id="gDependency" type="text" placeholder="如 1,2" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+    <div class="flex flex-col lg:flex-row gap-6 items-start">
+      <!-- 分类折叠导航侧栏 -->
+      <aside id="adminSidebarNav" class="hidden lg:block w-full lg:w-60 flex-shrink-0 lg:sticky lg:top-20">
+        <div role="tablist" aria-label="管理面板" aria-orientation="vertical" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-hidden divide-y divide-gray-100 dark:divide-gray-700">
+          <!-- 题库与教学 -->
+          <div data-admin-cat="content">
+            <button type="button" id="admin-cat-contentBtn" onclick="toggleAdminCategory('content')" aria-expanded="true" aria-controls="admin-cat-content" class="w-full flex items-center justify-between px-4 py-3 text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 bg-gray-50/70 dark:bg-gray-700/40 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 transition-colors">
+              <span>题库与教学</span>
+              <svg id="admin-cat-contentIcon" class="w-3.5 h-3.5 transition-transform duration-150 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="admin-cat-content" class="p-2 space-y-1">
+              <button role="tab" aria-selected="true" aria-controls="panel-problems" onclick="showTab('problems')" id="tab-problems" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white shadow-sm transition-colors">题目管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-categories" onclick="showTab('categories')" id="tab-categories" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">分类管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-tags" onclick="showTab('tags')" id="tab-tags" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">标签管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-contests" onclick="showTab('contests')" id="tab-contests" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">比赛管理</button>
+              <a href="/pages/problem-sets.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>题单管理</span><span class="text-xs opacity-60">↗</span></a>
+              <a href="/pages/exams.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>试卷管理</span><span class="text-xs opacity-60">↗</span></a>
+              <a href="/pages/homeworks.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>作业管理</span><span class="text-xs opacity-60">↗</span></a>
             </div>
           </div>
-          <div class="mb-3">
-            <label for="gScript" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">计分脚本 (留空则默认聚合)</label>
-            <textarea id="gScript" rows="5" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" placeholder="if @status1==AC; then&#10;  @total_score = 30;&#10;  @final_status = AC;&#10;  @final_time = @time1;&#10;  @final_memory = @memory1;&#10;else&#10;  @total_score = 0;&#10;  @final_status = UNAC;&#10;fi"></textarea>
+
+          <!-- 用户与权限 -->
+          <div data-admin-cat="users">
+            <button type="button" id="admin-cat-usersBtn" onclick="toggleAdminCategory('users')" aria-expanded="true" aria-controls="admin-cat-users" class="w-full flex items-center justify-between px-4 py-3 text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 bg-gray-50/70 dark:bg-gray-700/40 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 transition-colors">
+              <span>用户与权限</span>
+              <svg id="admin-cat-usersIcon" class="w-3.5 h-3.5 transition-transform duration-150 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="admin-cat-users" class="p-2 space-y-1">
+              <button role="tab" aria-selected="false" aria-controls="panel-users" onclick="showTab('users')" id="tab-users" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">用户管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-groups" onclick="showTab('groups')" id="tab-groups" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">用户组</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-permissions" onclick="showTab('permissions')" id="tab-permissions" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">权限管理</button>
+            </div>
           </div>
-          <div class="flex justify-end space-x-2">
-            <button onclick="hideGroupEditor()" class="px-3 py-1.5 text-gray-600 dark:text-gray-400 dark:text-gray-500 text-sm hover:bg-gray-200 rounded-lg">取消</button>
-            <button onclick="saveGroup()" class="px-4 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700" id="groupSaveBtn">保存</button>
+
+          <!-- 社区与资源 -->
+          <div data-admin-cat="media">
+            <button type="button" id="admin-cat-mediaBtn" onclick="toggleAdminCategory('media')" aria-expanded="true" aria-controls="admin-cat-media" class="w-full flex items-center justify-between px-4 py-3 text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 bg-gray-50/70 dark:bg-gray-700/40 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 transition-colors">
+              <span>社区与资源</span>
+              <svg id="admin-cat-mediaIcon" class="w-3.5 h-3.5 transition-transform duration-150 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="admin-cat-media" class="p-2 space-y-1">
+              <button role="tab" aria-selected="false" aria-controls="panel-articles" onclick="showTab('articles')" id="tab-articles" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">文章管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-announcements" onclick="showTab('announcements')" id="tab-announcements" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">公告管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-files" onclick="showTab('files')" id="tab-files" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">文件管理</button>
+            </div>
+          </div>
+
+          <!-- 系统与扩展 -->
+          <div data-admin-cat="system">
+            <button type="button" id="admin-cat-systemBtn" onclick="toggleAdminCategory('system')" aria-expanded="true" aria-controls="admin-cat-system" class="w-full flex items-center justify-between px-4 py-3 text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 bg-gray-50/70 dark:bg-gray-700/40 hover:bg-gray-100/80 dark:hover:bg-gray-700/70 transition-colors">
+              <span>系统与扩展</span>
+              <svg id="admin-cat-systemIcon" class="w-3.5 h-3.5 transition-transform duration-150 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="admin-cat-system" class="p-2 space-y-1">
+              <button role="tab" aria-selected="false" aria-controls="panel-mods" onclick="showTab('mods')" id="tab-mods" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">模组管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-modstore" onclick="showTab('modstore')" id="tab-modstore" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">模组商店</button>
+              <a href="/pages/status.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>系统状态</span><span class="text-xs opacity-60">↗</span></a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 右侧内容区：全部子面板统一为“用户管理”表格卡片风格 -->
+      <main class="flex-1 min-w-0 w-full">
+        <!-- 题目管理 -->
+        <div id="panel-problems">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">题目管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <label class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700">
+                导入题目
+                <input id="importProblemInput" type="file" aria-label="导入题目文件" accept=".zip,.json" class="hidden" onchange="importProblem(this.files[0])">
+              </label>
+              <a href="/pages/problem-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建题目</a>
+            </div>
+          </div>
+
+          <div id="testManager" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="testManagerTitle">测试点管理</h3>
+              <button onclick="hideTestManager()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">关闭</button>
+            </div>
+
+            <div class="mb-4 p-3 bg-blue-50 dark:bg-blue-900/30 rounded-xl text-sm text-blue-700 dark:text-blue-300">
+              <strong>变量说明:</strong> @statusX (AC=1,WA=2,TLE=3,MLE=4), @scoreX, @timeX, @memoryX, @total_score, @final_status, @final_time, @final_memory
+            </div>
+
+            <div id="groupsSection" class="mb-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">测试分组 (Subtask)</h4>
+                <button onclick="showGroupEditor()" class="text-xs px-2.5 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-lg hover:bg-green-200 dark:hover:bg-green-900/50">+ 添加分组</button>
+              </div>
+              <div id="groupsList" aria-live="polite" class="space-y-2"></div>
+            </div>
+
+            <div id="groupEditor" class="hidden mt-4 p-4 bg-gray-50 dark:bg-gray-700/60 rounded-xl border border-gray-200 dark:border-gray-700">
+              <h4 class="text-sm font-semibold mb-3 text-gray-900 dark:text-white" id="groupEditorTitle">添加分组</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                <div>
+                  <label for="gSubtaskId" class="text-xs text-gray-500 dark:text-gray-400">Subtask ID</label>
+                  <input id="gSubtaskId" type="text" placeholder="如 st1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="gScore" class="text-xs text-gray-500 dark:text-gray-400">满分</label>
+                  <input id="gScore" type="number" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="gAggregator" class="text-xs text-gray-500 dark:text-gray-400">聚合方式</label>
+                  <select id="gAggregator" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                    <option value="sum">求和 (sum)</option>
+                    <option value="min">取最小 (min)</option>
+                    <option value="max">取最大 (max)</option>
+                    <option value="min_score">最低分 (min_score)</option>
+                    <option value="max_time">最长时间 (max_time)</option>
+                    <option value="custom">自定义 (custom)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="gDependency" class="text-xs text-gray-500 dark:text-gray-400">依赖分组 ID (逗号分隔)</label>
+                  <input id="gDependency" type="text" placeholder="如 1,2" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+              </div>
+              <div class="mb-3">
+                <label for="gScript" class="text-xs text-gray-500 dark:text-gray-400">计分脚本 (留空则默认聚合)</label>
+                <textarea id="gScript" rows="5" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" placeholder="if @status1==AC; then&#10;  @total_score = 30;&#10;  @final_status = AC;&#10;  @final_time = @time1;&#10;  @final_memory = @memory1;&#10;else&#10;  @total_score = 0;&#10;  @final_status = UNAC;&#10;fi"></textarea>
+              </div>
+              <div class="flex justify-end space-x-2">
+                <button onclick="hideGroupEditor()" class="px-3 py-1.5 text-gray-600 dark:text-gray-400 text-sm hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl">取消</button>
+                <button onclick="saveGroup()" class="px-4 py-1.5 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700" id="groupSaveBtn">保存</button>
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">题目级计分脚本</h4>
+                <button onclick="toggleProblemScript()" class="text-xs px-2.5 py-1 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600" id="probScriptBtn">展开</button>
+              </div>
+              <div id="problemScriptWrap" class="hidden">
+                <textarea id="problemScript" aria-label="题目级计分脚本" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" rows="6" placeholder="if @status1==AC; then&#10;  @total_score = 100;&#10;  @final_status = AC;&#10;fi"></textarea>
+                <button onclick="saveProblemScript()" class="mt-2 px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700">保存脚本</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+                <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">测试点列表</h4>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <button onclick="showBatchSetModal()" class="text-xs px-2.5 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-900/50">一键设置</button>
+                  <button onclick="aiGenerateTestdata()" class="text-xs px-2.5 py-1 bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 rounded-lg hover:bg-violet-200 dark:hover:bg-violet-900/50">AI 生成</button>
+                  <button onclick="addTestCase()" class="text-xs px-2.5 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-lg hover:bg-green-200 dark:hover:bg-green-900/50">+ 添加测试点</button>
+                  <button onclick="batchAddTestCases()" class="text-xs px-2.5 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50">批量添加</button>
+                  <label class="text-xs px-2.5 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-lg hover:bg-purple-200 dark:hover:bg-purple-900/50 cursor-pointer">
+                    上传 ZIP
+                    <input id="zipInput" type="file" aria-label="上传测试数据 ZIP" accept=".zip" class="hidden" onchange="uploadZip(this.files[0])">
+                  </label>
+                </div>
+              </div>
+              <div id="testCasesList" aria-live="polite" class="space-y-2"></div>
+            </div>
+
+            <div id="tcEditor" class="hidden mt-4 p-4 bg-gray-50 dark:bg-gray-700/60 rounded-xl border border-gray-200 dark:border-gray-700">
+              <h4 class="text-sm font-semibold mb-2 text-gray-900 dark:text-white" id="tcEditorTitle">编辑测试点</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                <div>
+                  <label for="tcInput" class="text-xs text-gray-500 dark:text-gray-400">输入</label>
+                  <textarea id="tcInput" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
+                </div>
+                <div>
+                  <label for="tcOutput" class="text-xs text-gray-500 dark:text-gray-400">期望输出</label>
+                  <textarea id="tcOutput" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-3">
+                <div>
+                  <label for="tcScore" class="text-xs text-gray-500 dark:text-gray-400">分数</label>
+                  <input id="tcScore" type="number" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="tcTimeLimit" class="text-xs text-gray-500 dark:text-gray-400">时间限制 (ms)</label>
+                  <input id="tcTimeLimit" type="number" placeholder="留空=默认" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="tcMemLimit" class="text-xs text-gray-500 dark:text-gray-400">内存限制 (MB)</label>
+                  <input id="tcMemLimit" type="number" placeholder="留空=默认" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="tcGroup" class="text-xs text-gray-500 dark:text-gray-400">所属分组</label>
+                  <select id="tcGroup" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                    <option value="">无分组</option>
+                  </select>
+                </div>
+                <div class="flex items-end gap-2">
+                  <button onclick="saveTestCase()" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700">保存</button>
+                  <button onclick="cancelEditTC()" class="px-3 py-2 text-gray-600 dark:text-gray-400 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">分类</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">类型</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">模式</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">测试点</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">公开</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminProblems" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="problemsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
           </div>
         </div>
 
-        <div class="mb-4">
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">题目级计分脚本</h4>
-            <button onclick="toggleProblemScript()" class="text-xs px-2 py-1 bg-gray-100 text-gray-600 dark:text-gray-400 dark:text-gray-500 rounded-lg hover:bg-gray-200" id="probScriptBtn">展开</button>
+        <!-- 用户管理（风格基准面板） -->
+        <div id="panel-users" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">用户管理</h2>
+            <div id="userAdminTools" class="hidden items-center space-x-2 flex-wrap gap-2">
+              <span id="registerToggleWrap" class="hidden items-center px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm">
+                <span class="text-gray-500 dark:text-gray-400 mr-2">自行注册</span>
+                <button id="registerToggleBtn" onclick="toggleRegister()" class="font-semibold"></button>
+              </span>
+              <span id="submissionToggleWrap" class="hidden items-center px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm">
+                <span class="text-gray-500 dark:text-gray-400 mr-2">代码提交</span>
+                <button id="submissionToggleBtn" onclick="toggleSubmission()" class="font-semibold"></button>
+              </span>
+              <button onclick="showCreateUser()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 创建用户</button>
+              <button onclick="document.getElementById('excelImportInput').click()" class="px-3 py-1.5 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700">导入 Excel</button>
+              <a href="/user-sample.xlsx" download="NoldOJ用户导入示例.xlsx" title="含列说明与示例数据，可直接参照填写"
+                 class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">下载示例</a>
+              <input type="file" id="excelImportInput" aria-label="导入用户 Excel" accept=".xlsx,.xls" class="hidden" onchange="handleExcelImport(this)">
+            </div>
           </div>
-          <div id="problemScriptWrap" class="hidden">
-            <textarea id="problemScript" aria-label="题目级计分脚本" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white" rows="6" placeholder="if @status1==AC; then&#10;  @total_score = 100;&#10;  @final_status = AC;&#10;fi"></textarea>
-            <button onclick="saveProblemScript()" class="mt-2 px-3 py-1 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">保存脚本</button>
+
+          <div id="createUserForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="createUserTitle">创建用户</h3>
+              <button onclick="hideCreateUser()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label for="cUsername" class="text-xs text-gray-500 dark:text-gray-400">用户名 * (字母/数字/_/./-)</label>
+                <input id="cUsername" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="username">
+              </div>
+              <div>
+                <label for="cNickname" class="text-xs text-gray-500 dark:text-gray-400">昵称</label>
+                <input id="cNickname" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="默认同用户名">
+              </div>
+              <div>
+                <label for="cPassword" class="text-xs text-gray-500 dark:text-gray-400">初始密码 * (≥8 位, 含字母与数字或符号)</label>
+                <input id="cPassword" type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-mono dark:bg-gray-800 dark:text-white">
+              </div>
+              <div>
+                <label for="cRole" class="text-xs text-gray-500 dark:text-gray-400">角色</label>
+                <select id="cRole" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white">
+                  <option value="user">用户</option>
+                  <option value="teacher">教师</option>
+                  <option value="admin">管理员</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex justify-end space-x-3">
+              <button onclick="hideCreateUser()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+              <button onclick="createUser()" id="createUserBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">创建</button>
+            </div>
+            <div id="importProgress" role="status" aria-live="polite" class="hidden mt-4 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl text-sm max-h-60 overflow-y-auto"></div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">用户名</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">昵称</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">邮箱</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">角色</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Rating</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">榜单</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsers" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="usersPager" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
           </div>
         </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">测试点列表</h4>
-            <div class="flex space-x-2">
-              <button onclick="showBatchSetModal()" class="text-xs px-2 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-200">⚙️ 一键设置</button>
-              <button onclick="aiGenerateTestdata()" class="text-xs px-2 py-1 bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 rounded-lg hover:bg-violet-200">🤖 AI 生成</button>
-              <button onclick="addTestCase()" class="text-xs px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 rounded-lg hover:bg-green-200">+ 添加测试点</button>
-              <button onclick="batchAddTestCases()" class="text-xs px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg hover:bg-blue-200">批量添加</button>
-              <label class="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-lg hover:bg-purple-200 dark:hover:bg-purple-900/30 cursor-pointer">
-                上传ZIP
-                <input id="zipInput" type="file" aria-label="上传测试数据 ZIP" accept=".zip" class="hidden" onchange="uploadZip(this.files[0])">
+        <!-- 用户组 -->
+        <div id="panel-groups" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">用户组</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <button onclick="loadUserGroups()" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">刷新</button>
+              <div id="userGroupImportTools" class="hidden items-center space-x-2 flex-wrap gap-2">
+                <label id="userGroupImportGroupLabel" for="userGroupImportGroup" class="hidden text-xs text-gray-500 dark:text-gray-400">目标组</label>
+                <select id="userGroupImportGroup" aria-label="导入目标用户组" class="hidden max-w-[14rem] px-3 py-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                <button onclick="document.getElementById('userGroupImportInput').click()" id="userGroupImportBtn" title="含未注册用户自动注册，需超级管理员" class="px-3 py-1.5 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700">Excel 导入</button>
+                <a href="/group-sample.xlsx" download="NoldOJ用户组导入示例.xlsx" title="含列说明与示例数据，可直接参照填写"
+                   class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">下载示例</a>
+              </div>
+              <button onclick="showUserGroupForm()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建用户组</button>
+            </div>
+          </div>
+          <input type="file" id="userGroupImportInput" aria-label="导入用户组 Excel" accept=".xlsx,.xls" class="hidden" onchange="handleUserGroupImportFile(this)">
+          <div id="groupImportProgress" role="status" aria-live="polite" class="hidden mb-4 p-3 bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-2xl text-sm max-h-60 overflow-y-auto"></div>
+
+          <div id="createUserGroupForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="userGroupFormTitle">新建用户组</h3>
+              <button onclick="hideUserGroupForm()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label for="ugName" class="text-xs text-gray-500 dark:text-gray-400">组名 *</label>
+                <input id="ugName" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="如：2024 级集训队">
+              </div>
+              <div>
+                <label for="ugDesc" class="text-xs text-gray-500 dark:text-gray-400">描述（选填）</label>
+                <input id="ugDesc" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="组用途说明">
+              </div>
+            </div>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">新建的组为自定义组；个人组与「所有用户」为系统组，不可改名、删除或调整成员。</p>
+            <div class="flex justify-end space-x-3">
+              <button onclick="hideUserGroupForm()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+              <button onclick="createUserGroup()" id="userGroupSaveBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">创建</button>
+            </div>
+          </div>
+
+          <div id="userGroupMembers" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="userGroupMembersTitle">成员管理</h3>
+              <button onclick="closeUserGroupMembers()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+              <input id="ugMemberId" type="number" min="1" aria-label="待添加成员的用户 ID" placeholder="用户 ID" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+              <button onclick="addUserGroupMember()" id="ugAddMemberBtn" class="px-3 py-2 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700">添加成员</button>
+              <span id="ugMembersHint" class="text-xs text-gray-500 dark:text-gray-400"></span>
+            </div>
+            <div id="userGroupMemberList" aria-live="polite" class="space-y-2"></div>
+            <div id="userGroupMembersPager" class="flex items-center justify-between mt-4 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">名称</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">类型</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">描述</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">成员数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">绑定实体</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="userGroupList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="groupsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 比赛管理 -->
+        <div id="panel-contests" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">比赛管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <a href="/pages/contest-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建比赛</a>
+            </div>
+          </div>
+
+          <div id="contestProblemManager" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="contestProblemTitle">管理比赛</h3>
+              <button onclick="hideContestProblemManager()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">关闭</button>
+            </div>
+
+            <div class="mb-4">
+              <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">邀请用户</h4>
+              <div class="flex space-x-3">
+                <input id="cpUserId" type="number" aria-label="受邀用户 ID" placeholder="用户 ID" class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                <button onclick="inviteContestUser()" class="px-4 py-2 bg-purple-600 text-white text-sm rounded-xl hover:bg-purple-700">邀请</button>
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">参赛用户 (<span id="participantCount">0</span>)</h4>
+              <div id="participantList" aria-live="polite" class="space-y-2 mb-4"></div>
+            </div>
+
+            <div class="mb-4">
+              <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">添加题目</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="cpProblemId" class="text-xs text-gray-500 dark:text-gray-400">题目 ID</label>
+                  <input id="cpProblemId" type="number" placeholder="如 1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div>
+                  <label for="cpAlias" class="text-xs text-gray-500 dark:text-gray-400">别名（选填）</label>
+                  <input id="cpAlias" type="text" placeholder="如 A" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+                </div>
+                <div class="flex items-end">
+                  <button onclick="addContestProblem()" class="px-4 py-2 bg-green-600 text-white text-sm rounded-xl hover:bg-green-700">添加题目</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">比赛题目</h4>
+              <div id="contestProblemsList" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">开始时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">结束时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminContests" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="contestsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 文章管理 -->
+        <div id="panel-articles" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">文章管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <a href="/pages/article-edit.html" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 发布文章</a>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">作者</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">发布时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminArticles" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="articlesFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 文件管理 -->
+        <div id="panel-files" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">文件管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <a href="/pages/upload.html" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 上传文件</a>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">文件名</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">大小</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">上传者</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">上传时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminFiles" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="filesFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 分类管理 -->
+        <div id="panel-categories" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">分类管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <button onclick="showCreateCategory()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建分类</button>
+            </div>
+          </div>
+          <div id="createCategoryForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="categoryFormTitle">新建分类</h3>
+              <button onclick="hideCreateCategory()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+              <div>
+                <label for="catName" class="text-xs text-gray-500 dark:text-gray-400">分类名称 *</label>
+                <input id="catName" aria-label="分类名称" placeholder="如：一代上" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+              </div>
+              <div>
+                <label for="catDesc" class="text-xs text-gray-500 dark:text-gray-400">分类描述（选填）</label>
+                <input id="catDesc" aria-label="分类描述（选填）" placeholder="分类描述" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+              </div>
+              <div>
+                <label for="catOrder" class="text-xs text-gray-500 dark:text-gray-400">排序值</label>
+                <input id="catOrder" type="number" aria-label="排序值" placeholder="排序" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+              </div>
+            </div>
+            <div class="flex justify-end space-x-3">
+              <button onclick="hideCreateCategory()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+              <button onclick="saveCategory()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="categorySaveBtn">创建</button>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">名称</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">描述</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">排序</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="categoryList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="categoriesFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 标签管理 -->
+        <div id="panel-tags" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">标签管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <button onclick="showCreateTag()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建标签</button>
+            </div>
+          </div>
+          <div id="createTagForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-900 dark:text-white" id="tagFormTitle">新建标签</h3>
+              <button onclick="hideCreateTag()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label for="tagName" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">标签名称 *</label>
+                <input id="tagName" placeholder="如：二分答案" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+              </div>
+              <div>
+                <label for="tagColor" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">标签颜色</label>
+                <input id="tagColor" type="color" value="#6366f1" onchange="updateTagPreview()" class="h-10 w-full rounded-xl border border-gray-300 dark:border-gray-600 cursor-pointer bg-transparent">
+              </div>
+            </div>
+            <div class="mb-4 flex items-center gap-2">
+              <span class="text-xs text-gray-500 dark:text-gray-400">预览：</span>
+              <span id="tagColorPreview" class="px-2 py-0.5 text-xs rounded-full" style="background-color: #6366f120; color: #6366f1">标签预览</span>
+            </div>
+            <div class="flex justify-end space-x-3">
+              <button onclick="hideCreateTag()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+              <button onclick="saveTag()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="tagSaveBtn">创建</button>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标签</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="tagList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="tagsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 公告管理 -->
+        <div id="panel-announcements" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">公告管理</h2>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <a href="/pages/announcement-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 发布公告</a>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">发布者</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">发布时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminAnnouncements" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="announcementsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 权限管理 -->
+        <div id="panel-permissions" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <div>
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">权限管理</h2>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">内置 4 套角色预设，可新建自定义角色，亦可在「用户管理」中按单用户单独授予或禁止具体权限。</p>
+            </div>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <button onclick="openRoleModal(null)" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建自定义角色</button>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">角色名称</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标识</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">类型</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">优先级</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">用户数</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">权限项</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="permRolesList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="permissionsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 模组管理 -->
+        <div id="panel-mods" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <div>
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">模组管理</h2>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">独立命名空间（API <code>/api/v1/mods/&lt;id&gt;/*</code>、页面 <code>/mods/&lt;id&gt;/*</code>、表 <code>mod_&lt;id&gt;_*</code>），支持方法 / 源码 / 字节流 Mixin 注入。</p>
+            </div>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <button onclick="reloadAllMods()" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">重新加载</button>
+              <label class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm cursor-pointer hover:bg-indigo-700">
+                + 安装 Mod (.nmod / .zip)
+                <input id="modUploadInput" type="file" accept=".nmod,.zip" class="hidden" onchange="uploadModArchive(this.files[0])">
               </label>
             </div>
           </div>
-          <div id="testCasesList" aria-live="polite" class="space-y-2"></div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">模组</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">命名空间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">版本</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">注册资源 / Mixin</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminModsList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="modsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
         </div>
 
-        <div id="tcEditor" class="hidden mt-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-xl">
-          <h4 class="text-sm font-semibold mb-2" id="tcEditorTitle">编辑测试点</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        <!-- 模组商店 -->
+        <div id="panel-modstore" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
             <div>
-              <label for="tcInput" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">输入</label>
-              <textarea id="tcInput" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">模组商店</h2>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">支持 GitHub / Gitee 商店源（仅 <code>mod.store</code> 权限可用），安装前自动校验 SHA-256 与命名空间边界。</p>
             </div>
-            <div>
-              <label for="tcOutput" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">期望输出</label>
-              <textarea id="tcOutput" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none resize-none dark:bg-gray-800 dark:text-white"></textarea>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-3">
-            <div>
-              <label for="tcScore" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">分数</label>
-              <input id="tcScore" type="number" value="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="tcTimeLimit" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">时间限制 (ms)</label>
-              <input id="tcTimeLimit" type="number" placeholder="留空=默认" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="tcMemLimit" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">内存限制 (MB)</label>
-              <input id="tcMemLimit" type="number" placeholder="留空=默认" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="tcGroup" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">所属分组</label>
-              <select id="tcGroup" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                <option value="">无分组</option>
+            <div class="flex items-center space-x-2 flex-wrap gap-2">
+              <input id="modStoreSearch" type="text" placeholder="搜索名称 / modId / 标签..." oninput="renderModStoreCards()" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:text-white">
+              <select id="modStoreCategory" onchange="renderModStoreCards()" aria-label="按分类筛选" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:text-white">
+                <option value="all">全部分类</option>
               </select>
+              <button id="btnModStoreSources" onclick="openModStoreSourcesModal()" class="hidden px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">商店源设置</button>
+              <button onclick="loadModStore(true)" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">刷新商店</button>
             </div>
-            <div class="flex items-end">
-              <button onclick="saveTestCase()" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">保存</button>
-              <button onclick="cancelEditTC()" class="ml-2 px-4 py-2 text-gray-600 dark:text-gray-400 dark:text-gray-500 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">模组</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">命名空间 / 分类</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">版本</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">来源</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="modStoreGrid" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400 flex-wrap gap-2">
+              <span id="modStoreCount"></span>
+              <span id="modStoreSourcesStatus" class="text-xs"></span>
             </div>
           </div>
         </div>
-
-        <!-- 批量设置模态框 -->
-        <div id="batchSetModal" role="dialog" aria-modal="true" aria-labelledby="batchSetTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div class="bg-white dark:bg-gray-800 rounded-xl p-6 w-full max-w-md shadow-2xl">
-            <h3 id="batchSetTitle" class="text-lg font-semibold mb-1 text-gray-900 dark:text-white">⚙️ 一键设置所有测试点</h3>
-            <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">留空的字段不会被修改</p>
-            <div class="space-y-4">
-              <div>
-                <label for="batchScore" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">统一分数</label>
-                <input id="batchScore" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label for="batchTimeLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">时间限制 (ms)</label>
-                  <input id="batchTimeLimit" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                </div>
-                <div>
-                  <label for="batchMemLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">内存限制 (MB)</label>
-                  <input id="batchMemLimit" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-                </div>
-              </div>
-            </div>
-            <div class="flex justify-end space-x-3 mt-6">
-              <button onclick="hideBatchSetModal()" class="px-4 py-2 text-gray-600 dark:text-gray-400 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
-              <button onclick="applyBatchSettings()" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">应用更改</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">标题</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">分类</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">类型</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">模式</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">测试点</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">公开</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="adminProblems" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
-      </div>
+      </main>
     </div>
+  </div>
 
-    <div id="panel-users" class="hidden">
-      <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <h2 class="text-lg font-semibold">用户管理</h2>
-        <div id="userAdminTools" class="hidden items-center space-x-2 flex-wrap gap-2">
-          <span id="registerToggleWrap" class="hidden items-center mr-2 px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm">
-            <span class="text-gray-500 dark:text-gray-400 mr-2">自行注册</span>
-            <button id="registerToggleBtn" onclick="toggleRegister()" class="font-semibold"></button>
-          </span>
-          <span id="submissionToggleWrap" class="hidden items-center mr-2 px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm">
-            <span class="text-gray-500 dark:text-gray-400 mr-2">代码提交</span>
-            <button id="submissionToggleBtn" onclick="toggleSubmission()" class="font-semibold"></button>
-          </span>
-          <button onclick="showCreateUser()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 创建用户</button>
-          <button onclick="document.getElementById('excelImportInput').click()" class="px-3 py-1.5 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700">导入 Excel</button>
-          <a href="/user-sample.xlsx" download="NoldOJ用户导入示例.xlsx" title="含列说明与示例数据，可直接参照填写"
-             class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">下载示例</a>
-          <input type="file" id="excelImportInput" aria-label="导入用户 Excel" accept=".xlsx,.xls" class="hidden" onchange="handleExcelImport(this)">
-        </div>
-      </div>
-
-      <!-- R12-2: 创建用户表单 -->
-      <div id="createUserForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-semibold" id="createUserTitle">创建用户</h3>
-          <button onclick="hideCreateUser()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-          <div>
-            <label for="cUsername" class="text-xs text-gray-500 dark:text-gray-400">用户名 * (字母/数字/_/./-)</label>
-            <input id="cUsername" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="username">
-          </div>
-          <div>
-            <label for="cNickname" class="text-xs text-gray-500 dark:text-gray-400">昵称</label>
-            <input id="cNickname" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="默认同用户名">
-          </div>
-          <div>
-            <label for="cPassword" class="text-xs text-gray-500 dark:text-gray-400">初始密码 * (≥8 位, 含字母与数字或符号)</label>
-            <input id="cPassword" type="text" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-mono dark:bg-gray-800 dark:text-white">
-          </div>
-          <div>
-            <label for="cRole" class="text-xs text-gray-500 dark:text-gray-400">角色</label>
-            <select id="cRole" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white">
-              <option value="user">用户</option>
-              <option value="teacher">教师</option>
-              <option value="admin">管理员</option>
-            </select>
-          </div>
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateUser()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="createUser()" id="createUserBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">创建</button>
-        </div>
-        <div id="importProgress" role="status" aria-live="polite" class="hidden mt-4 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl text-sm max-h-60 overflow-y-auto"></div>
-      </div>
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">用户名</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">昵称</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">邮箱</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">角色</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">Rating</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">榜单</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">状态</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="adminUsers" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
-        <div id="usersPager" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm"></div>
-      </div>
-    </div>
-
-    <div id="panel-groups" class="hidden">
-      <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <h2 class="text-lg font-semibold">用户组</h2>
-        <div class="flex items-center space-x-2 flex-wrap gap-2">
-          <button onclick="loadUserGroups()" class="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">刷新</button>
-          <div id="userGroupImportTools" class="hidden items-center space-x-2 flex-wrap gap-2">
-            <label id="userGroupImportGroupLabel" for="userGroupImportGroup" class="hidden text-xs text-gray-500 dark:text-gray-400">目标组</label>
-            <select id="userGroupImportGroup" aria-label="导入目标用户组" class="hidden max-w-[14rem] px-3 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"></select>
-            <button onclick="document.getElementById('userGroupImportInput').click()" id="userGroupImportBtn" title="含未注册用户自动注册，需超级管理员" class="px-3 py-1.5 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700">Excel 导入</button>
-            <a href="/group-sample.xlsx" download="NoldOJ用户组导入示例.xlsx" title="含列说明与示例数据，可直接参照填写"
-               class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">下载示例</a>
-          </div>
-          <button onclick="showUserGroupForm()" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建用户组</button>
-        </div>
-      </div>
-      <input type="file" id="userGroupImportInput" aria-label="导入用户组 Excel" accept=".xlsx,.xls" class="hidden" onchange="handleUserGroupImportFile(this)">
-      <div id="groupImportProgress" role="status" aria-live="polite" class="hidden mt-4 p-3 bg-gray-50 dark:bg-gray-900 rounded-xl text-sm max-h-60 overflow-y-auto"></div>
-
-      <div id="createUserGroupForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-semibold" id="userGroupFormTitle">新建用户组</h3>
-          <button onclick="hideUserGroupForm()" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-          <div>
-            <label for="ugName" class="text-xs text-gray-500 dark:text-gray-400">组名 *</label>
-            <input id="ugName" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="如：2024 级集训队">
-          </div>
-          <div>
-            <label for="ugDesc" class="text-xs text-gray-500 dark:text-gray-400">描述（选填）</label>
-            <input id="ugDesc" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-800 dark:text-white" placeholder="组用途说明">
-          </div>
-        </div>
-        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">新建的组为自定义组；个人组与「所有用户」为系统组，不可改名、删除或调整成员。</p>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideUserGroupForm()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="createUserGroup()" id="userGroupSaveBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">创建</button>
-        </div>
-      </div>
-
-      <div id="userGroupMembers" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-semibold" id="userGroupMembersTitle">成员管理</h3>
-          <button onclick="closeUserGroupMembers()" class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">关闭</button>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 mb-4">
-          <input id="ugMemberId" type="number" min="1" aria-label="待添加成员的用户 ID" placeholder="用户 ID" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <button onclick="addUserGroupMember()" id="ugAddMemberBtn" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">添加成员</button>
-          <span id="ugMembersHint" class="text-xs text-gray-500 dark:text-gray-400"></span>
-        </div>
-        <div id="userGroupMemberList" aria-live="polite" class="space-y-2"></div>
-        <div id="userGroupMembersPager" class="flex items-center justify-between mt-4 text-sm"></div>
-      </div>
-
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">名称</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">类型</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">描述</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">成员数</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">绑定实体</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="userGroupList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
-      </div>
-
-      <!-- Excel 导入：默认密码模态（密码明文不可接受，故不用 prompt） -->
-      <div id="groupImportModal" role="dialog" aria-modal="true" aria-labelledby="groupImportModalTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="if (event.target === this) closeUserGroupImportModal()">
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl p-6 w-full max-w-md" onclick="event.stopPropagation()">
-          <h3 id="groupImportModalTitle" class="text-lg font-semibold mb-2 text-gray-900 dark:text-white">Excel 导入用户组</h3>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            表中<strong class="text-gray-700 dark:text-gray-300">尚未注册的账号会被自动注册</strong>，并统一使用下面这个默认密码作为初始密码；
-            导入完成后请提醒这些人首次登录后立即修改密码。已在组内的账号只做去重，不重复添加。
-          </p>
-          <p id="groupImportSummary" class="text-xs text-gray-500 dark:text-gray-400 mb-2"></p>
-          <div id="groupImportNotices" class="hidden mb-3 max-h-32 overflow-y-auto text-xs text-orange-600 dark:text-orange-400"></div>
-          <div class="mb-3">
-            <label for="groupImportPassword" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">默认密码 *（用于所有尚未注册的账号）</label>
-            <input id="groupImportPassword" type="password" autocomplete="new-password" aria-label="默认密码" aria-describedby="groupImportStrength"
-                   class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-          </div>
-          <div class="mb-1">
-            <label for="groupImportPassword2" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">确认密码 *</label>
-            <input id="groupImportPassword2" type="password" autocomplete="new-password" aria-label="确认密码" aria-describedby="groupImportStrength"
-                   class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-          </div>
-          <p id="groupImportStrength" role="status" aria-live="polite" class="text-xs text-gray-500 dark:text-gray-400"></p>
-          <div class="flex justify-end space-x-3 mt-4">
-            <button onclick="closeUserGroupImportModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">取消</button>
-            <button onclick="submitUserGroupImport()" id="groupImportSubmitBtn" disabled class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 opacity-40 cursor-not-allowed">开始导入</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="panel-contests" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">比赛管理</h2>
-        <a href="/pages/contest-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建比赛</a>
-      </div>
-
-      <div id="contestProblemManager" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="font-semibold" id="contestProblemTitle">管理比赛</h3>
-          <button onclick="hideContestProblemManager()" class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:text-gray-300">关闭</button>
-        </div>
-
-        <div class="mb-4">
-          <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">邀请用户</h4>
-          <div class="flex space-x-3">
-            <input id="cpUserId" type="number" aria-label="受邀用户 ID" placeholder="用户 ID" class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            <button onclick="inviteContestUser()" class="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700">邀请</button>
-          </div>
-        </div>
-
-        <div class="mb-4">
-          <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">参赛用户 (<span id="participantCount">0</span>)</h4>
-          <div id="participantList" aria-live="polite" class="space-y-2 mb-4"></div>
-        </div>
-
-        <div class="mb-4">
-          <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">添加题目</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label for="cpProblemId" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">题目 ID</label>
-              <input id="cpProblemId" type="number" placeholder="如 1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div>
-              <label for="cpAlias" class="text-xs text-gray-500 dark:text-gray-400 dark:text-gray-500">别名（选填）</label>
-              <input id="cpAlias" type="text" placeholder="如 A" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-            </div>
-            <div class="flex items-end">
-              <button onclick="addContestProblem()" class="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700">添加题目</button>
-            </div>
-          </div>
-        </div>
-
+  <!-- 批量设置测试点模态框 -->
+  <div id="batchSetModal" role="dialog" aria-modal="true" aria-labelledby="batchSetTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md shadow-2xl border border-gray-100 dark:border-gray-700">
+      <h3 id="batchSetTitle" class="text-lg font-semibold mb-1 text-gray-900 dark:text-white">一键设置所有测试点</h3>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">留空的字段不会被修改</p>
+      <div class="space-y-4">
         <div>
-          <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">比赛题目</h4>
-          <div id="contestProblemsList" class="space-y-2"></div>
+          <label for="batchScore" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">统一分数</label>
+          <input id="batchScore" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="batchTimeLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">时间限制 (ms)</label>
+            <input id="batchTimeLimit" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+          </div>
+          <div>
+            <label for="batchMemLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">内存限制 (MB)</label>
+            <input id="batchMemLimit" type="number" placeholder="留空则不修改" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+          </div>
         </div>
       </div>
-
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">标题</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">题目数</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">开始</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">结束</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="adminContests" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
+      <div class="flex justify-end space-x-3 mt-6">
+        <button onclick="hideBatchSetModal()" class="px-4 py-2 text-gray-600 dark:text-gray-400 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+        <button onclick="applyBatchSettings()" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700">应用更改</button>
       </div>
     </div>
   </div>
 
-    <div id="panel-articles" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">文章管理</h2>
-        <a href="/pages/article-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 发布文章</a>
+  <!-- 用户组 Excel 导入默认密码模态框 -->
+  <div id="groupImportModal" role="dialog" aria-modal="true" aria-labelledby="groupImportModalTitle" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="if (event.target === this) closeUserGroupImportModal()">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 w-full max-w-md border border-gray-100 dark:border-gray-700" onclick="event.stopPropagation()">
+      <h3 id="groupImportModalTitle" class="text-lg font-semibold mb-2 text-gray-900 dark:text-white">Excel 导入用户组</h3>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        表中<strong class="text-gray-700 dark:text-gray-300">尚未注册的账号会被自动注册</strong>，并统一使用下面这个默认密码作为初始密码；
+        导入完成后请提醒这些人首次登录后立即修改密码。已在组内的账号只做去重，不重复添加。
+      </p>
+      <p id="groupImportSummary" class="text-xs text-gray-500 dark:text-gray-400 mb-2"></p>
+      <div id="groupImportNotices" class="hidden mb-3 max-h-32 overflow-y-auto text-xs text-orange-600 dark:text-orange-400"></div>
+      <div class="mb-3">
+        <label for="groupImportPassword" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">默认密码 *（用于所有尚未注册的账号）</label>
+        <input id="groupImportPassword" type="password" autocomplete="new-password" aria-label="默认密码" aria-describedby="groupImportStrength" oninput="updateUserGroupImportStrength()"
+               class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
       </div>
-      <div id="adminArticles" aria-live="polite" class="space-y-3"></div>
-    </div>
-
-    <div id="panel-files" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">文件管理</h2>
-        <a href="/pages/upload.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">上传文件</a>
+      <div class="mb-1">
+        <label for="groupImportPassword2" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">确认密码 *</label>
+        <input id="groupImportPassword2" type="password" autocomplete="new-password" aria-label="确认密码" aria-describedby="groupImportStrength" oninput="updateUserGroupImportStrength()"
+               class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
       </div>
-      <div id="adminFiles" aria-live="polite" class="space-y-3"></div>
-    </div>
-
-    <div id="panel-categories" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">分类管理</h2>
-        <button onclick="showCreateCategory()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建分类</button>
-      </div>
-      <div id="createCategoryForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <h3 class="font-semibold mb-3" id="categoryFormTitle">新建分类</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-3">
-          <input id="catName" aria-label="分类名称" placeholder="分类名称（如：一代上）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="catDesc" aria-label="分类描述（选填）" placeholder="分类描述（选填）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-          <input id="catOrder" type="number" aria-label="排序值" placeholder="排序" value="0" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateCategory()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="saveCategory()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="categorySaveBtn">创建</button>
-        </div>
-      </div>
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">名称</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">描述</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">排序</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="categoryList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
+      <p id="groupImportStrength" role="status" aria-live="polite" class="text-xs text-gray-500 dark:text-gray-400"></p>
+      <div class="flex justify-end space-x-3 mt-4">
+        <button onclick="closeUserGroupImportModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
+        <button onclick="submitUserGroupImport()" id="groupImportSubmitBtn" disabled class="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 opacity-40 cursor-not-allowed">开始导入</button>
       </div>
     </div>
+  </div>
 
-    <div id="panel-tags" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">标签管理</h2>
-        <button onclick="showCreateTag()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建标签</button>
+  <!-- 角色创建/编辑弹窗 -->
+  <div id="roleEditorModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-4xl max-h-[88vh] flex flex-col border border-gray-100 dark:border-gray-700">
+      <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+        <h3 id="roleEditorTitle" class="text-lg font-semibold text-gray-900 dark:text-white">新建自定义角色</h3>
+        <button onclick="closeRoleModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
       </div>
-      <div id="createTagForm" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 mb-4">
-        <h3 class="font-semibold mb-3" id="tagFormTitle">新建标签</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+      <div class="p-6 overflow-y-auto flex-1 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label for="tagName" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">标签名称</label>
-            <input id="tagName" placeholder="如：二分答案" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-800 dark:text-white">
+            <label for="roleSlugInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">角色标识 (slug)</label>
+            <input id="roleSlugInput" placeholder="如 problem_setter" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
           </div>
           <div>
-            <label for="tagColor" class="text-xs text-gray-500 dark:text-gray-400 mb-1 block">标签颜色</label>
-            <input id="tagColor" type="color" value="#6366f1" onchange="updateTagPreview()" class="h-10 w-full rounded-xl border border-gray-300 dark:border-gray-600 cursor-pointer bg-transparent">
+            <label for="roleNameInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">角色名称</label>
+            <input id="roleNameInput" placeholder="如 出题助教" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+          </div>
+          <div>
+            <label for="rolePriorityInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">管理优先级 (0-99)</label>
+            <input id="rolePriorityInput" type="number" min="0" max="99" value="10" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
           </div>
         </div>
-        <div class="mb-4 flex items-center gap-2">
-          <span class="text-xs text-gray-500 dark:text-gray-400">预览：</span>
-          <span id="tagColorPreview" class="px-2 py-0.5 text-xs rounded-full" style="background-color: #6366f120; color: #6366f1">标签预览</span>
-        </div>
-        <div class="flex justify-end space-x-3">
-          <button onclick="hideCreateTag()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">取消</button>
-          <button onclick="saveTag()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700" id="tagSaveBtn">创建</button>
-        </div>
-      </div>
-      <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full">
-          <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标签</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
-            </tr>
-          </thead>
-          <tbody id="tagList" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="panel-announcements" class="hidden">
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-semibold">公告管理</h2>
-        <a href="/pages/announcement-edit.html?from=admin" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 发布公告</a>
-      </div>
-      <div id="adminAnnouncements" aria-live="polite" class="space-y-3"></div>
-    </div>
-
-    <div id="panel-permissions" class="hidden">
-      <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
         <div>
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">细化权限管理</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">原四级权限（用户 / 教师 / 管理员 / 超级管理员）已升级为 4 套内置预设；可新建自定义角色，也可在用户列表中为单个用户单独授予或禁止具体权限。</p>
+          <label for="roleDescInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">描述</label>
+          <input id="roleDescInput" placeholder="说明该角色适用人群与职责" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
         </div>
-        <button onclick="openRoleModal(null)" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">+ 新建自定义角色</button>
-      </div>
-      <div id="permRolesList" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
-
-      <!-- 角色创建/编辑弹窗 -->
-      <div id="roleEditorModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-4xl max-h-[88vh] flex flex-col">
-          <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-            <h3 id="roleEditorTitle" class="text-lg font-semibold text-gray-900 dark:text-white">新建自定义角色</h3>
-            <button onclick="closeRoleModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
-          </div>
-          <div class="p-6 overflow-y-auto flex-1 space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label for="roleSlugInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">角色标识 (slug)</label>
-                <input id="roleSlugInput" placeholder="如 problem_setter" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-              </div>
-              <div>
-                <label for="roleNameInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">角色名称</label>
-                <input id="roleNameInput" placeholder="如 出题助教" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-              </div>
-              <div>
-                <label for="rolePriorityInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">管理优先级 (0-99)</label>
-                <input id="rolePriorityInput" type="number" min="0" max="99" value="10" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-              </div>
-            </div>
-            <div>
-              <label for="roleDescInput" class="text-xs text-gray-500 dark:text-gray-400 block mb-1">描述</label>
-              <input id="roleDescInput" placeholder="说明该角色适用人群与职责" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-            </div>
-            <div>
-              <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">勾选该角色包含的细粒度权限</span>
-                <div class="space-x-2 text-xs">
-                  <button type="button" onclick="applyRolePresetTemplate('user')" class="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600">清空</button>
-                  <button type="button" onclick="applyRolePresetTemplate('teacher')" class="px-2 py-1 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">套用教师预设</button>
-                  <button type="button" onclick="applyRolePresetTemplate('admin')" class="px-2 py-1 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">套用管理员预设</button>
-                </div>
-              </div>
-              <div id="rolePermGroupsBox" class="space-y-3"></div>
+        <div>
+          <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+            <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">勾选该角色包含的细粒度权限</span>
+            <div class="space-x-2 text-xs">
+              <button type="button" onclick="applyRolePresetTemplate('user')" class="px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600">清空</button>
+              <button type="button" onclick="applyRolePresetTemplate('teacher')" class="px-2 py-1 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">套用教师预设</button>
+              <button type="button" onclick="applyRolePresetTemplate('admin')" class="px-2 py-1 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">套用管理员预设</button>
             </div>
           </div>
-          <div class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
-            <button onclick="closeRoleModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">取消</button>
-            <button onclick="saveRoleModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">保存角色</button>
-          </div>
+          <div id="rolePermGroupsBox" class="space-y-3"></div>
         </div>
       </div>
-
-      <!-- 单用户细粒度权限覆盖弹窗 -->
-      <div id="userPermModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-4xl max-h-[88vh] flex flex-col">
-          <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-            <div>
-              <h3 id="userPermModalTitle" class="text-lg font-semibold text-gray-900 dark:text-white">用户细粒度权限设置</h3>
-              <p id="userPermModalSub" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"></p>
-            </div>
-            <button onclick="closeUserPermModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
-          </div>
-          <div class="p-6 overflow-y-auto flex-1 space-y-4">
-            <div class="flex items-center gap-3 flex-wrap">
-              <label for="userPermRoleSelect" class="text-sm font-medium text-gray-700 dark:text-gray-300">基础角色 / 预设：</label>
-              <select id="userPermRoleSelect" onchange="onUserPermRoleChanged()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white"></select>
-              <button type="button" onclick="clearUserPermOverrides()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200">清除所有单独覆盖</button>
-            </div>
-            <p class="text-xs text-gray-500 dark:text-gray-400">每项权限可设为：<strong>继承</strong>（沿用上方所选预设/角色）、<strong>单独授予 (+)</strong>（即使角色没有也额外允许）、<strong>单独禁止 (-)</strong>（即使角色拥有也单独关闭）。</p>
-            <div id="userPermGroupsBox" class="space-y-3"></div>
-          </div>
-          <div class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
-            <button onclick="closeUserPermModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">取消</button>
-            <button onclick="saveUserPermModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">保存用户权限</button>
-          </div>
-        </div>
+      <div class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
+        <button onclick="closeRoleModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">取消</button>
+        <button onclick="saveRoleModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">保存角色</button>
       </div>
     </div>
+  </div>
 
-    <div id="panel-mods" class="hidden">
-      <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
+  <!-- 单用户细粒度权限覆盖弹窗 -->
+  <div id="userPermModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-4xl max-h-[88vh] flex flex-col border border-gray-100 dark:border-gray-700">
+      <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
         <div>
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置 Mod 模组管理（NeoForge 风格命名空间隔离）</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">每个 Mod 拥有独立命名空间：API 固定挂载于 <code>/api/v1/mods/&lt;modId&gt;/*</code>，前端页面于 <code>/mods/&lt;modId&gt;/*</code>，SQLite 表强制前缀 <code>mod_&lt;modId&gt;_*</code>。</p>
+          <h3 id="userPermModalTitle" class="text-lg font-semibold text-gray-900 dark:text-white">用户细粒度权限设置</h3>
+          <p id="userPermModalSub" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"></p>
         </div>
-        <div class="flex items-center gap-2">
-          <label class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold cursor-pointer hover:bg-indigo-700">
-            + 安装 Mod (.nmod / .zip)
-            <input id="modUploadInput" type="file" accept=".nmod,.zip" class="hidden" onchange="uploadModArchive(this.files[0])">
-          </label>
-          <button onclick="reloadAllMods()" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600">重新加载</button>
-        </div>
+        <button onclick="closeUserPermModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
       </div>
-      <div id="adminModsList" class="space-y-4"></div>
+      <div class="p-6 overflow-y-auto flex-1 space-y-4">
+        <div class="flex items-center gap-3 flex-wrap">
+          <label for="userPermRoleSelect" class="text-sm font-medium text-gray-700 dark:text-gray-300">基础角色 / 预设：</label>
+          <select id="userPermRoleSelect" onchange="onUserPermRoleChanged()" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white"></select>
+          <button type="button" onclick="clearUserPermOverrides()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">清除所有单独覆盖</button>
+        </div>
+        <p class="text-xs text-gray-500 dark:text-gray-400">每项权限可设为：<strong>继承</strong>（沿用上方所选预设/角色）、<strong>单独授予 (+)</strong>（即使角色没有也额外允许）、<strong>单独禁止 (-)</strong>（即使角色拥有也单独关闭）。</p>
+        <div id="userPermGroupsBox" class="space-y-3"></div>
+      </div>
+      <div class="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
+        <button onclick="closeUserPermModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">取消</button>
+        <button onclick="saveUserPermModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">保存用户权限</button>
+      </div>
     </div>
+  </div>
 
-    <div id="panel-modstore" class="hidden">
-      <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
-        <div>
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">内置模组商店（GitHub / Gitee 源）</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">仅对拥有 <code>mod.store</code> 权限的用户开放；安装前自动校验 SHA-256 完整性与独立命名空间边界。</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="btnModStoreSources" onclick="openModStoreSourcesModal()" class="hidden px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700">商店源设置</button>
-          <button onclick="loadModStore(true)" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">刷新商店</button>
-        </div>
+  <!-- 模组商店源管理弹窗（仅 mod.manage 可见） -->
+  <div id="modStoreSourcesModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-gray-100 dark:border-gray-700">
+      <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">模组商店源管理（GitHub / Gitee）</h3>
+        <button onclick="closeModStoreSourcesModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
       </div>
-
-      <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 mb-4 flex flex-wrap items-center gap-3">
-        <input id="modStoreSearch" type="text" placeholder="搜索模组名称、modId、标签..." oninput="renderModStoreCards()" class="flex-1 min-w-[200px] px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-        <select id="modStoreCategory" onchange="renderModStoreCards()" aria-label="按分类筛选" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-          <option value="all">全部分类</option>
-        </select>
-        <div id="modStoreSourcesStatus" class="text-xs text-gray-500 dark:text-gray-400"></div>
-      </div>
-
-      <div id="modStoreGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-
-      <!-- 模组商店源管理弹窗（仅 mod.manage 可见） -->
-      <div id="modStoreSourcesModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
-          <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">模组商店源管理（GitHub / Gitee）</h3>
-            <button onclick="closeModStoreSourcesModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl">&times;</button>
+      <div class="p-6 overflow-y-auto flex-1 space-y-4">
+        <div class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-4 space-y-3 border border-gray-200 dark:border-gray-700">
+          <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">添加自定义 GitHub / Gitee 商店源（支持直接粘贴仓库地址、tree/blob 链接或 raw registry.json，自动适配 main / master 分支）</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="storeSourceNameInput" placeholder="源名称（如 Gitee 镜像商店）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
+            <input id="storeSourceUrlInput" placeholder="https://github.com/owner/repo 或 https://gitee.com/owner/repo" class="sm:col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
           </div>
-          <div class="p-6 overflow-y-auto flex-1 space-y-4">
-            <div class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-4 space-y-3 border border-gray-200 dark:border-gray-700">
-              <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">添加自定义 GitHub / Gitee 商店源（支持直接粘贴仓库地址、tree/blob 链接或 raw registry.json，自动适配 main / master 分支）</div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input id="storeSourceNameInput" placeholder="源名称（如 Gitee 镜像商店）" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-                <input id="storeSourceUrlInput" placeholder="https://github.com/owner/repo 或 https://gitee.com/owner/repo" class="sm:col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-700 dark:text-white">
-              </div>
-              <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">第三方源中的模组未经 NoldOJ 审核，其内容由源提供方负责。生产环境建议关闭此功能，详见 README 的「安全说明与免责」。</p>
-              <div class="flex justify-between items-center">
-                <button type="button" onclick="resetOfficialModStoreSource()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:opacity-80">恢复官方源</button>
-                <button type="button" onclick="addModStoreSource()" class="px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700">+ 添加源</button>
-              </div>
-            </div>
-            <div id="modStoreSourcesList" class="space-y-2"></div>
-          </div>
-          <div class="px-6 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end">
-            <button onclick="closeModStoreSourcesModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">关闭</button>
+          <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">第三方源中的模组未经 NoldOJ 审核，其内容由源提供方负责。生产环境建议关闭此功能，详见 README 的「安全说明与免责」。</p>
+          <div class="flex justify-between items-center">
+            <button type="button" onclick="resetOfficialModStoreSource()" class="text-xs px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:opacity-80">恢复官方源</button>
+            <button type="button" onclick="addModStoreSource()" class="px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700">+ 添加源</button>
           </div>
         </div>
+        <div id="modStoreSourcesList" class="space-y-2"></div>
+      </div>
+      <div class="px-6 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end">
+        <button onclick="closeModStoreSourcesModal()" class="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl text-sm">关闭</button>
       </div>
     </div>
   </div>
@@ -721,4 +912,3 @@
   <script src="/js/admin.js"></script>
 </body>
 </html>
-
