@@ -12,6 +12,7 @@
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/ai-settings.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
   <style>
@@ -164,6 +165,9 @@
         <div id="createHintCard" class="bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-2xl p-4 text-xs text-indigo-700 dark:text-indigo-300">
           💡 提示：点击「保存基本信息」创建比赛后，页面会自动切换到编辑态，可立即在此页添加赛题与邀请选手。
         </div>
+
+        <!-- AI 功能独立设置 -->
+        <div id="contestAiSettingsMount" class="hidden"></div>
       </div>
 
       <!-- 右侧：实时预览 -->
@@ -182,6 +186,9 @@
     const params = new URLSearchParams(window.location.search);
     const editId = params.get('id');
     const fromPage = params.get('from') || '';
+    if (typeof initAiSettingsPanel === 'function') {
+      initAiSettingsPanel('contestAiSettingsMount', 'contest', editId);
+    }
     const canManage = hasPerm('contest.manage');
     let currentProblems = [];
     let previewTimer = null;

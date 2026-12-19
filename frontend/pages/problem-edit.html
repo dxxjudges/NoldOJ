@@ -12,6 +12,7 @@
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/ai-settings.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
   <style>
@@ -295,6 +296,9 @@
           </div>
         </div>
 
+        <!-- AI 功能独立设置 -->
+        <div id="problemAiSettingsMount" class="hidden"></div>
+
         <!-- 底部提交栏 -->
         <div class="flex items-center justify-between gap-3 pb-10">
           <a id="bottomBackLink" href="/pages/admin.html?tab=problems" class="px-5 py-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">取消并返回</a>
@@ -324,6 +328,9 @@
     const params = new URLSearchParams(window.location.search);
     const editId = params.get('id');
     const fromPage = params.get('from') || '';
+    if (typeof initAiSettingsPanel === 'function') {
+      initAiSettingsPanel('problemAiSettingsMount', 'problem', editId);
+    }
 
     const canAccess = editId ? hasPerm('problem.edit') : hasPerm('problem.create');
     let allCategories = [];

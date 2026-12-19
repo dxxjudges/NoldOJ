@@ -877,9 +877,15 @@ async function generateContestAiSummary(contestId, opts = {}) {
     err.status = 400;
     throw err;
   }
-  const summaryCfg = opts.cfg || config.ai.summary;
+  const { resolveAiFeatureConfig } = require('./aiSettings');
+  const summaryCfg = opts.cfg || resolveAiFeatureConfig('summary', { contestId: contest.id });
+  if (summaryCfg && summaryCfg.explicitDisabled) {
+    const err = new Error('此比赛已禁用 AI 总结功能。');
+    err.status = 403;
+    throw err;
+  }
   if (!opts.fetchImpl && (!summaryCfg || !summaryCfg.enabled)) {
-    const err = new Error('AI 总结服务未启用（请在 config/ai.txt 中开启 SUMMARY_ENABLED=true 或 SECURITY_ENABLED=true）。');
+    const err = new Error('AI 总结服务未启用（请在 config/ai.txt 或本比赛 AI 设置中开启）。');
     err.status = 503;
     throw err;
   }
@@ -890,7 +896,7 @@ async function generateContestAiSummary(contestId, opts = {}) {
     toolkit,
     cfg: summaryCfg,
     maxToolRounds: opts.maxToolRounds || 8,
-    maxContextTokens: opts.maxContextTokens,
+    maxContextTokens: opts.maxContextTokens || summaryCfg.maxContextTokens,
     fetchImpl: opts.fetchImpl
   });
   return { contest_id: contest.id, title: contest.title, ended_at: contest.end_time, ...result };
@@ -908,9 +914,15 @@ async function generateExamAiSummary(examId, opts = {}) {
     err.status = 400;
     throw err;
   }
-  const summaryCfg = opts.cfg || config.ai.summary;
+  const { resolveAiFeatureConfig } = require('./aiSettings');
+  const summaryCfg = opts.cfg || resolveAiFeatureConfig('summary', { examId: exam.id });
+  if (summaryCfg && summaryCfg.explicitDisabled) {
+    const err = new Error('此试卷已禁用 AI 总结功能。');
+    err.status = 403;
+    throw err;
+  }
   if (!opts.fetchImpl && (!summaryCfg || !summaryCfg.enabled)) {
-    const err = new Error('AI 总结服务未启用（请在 config/ai.txt 中开启 SUMMARY_ENABLED=true 或 SECURITY_ENABLED=true）。');
+    const err = new Error('AI 总结服务未启用（请在 config/ai.txt 或本试卷 AI 设置中开启）。');
     err.status = 503;
     throw err;
   }
@@ -921,7 +933,7 @@ async function generateExamAiSummary(examId, opts = {}) {
     toolkit,
     cfg: summaryCfg,
     maxToolRounds: opts.maxToolRounds || 8,
-    maxContextTokens: opts.maxContextTokens,
+    maxContextTokens: opts.maxContextTokens || summaryCfg.maxContextTokens,
     fetchImpl: opts.fetchImpl
   });
   return { exam_id: exam.id, title: exam.title, ended_at: exam.end_time, ...result };

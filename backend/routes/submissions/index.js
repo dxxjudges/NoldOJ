@@ -410,7 +410,13 @@ router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, 
   });
 
   if (mainCode && mainCode.length >= 50) {
-    reviewCode(mainCode, language).then(result => {
+    const { resolveAiFeatureConfig } = require('../../services/aiSettings');
+    const secCfg = resolveAiFeatureConfig('security', {
+      problemId: problem_id,
+      contestId: req.body && req.body.contest_id ? Number(req.body.contest_id) : null,
+      examId: req.body && req.body.exam_id ? Number(req.body.exam_id) : (problem && problem.exam_id ? problem.exam_id : null)
+    });
+    reviewCode(mainCode, language, secCfg).then(result => {
       if (!result.safe) {
         logInfo('Security', `Malicious code detected in submission #${newId} by user #${req.user.id}: ${sanitizeLog(result.reason)}`);
         // D-M4: 仅正则命中 + AI 双重确认才永久封号；仅拦截不封号，避免误伤
