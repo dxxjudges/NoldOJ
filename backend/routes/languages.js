@@ -1,0 +1,62 @@
+const express = require('express');
+const languagesRepo = require('../repositories/languages');
+const { requireAuth, requirePermission } = require('../middleware/auth');
+const { buildUpdates } = require('../utils/db');
+
+const { sendNotFound } = require('../utils/apiErrors');
+
+const router = express.Router();
+
+router.get('/', (req, res) => {
+  // 公开接口只暴露非敏感字段，不泄露 compile_cmd/run_cmd
+  const languages = languagesRepo.listLanguages();
+  res.json(languages);
+});
+
+router.post('/', requireAuth, requirePermission('language.manage'), (req, res) => {
+  const { name, display_name, compile_cmd, run_cmd, extension } = req.body;
+  if (!name || !display_name || !run_cmd || !extension) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'name, display_name, run_cmd, and extension are required.' });
+  }
+  const existing = languagesRepo.findByName(name);
+  if (existing) {
+    return res.status(409).json({ code: 2, reason: 'ERR_CONFLICT', message: 'Language already exists.' });
+  }
+  const result = languagesRepo.insertLanguage(name, display_name, compile_cmd, run_cmd, extension);
+  const lang = languagesRepo.findById(result.lastInsertRowid);
+  res.status(201).json(lang);
+});
+
+router.put('/:id', requireAuth, requirePermission('language.manage'), (req, res) => {
+  const lang = languagesRepo.findById(req.params.id);
+  if (!lang) {
+    return sendNotFound(res, 'Language not found.');
+  }
+  const { name, display_name, compile_cmd, run_cmd, extension, is_enabled } = req.body;
+  const u = buildUpdates([
+    { key: 'name', value: name },
+    { key: 'display_name', value: display_name },
+    { key: 'compile_cmd', value: compile_cmd },
+    { key: 'run_cmd', value: run_cmd },
+    { key: 'extension', value: extension },
+    { key: 'is_enabled', value: is_enabled, transform: v => v ? 1 : 0 }
+  ]);
+
+  if (u.count === 0) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No fields to update.' });
+  }
+  languagesRepo.updateLanguage(lang.id, u);
+  const updated = languagesRepo.findById(lang.id);
+  res.json(updated);
+});
+
+router.delete('/:id', requireAuth, requirePermission('language.manage'), (req, res) => {
+  const lang = languagesRepo.findById(req.params.id);
+  if (!lang) {
+    return sendNotFound(res, 'Language not found.');
+  }
+  languagesRepo.deleteLanguage(lang.id);
+  res.json({ message: 'Language deleted.' });
+});
+
+module.exports = router;

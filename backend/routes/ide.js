@@ -1,0 +1,108 @@
+const express = require('express');
+const ideRepo = require('../repositories/ide');
+const { requireAuth, optionalAuth } = require('../middleware/auth');
+const { hasPermission } = require('../utils/permissions');
+const { createRateLimit } = require('../middleware/ratelimit');
+const { requireSubmissionsEnabled } = require('../middleware/submissionGuard');
+const config = require('../config/config');
+const { reviewCode, CODE_LENGTH_LIMIT } = require('../services/security');
+const { banUserAndRevoke } = require('../utils/securityHelpers');
+const { enqueueIdeRun } = require('../services/ideJudge');
+
+const { sendNotFound } = require('../utils/apiErrors');
+
+const router = express.Router();
+const rateLimit = createRateLimit(config.rateLimit.ideRun);
+// D-M5: /ide/review 匿名可调用且无上限 → 独立 IP 限流
+const reviewRateLimit = createRateLimit({ windowMs: 60000, max: 20 });
+
+router.get('/languages', (req, res) => {
+  const languages = ideRepo.listEnabledLanguages();
+  res.json(languages);
+});
+
+// S-4/D-M5: review 改 requireAuth —— 匿名分支无业务区分，且降低 AI 服务被匿名滥用的面
+router.post('/review', requireAuth, requireSubmissionsEnabled, reviewRateLimit, async (req, res) => {
+  const { language, source_code } = req.body;
+  if (!language || !source_code || source_code.length < 50) {
+    return res.json({ safe: true });
+  }
+  try {
+    const result = await reviewCode(source_code, language);
+    if (!result.safe && result.confirmed && req.user) {
+      banUserAndRevoke(req.user.id);
+    }
+    res.json(result);
+  } catch {
+    // Fail-Closed: 审查异常时提示不可用而非放行
+    res.json({ safe: false, reason: '审查服务异常，请稍后重试', threat_level: 'critical' });
+  }
+});
+
+// 匿名用户可通过反复调用本接口消耗服务器资源：仅允许登录用户执行代码
+router.post('/run', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, res) => {
+  const { language, source_code, stdin } = req.body;
+
+  if (!language || !source_code) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'language and source_code are required.' });
+  }
+  if (source_code.length > CODE_LENGTH_LIMIT) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `Source code too large. Maximum ${CODE_LENGTH_LIMIT} characters.` });
+  }
+
+  const langCheck = ideRepo.findEnabledLanguage(language);
+  if (!langCheck) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `Language '${language}' is not available.` });
+  }
+
+  if (source_code.length >= 50) {
+    const securityReview = await reviewCode(source_code, language);
+    if (!securityReview.safe) {
+      // D-M4: 仅双重确认才封号；其余情况仅拦截执行
+      if (securityReview.confirmed && req.user) {
+        banUserAndRevoke(req.user.id);
+      }
+      return res.status(403).json({
+        code: 6,
+        reason: 'ERR_FORBIDDEN',
+        message: `代码安全审查未通过: ${securityReview.reason}。威胁等级: ${securityReview.threat_level}。${securityReview.confirmed ? '账号已被封禁。' : ''}`
+      });
+    }
+  }
+
+  const newId = ideRepo.insertRun(
+    req.user ? req.user.id : null, language, source_code, stdin || ''
+  ).lastInsertRowid;
+
+  enqueueIdeRun(newId);
+
+  res.status(201).json({ run_id: newId, status: 'pending' });
+});
+
+router.get('/run/:id', optionalAuth, (req, res) => {
+  const run = ideRepo.getRun(req.params.id);
+  if (!run) {
+    return sendNotFound(res, 'Run not found.');
+  }
+  // 越权防护: 未登录用户不能读取；他人运行结果不能读取（管理员除外）
+  if (!req.user) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
+  }
+  if (run.user_id !== req.user.id && !hasPermission(req.user, 'ide.view_all')) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Access denied.' });
+  }
+  res.json({
+    id: run.id,
+    status: run.status,
+    stdout: run.stdout,
+    stderr: run.stderr,
+    compile_output: run.compile_output,
+    exit_code: run.exit_code,
+    time_used: run.time_used,
+    memory_used: run.memory_used || 0,
+    language: run.language,
+    created_at: run.created_at
+  });
+});
+
+module.exports = router;
