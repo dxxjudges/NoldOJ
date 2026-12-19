@@ -52,13 +52,27 @@ router.post('/:id/hint', requireAuth, async (req, res) => {
     return sendForbidden(res, visibilityDeniedMessage('problem'));
   }
 
-  // 比赛/虚拟比赛进行中一律禁用 AI 提示（公平性）：放在门槛之前，避免用户只为拿提示反复提交
+  // 比赛/虚拟比赛进行中默认禁用 AI 提示（公平性）；若该比赛在 AI 独立设置中显式开启了 hint 则允许
+  const { resolveAiFeatureConfig } = require('../services/aiSettings');
   const activeContest = aiHintRepo.findActiveContest(req.user.id, problemId);
+  let hintCfg;
   if (activeContest) {
-    return res.status(403).json({
-      code: 6, reason: 'ERR_FORBIDDEN',
-      message: `比赛「${activeContest.title}」进行中，AI 思路提示已禁用（结束时间 ${activeContest.end_time}）。`
-    });
+    const contestHintCfg = resolveAiFeatureConfig('hint', { problemId, contestId: activeContest.id });
+    if (contestHintCfg.explicitEnabled !== true) {
+      return res.status(403).json({
+        code: 6, reason: 'ERR_FORBIDDEN',
+        message: `比赛「${activeContest.title}」进行中，AI 思路提示已禁用（结束时间 ${activeContest.end_time}）。`
+      });
+    }
+    hintCfg = contestHintCfg;
+  } else {
+    hintCfg = resolveAiFeatureConfig('hint', { problemId });
+    if (hintCfg.explicitDisabled) {
+      return res.status(403).json({
+        code: 6, reason: 'ERR_FORBIDDEN',
+        message: '此题目已禁用 AI 思路提示。'
+      });
+    }
   }
 
   // 门槛：至少 2 次未 AC 的提交才能要提示
@@ -80,10 +94,9 @@ router.post('/:id/hint', requireAuth, async (req, res) => {
   }
   pruneCooldown(); // R9-8: 保持有界
 
-const { aiEnabled, aiChat } = require('../services/aiClient');
-const config = require('../config/config');
-if (!aiEnabled(config.ai.hint)) {
-    return res.status(503).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 服务未启用，请先在 config/ai.txt 中启用。' });
+  const { aiEnabled, aiChat } = require('../services/aiClient');
+  if (!aiEnabled(hintCfg)) {
+    return res.status(503).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 服务未启用，请先在 config/ai.txt 或该题目/比赛的 AI 设置中启用。' });
   }
 
   const sub = aiHintRepo.getLastSubmission(req.user.id, problemId);
@@ -107,7 +120,7 @@ ${(sub?.source_code || '').slice(0, 6000)}
 
   try {
     cooldown.set(key, now);
-    const hint = await aiChat(HINT_PROMPT, userMsg, { cfg: config.ai.hint, numPredict: 1500, timeoutMs: 90000 });
+    const hint = await aiChat(HINT_PROMPT, userMsg, { cfg: hintCfg, numPredict: 1500, timeoutMs: 90000 });
     res.json({ hint: hint.trim() });
   } catch (err) {
     logError('AIHINT', `AI hint error for problem ${problemId}:`, sanitizeLog(String(err.message || err)));

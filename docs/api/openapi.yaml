@@ -7322,3 +7322,57 @@ paths:
       responses:
         '200':
           description: 返回测试数据字节流
+
+  /ai-settings/{entityType}/{entityId}:
+    get:
+      tags: [AI 设置]
+      summary: 获取指定题目 / 比赛 / 试卷的 AI 功能独立设置
+      description: "需对应实体管理权限（problem.edit / contest.manage / exam.manage）。对外不返回 api_key 明文，仅返回 has_api_key。"
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: entityType
+          required: true
+          schema: { type: string, enum: [problem, contest, exam] }
+        - in: path
+          name: entityId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 返回该实体支持的所有 AI 功能的全局值、覆盖值与生效值
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [AI 设置]
+      summary: 更新指定题目 / 比赛 / 试卷的 AI 功能独立设置
+      description: "支持对每项 AI 功能独立设置启停（true/false/null）、端点 URL、模型名、API Key（含 clear_api_key）及总结上下文预算 max_context_tokens。优先级：全局 < 题目 < 比赛/试卷。"
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: entityType
+          required: true
+          schema: { type: string, enum: [problem, contest, exam] }
+        - in: path
+          name: entityId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 返回更新后的完整 AI 设置视图
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'

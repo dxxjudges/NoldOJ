@@ -258,6 +258,7 @@ async function main() {
   const achievementRoutes = require('../routes/achievements');
   const statisticRoutes = require('../routes/statistics');
   const aiHintRoutes = require('../routes/aiHint');
+  const aiSettingsRoutes = require('../routes/aiSettings');
   const statusRoutes = require('../routes/status');
   const examRoutes = require('../routes/exams');
   const homeworkRoutes = require('../routes/homeworks');
@@ -295,6 +296,7 @@ async function main() {
   app.use('/api/v1/achievements', achievementRoutes);
   app.use('/api/v1/statistics', statisticRoutes);
   app.use('/api/v1/problems', aiHintRoutes);
+  app.use('/api/v1/ai-settings', aiSettingsRoutes);
   app.use('/api/v1/system', statusRoutes);
   app.use('/api/v1/exams', examRoutes);
   app.use('/api/v1/homeworks', homeworkRoutes);
@@ -329,6 +331,7 @@ async function main() {
     ['/api/v1/achievements', '成就'],
     ['/api/v1/statistics', '个人数据看板'],
     ['/api/v1/system', '系统状态'],
+    ['/api/v1/ai-settings', 'AI 独立设置'],
     ['/api/v1/exams', '试卷'],
     ['/api/v1/notifications', '通知中心'],
     ['/api/v1/notebook', '错题本'],

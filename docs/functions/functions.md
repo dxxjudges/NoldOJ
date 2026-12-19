@@ -210,6 +210,7 @@
   - 个人设置页（`/pages/settings.html`）集中管理昵称编辑、双邮箱同时校验换绑（旧邮箱 + 新邮箱双验证码缺一不可）、密码修改、PAT 私人令牌与图床上传；个人中心编辑态同步提供右侧可滚动 Markdown+KaTeX 实时预览与昵称修改
   - 全部 6 个独立编辑页（题目 / 比赛 / 作业 / 题单 / 公告 / 文章）修复右侧预览框独立滚动条
   - 比赛与试卷支持**完全结束后**调用 AI 总结报告（`POST /api/v1/contests/:id/ai-summary` 与 `/api/v1/exams/:id/ai-summary`），将题目、测试点与选手代码封装为可调用工具并内置上下文压缩器（`ContextCompactor`）
+  - **按实体独立配置 AI 功能**：有权限的管理员/教师可针对每道**题目**（`hint`/`testdata`/`security`）、每场**比赛**（`hint`/`security`/`summary`）和每份**试卷**（`security`/`grading`/`summary`）单独配置开关、端点 URL、模型、API Key 与总结上下文预算（`GET/PUT /api/v1/ai-settings/{entityType}/{entityId}`，优先级：全局 < 题目 < 比赛/试卷）
   - 服务端返回 403 时：未登录跳转登录页；已登录先尝试 `refreshAccessToken()`，刷新失败跳转登录页，刷新成功且重试仍为 403 时跳转 `/pages/403A.html`
 
 ---

@@ -81,8 +81,13 @@ router.post('/:id/ai-testdata', requireAuth, requirePermission('problem.testdata
   if (!problem) {
     return sendNotFound(res, 'Problem not found.');
   }
-  if (!aiEnabled(config.ai.testdata)) {
-    return res.status(503).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 服务未启用，请先在 config/ai.txt 中启用。' });
+  const { resolveAiFeatureConfig } = require('../../services/aiSettings');
+  const testdataCfg = resolveAiFeatureConfig('testdata', { problemId: problem.id });
+  if (testdataCfg.explicitDisabled) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '此题目已禁用 AI 测试数据生成。' });
+  }
+  if (!aiEnabled(testdataCfg)) {
+    return res.status(503).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 服务未启用，请先在 config/ai.txt 或该题目的 AI 设置中启用。' });
   }
   const samples = Math.min(Math.max(parseInt(req.body.samples) || 3, 1), 10);
   const edgeCases = Math.min(Math.max(parseInt(req.body.edge_cases) || 3, 0), 10);
@@ -103,7 +108,7 @@ router.post('/:id/ai-testdata', requireAuth, requirePermission('problem.testdata
 {"test_cases": [{"name": "case1", "input": "...", "expected_output": "..."}]}`;
 
   try {
-    const result = await aiChatJSON(prompt, `请为这道题生成测试点。`, { cfg: config.ai.testdata, numPredict: 8192, timeoutMs: 90000 });
+    const result = await aiChatJSON(prompt, `请为这道题生成测试点。`, { cfg: testdataCfg, numPredict: 8192, timeoutMs: 90000 });
     const cases = Array.isArray(result.test_cases) ? result.test_cases : [];
     if (cases.length === 0) {
       return res.status(500).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 未返回有效测试点，请重试。' });

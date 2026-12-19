@@ -58,16 +58,16 @@ router.post('/:id/ai-grade/:sid', requireAuth, requirePermission('exam.grade'), 
   }
 
   const exam = repo.getExam(req.params.id);
-  if (!exam.allow_ai_grading) {
+  const { resolveAiFeatureConfig } = require('../../services/aiSettings');
+  const aiCfg = resolveAiFeatureConfig('grading', { examId: exam.id });
+  if (aiCfg.explicitDisabled) {
     return res.status(400).json({ code: 1, reason: 'ERR_AI_GRADING_DISABLED', message: '此试卷未启用 AI 评分。' });
   }
 
   // 检查 AI 是否启用
-  const config = require('../../config/config');
   const { aiEnabled, aiChat } = require('../../services/aiClient');
-  const aiCfg = config.ai?.hint || config.ai?.security;
   if (!aiEnabled(aiCfg)) {
-    return res.status(503).json({ code: 5, reason: 'ERR_AI_UNAVAILABLE', message: 'AI 服务未启用。' });
+    return res.status(503).json({ code: 5, reason: 'ERR_AI_UNAVAILABLE', message: 'AI 服务未启用，请先在全局配置或本试卷的 AI 设置中启用。' });
   }
 
   // 获取待评分的主观题答案

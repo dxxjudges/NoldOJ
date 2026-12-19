@@ -896,5 +896,24 @@ CREATE TABLE IF NOT EXISTS mod_store_sources (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+-- ═══════════════════════════════════════════════════════
+-- 按实体（题目 / 比赛 / 试卷）独立配置的 AI 功能开关与参数覆盖
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS ai_feature_settings (
+  entity_type TEXT NOT NULL CHECK(entity_type IN ('problem','contest','exam')),
+  entity_id INTEGER NOT NULL,
+  feature_key TEXT NOT NULL CHECK(feature_key IN ('hint','testdata','security','grading','summary')),
+  enabled INTEGER,              -- NULL = 跟随全局/默认规则, 1 = 启用, 0 = 禁用
+  url TEXT DEFAULT '',          -- 可选覆盖端点 URL（空字符串跟随全局）
+  model TEXT DEFAULT '',        -- 可选覆盖模型名（空字符串跟随全局）
+  api_key TEXT DEFAULT '',      -- 可选覆盖 API Key（空字符串跟随全局；对外 GET 不返回明文）
+  max_context_tokens INTEGER,   -- 可选覆盖上下文预算（主要用于 summary）
+  updated_by INTEGER,
+  updated_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (entity_type, entity_id, feature_key),
+  FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
 
 
