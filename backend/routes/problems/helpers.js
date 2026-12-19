@@ -95,4 +95,130 @@ function resolveIoFileNames(problemType, inputFile, outputFile) {
   };
 }
 
-module.exports = { upload, assertInsideProblemDir, normalizeSamples, normalizeTolerance, sanitizeProblem, safeReadFile, normalizeIoFileName, resolveIoFileNames };
+// ── CliJudge 兼容题型配置归一化 ─────────────────────────────
+const PROBLEM_TYPES = new Set([
+  'traditional', 'file_io', 'interactive', 'interaction', 'self_interaction',
+  'communication', 'communication_exec', 'submit_answer', 'answers_only'
+]);
+const COMPARE_MODES = new Set([
+  'text_strict', 'text_relaxed', 'real_number', 'spj',
+  'text_line', 'text_no_space', 'float_abs', 'float_rel', 'float_all', 'spj_lemon', 'spj_testlib'
+]);
+const SUBTASK_MODES = new Set(['simple', 'advanced', 'group', 'all_or_nothing']);
+const MAX_EMBEDDED_CODE = 256 * 1024;   // 单段内嵌源码上限
+const MAX_GRADER_TOTAL = 1024 * 1024;   // grader_files 总大小上限
+
+function normalizeProblemType(raw) {
+  const v = String(raw || 'traditional').trim();
+  return PROBLEM_TYPES.has(v) ? v : null;
+}
+
+function normalizeCompareMode(raw) {
+  const v = String(raw || 'text_strict').trim();
+  return COMPARE_MODES.has(v) ? v : null;
+}
+
+function normalizeSubtaskMode(raw) {
+  const v = String(raw || 'simple').trim();
+  return SUBTASK_MODES.has(v) ? v : null;
+}
+
+// io_mode：file_io/self_interaction 强制 file；其它题型按传入值，缺省 stdio。
+// io_mode=file 时必须有可写的纯文件名（缺省 in.txt / out.txt）。
+function resolveIoConfig(problemType, ioMode, inputFile, outputFile) {
+  let mode = ioMode === 'file' ? 'file' : 'stdio';
+  if (problemType === 'file_io' || problemType === 'self_interaction') mode = 'file';
+  if (mode !== 'file') return { io_mode: 'stdio', input_file: '', output_file: '' };
+  return {
+    io_mode: 'file',
+    input_file: inputFile || 'in.txt',
+    output_file: outputFile || 'out.txt'
+  };
+}
+
+// 答案扩展名：纯字母数字，最长 16，空值回退 out
+function normalizeAnswerExt(raw) {
+  if (raw === undefined || raw === null || raw === '') return 'out';
+  const v = String(raw).trim().replace(/^\./, '');
+  if (!/^[A-Za-z0-9]{1,16}$/.test(v)) return null;
+  return v;
+}
+
+// 内嵌源码（SPJ / 交互器 / 生成器）：字符串 + 大小上限，非字符串返回 null
+function normalizeEmbeddedCode(raw) {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') return null;
+  if (raw.length > MAX_EMBEDDED_CODE) return null;
+  return raw;
+}
+
+// grader_files：{ 相对路径: 源码 }；拒绝绝对路径、盘符与 .. 穿越，限制总大小
+function normalizeGraderFiles(raw) {
+  if (raw === undefined || raw === null || raw === '') return '{}';
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch { return null; }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const out = {};
+  let total = 0;
+  for (const [key, value] of Object.entries(obj)) {
+    const name = String(key).replace(/\\/g, '/');
+    if (!name || name.startsWith('/') || name.includes(':') || name.split('/').some(p => p === '..' || p === '')) return null;
+    if (typeof value !== 'string') return null;
+    total += Buffer.byteLength(value, 'utf8');
+    if (total > MAX_GRADER_TOTAL) return null;
+    out[name] = value;
+  }
+  return JSON.stringify(out);
+}
+
+// 外部可执行文件（special_judge_exe / interactor_data / generator_exe）路径校验：
+// 仅允许 problems 目录内的路径，防止通过题目配置指定任意系统程序执行。
+function normalizeExternalExe(raw, problemsDir) {
+  if (raw === undefined || raw === null || raw === '') return '';
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value) return '';
+  const path = require('path');
+  const base = path.resolve(problemsDir) + path.sep;
+  const resolved = path.isAbsolute(value) ? path.normalize(value) : path.resolve(problemsDir, value);
+  if (!resolved.startsWith(base)) return null;
+  return value;
+}
+
+// subtask_dependence：{"子任务id": [依赖id,...]}，序列化为 JSON 字符串
+function normalizeSubtaskDependence(raw) {
+  if (raw === undefined || raw === null || raw === '') return '{}';
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch { return null; }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const out = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (!/^\d+$/.test(key)) return null;
+    if (!Array.isArray(value)) return null;
+    const deps = value.map(Number).filter(n => Number.isInteger(n) && n >= 0);
+    if (deps.length !== value.length) return null;
+    out[key] = deps;
+  }
+  return JSON.stringify(out);
+}
+
+// 浮点容差：有限非负数，上限 1e9（与 real_number_tolerance 同口径）
+function normalizeFloatTolerance(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = Number(raw);
+  if (!isFinite(n) || n < 0 || n > 1e9) return null;
+  return n;
+}
+
+module.exports = {
+  upload, assertInsideProblemDir, normalizeSamples, normalizeTolerance, sanitizeProblem, safeReadFile,
+  normalizeIoFileName, resolveIoFileNames,
+  normalizeProblemType, normalizeCompareMode, normalizeSubtaskMode, resolveIoConfig,
+  normalizeAnswerExt, normalizeEmbeddedCode, normalizeGraderFiles, normalizeExternalExe,
+  normalizeSubtaskDependence, normalizeFloatTolerance,
+  PROBLEM_TYPES, COMPARE_MODES
+};

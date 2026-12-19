@@ -1,0 +1,66 @@
+name: Bug 报告
+description: 报告一个 NoldOJ 的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: noldoj-version
+    attributes:
+      label: NoldOJ 版本
+      placeholder: 例如 3.2.1 或 main@a1b2c3d
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - Docker
+        - 裸机
+        - 一体机
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js 版本
+      placeholder: 例如 24.4.0
+    validations:
+      required: true
+  - type: input
+    id: mods
+    attributes:
+      label: 已安装的模组
+      description: 列出所有模组名称，并注明来自官方源还是自定义源；若未安装任何模组请填"无"
+      placeholder: 无
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际结果 / 预期结果
+      description: 请分别说明实际发生了什么，以及你预期发生什么
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志片段
+      description: 请脱敏，不要粘贴数据库连接串、密钥、Cookie 等内容
+      render: shell
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ 安全漏洞请勿通过 Issue 报告，见 SECURITY.md。

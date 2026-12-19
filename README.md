@@ -245,27 +245,33 @@
 
 从 [Releases](https://github.com/dxxjudges/NoldOJ/releases/latest) 下载 `OJDependenciesSetup.exe`（约 424MB），需要管理员权限：
 
-- **必选**：NoldOJ 本体、MinGW64、Node.js
-- **可选**：Git、Java 26 (JDK)、Python、Cloudflared
+- **必选**：NoldOJ 本体、Node.js
+- **可选**：MinGW64（C/C++ 编译）、Git、Java 26 (JDK)、Python、Cloudflared
 - **仅局域网内使用请勿勾选 Cloudflared**：它只用于通过 Cloudflare Tunnel 把站点暴露到公网，不选时快捷方式指向 `start.bat`，勾选后指向 `st.bat`
-- 默认安装到 `C:\NoldOJ\`，安装后约 1.89GB（只装必选约 1.01GB），安装时无需联网
+- 默认安装到 `C:\NoldOJ\`，完整安装约 1.9GB（只装必选约 120MB），安装完成后会自动执行 `init.bat` 拉取代码并安装后端依赖
 
 #### 方式二：跨平台源码安装（Windows / Linux / Android Termux）
 
 ```bash
-# 1. 克隆仓库并安装后端依赖（自动拉取 dxx-judge-kernel 沙箱内核）
+# 1. 克隆仓库
 git clone https://github.com/dxxjudges/NoldOJ.git
-cd NoldOJ/backend
-npm install
-cd ..
+cd NoldOJ
 
-# 2a. Windows 启动
+# 2. 一键初始化（检查系统环境、按需安装编译器等、安装后端依赖与沙箱内核）
+#    Windows: init.bat        Linux / Android Termux: ./init.sh
+./init.sh
+# 非交互自动安装所有缺失环境：./init.sh --yes
+# 只检查不安装：./init.sh --no-install
+# 国内网络可改用镜像（可选）：
+#   NODE_MIRROR=https://npmmirror.com/mirrors/node NPM_REGISTRY=https://registry.npmmirror.com ./init.sh --yes
+
+# 3a. Windows 启动
 start.bat
 
-# 2b. Linux 启动（Ubuntu 24.04 等禁用非特权 userns 的环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
+# 3b. Linux 启动（Ubuntu 24.04 等禁用非特权 userns 的环境可加 CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1）
 ./start.sh
 
-# 2c. Android (Termux ARM64) 安装运行环境并启动
+# 3c. Android (Termux ARM64) 安装运行环境并启动
 pkg install nodejs clang python git
 ./start.sh
 ```
@@ -307,6 +313,18 @@ update.bat
 4. **生产环境建议**：学校、机构等正式部署场景，建议**关闭自定义模组源功能**，仅使用官方源模组。
 5. **安全反馈渠道**：若发现官方模组存在安全漏洞或版权问题，请通过项目 Issue 页面反馈（{{REPO_ISSUE_URL}}）。维护者会在核实后尽快修复或下架。
 6. **免责声明**：在法律允许的最大范围内，NoldOJ 及其贡献者不对因使用本软件、官方模组或第三方模组所造成的任何直接、间接、偶然或后果性损失承担责任。
+
+## 反馈渠道
+
+| 类型 | 渠道 | 说明 |
+|------|------|------|
+| Bug / 功能建议 | GitHub Issues | 提交前请先搜索已有 Issue |
+| 模组问题 | GitHub Issues | 第三方源模组请联系源提供方 |
+| 安全漏洞 | dxxtest@outlook.com（标题加 [SECURITY]） | 请勿开公开 Issue，见 SECURITY.md |
+
+本项目为单人维护的开源项目，我通常会在 1–3 个工作日内首次回应，但不承诺具体的修复或实现时间。
+
+一般性使用问题请先查阅文档与已有 Issue，多数常见问题已有答案。
 
 ## 测试
 

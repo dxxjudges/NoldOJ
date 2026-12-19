@@ -334,11 +334,11 @@ multipart/form-data，字段名 `files`，文件命名 `name.in`/`name.out`。
 
 ### GET /problems/:id/export — 导出题目
 
-需教师权限。`?format=json|zip`（默认 `zip`）。返回完整题目包：`problem`（题面、限制、比较模式、SPJ/计分脚本、样例等）、`tags`、`categories`、`test_groups`、`test_cases`。`json` 直接下载 `problem_<id>.json`；`zip` 额外附带 `testdata/<name>.in|.out` 文件，可直接通过 `POST /problems/import` 重新导入。
+需教师权限。`?format=json|zip`（默认 `zip`）。导出结构以 CliJudge 为准：`{ version: 1, exported_at, problem, test_cases }`，`problem` 与 `test_cases` 均不含数据库 `id`。`problem` 含题面、时限/内存、`problem_type`、`compare_mode`、`io_mode`、浮点容差、SPJ、交互器/生成器/grader、答案扩展名、子任务依赖等 CliJudge 字段（`file_io` 导出为 `traditional` + `io_mode=file`，`submit_answer` 导出为 `answers_only`）；`test_cases` 以 `case_<sort_order>` 命名并带 `subtask_id`。`json` 直接下载 `problem_<id>.json`；`zip` 额外附带 `testdata/case_N.in|.out` 并把测试点改为 `input_file`/`output_file` 引用。两种格式均可直接被 CliJudge 导入，也可通过 `POST /problems/import` 重新导入。
 
 ### POST /problems/import — 导入题目
 
-需教师权限。multipart/form-data，字段名 `file`，支持 `.json` 或 `.zip`（ZIP 内须含 `problem.json`，可选 `testdata/*.in|.out`）。导入会新建题目并复用/创建标签与分类，返回 201 `{ message, problem }`。ZIP 条目数与解压总大小有上限（2000 条 / 200MB）。
+需教师权限。multipart/form-data，字段名 `file`，支持 `.json` 或 `.zip`。兼容 CliJudge 的 `{version, problem, test_cases}`、CliJudge 旧原生格式 `{problem, test_cases}` 以及 NoldOJ 早期导出包。ZIP 内须含 `problem.json`；测试点通过 `input_file`/`output_file` 引用 `testdata/*.in|.out` 时按引用回读文件，缺少引用条目直接报错（与 CliJudge 一致）。导入会新建题目并复用/创建标签与分类；若包内没有 `test_groups`，则按测试点 `subtask_id` 自动建组以便分组计分。返回 201 `{ message, problem }`。ZIP 条目数与解压总大小有上限（2000 条 / 200MB）。
 
 ### POST /problems/:id/groups — 创建测试分组
 

@@ -118,16 +118,20 @@ components:
           description: MB
         problem_type:
           type: string
-          enum: [traditional, interactive, communication, submit_answer, file_io]
+          enum: [traditional, file_io, interaction, self_interaction, communication, communication_exec, answers_only, interactive, submit_answer]
+        io_mode:
+          type: string
+          enum: [stdio, file]
+          default: stdio
         input_file:
           type: string
-          description: 文件 IO 题：程序读取的输入文件名（仅 file_io 有效，缺省 in.txt）
+          description: 文件 IO 题：程序读取的输入文件名（io_mode=file 时有效，缺省 in.txt）
         output_file:
           type: string
-          description: 文件 IO 题：程序写出的输出文件名（仅 file_io 有效，缺省 out.txt）
+          description: 文件 IO 题：程序写出的输出文件名（io_mode=file 时有效，缺省 out.txt）
         compare_mode:
           type: string
-          enum: [text_strict, text_relaxed, real_number, spj]
+          enum: [text_strict, text_relaxed, real_number, spj, text_line, text_no_space, float_abs, float_rel, float_all, spj_lemon, spj_testlib]
         is_public:
           type: integer
           enum: [0, 1]
@@ -1088,8 +1092,12 @@ paths:
                   default: 256
                 problem_type:
                   type: string
-                  enum: [traditional, interactive, communication, submit_answer, file_io]
+                  enum: [traditional, file_io, interaction, self_interaction, communication, communication_exec, answers_only, interactive, submit_answer]
                   default: traditional
+                io_mode:
+                  type: string
+                  enum: [stdio, file]
+                  default: stdio
                 input_file:
                   type: string
                   description: 文件 IO 题：程序读取的输入文件名（缺省 in.txt，仅纯文件名）
@@ -1098,7 +1106,7 @@ paths:
                   description: 文件 IO 题：程序写出的输出文件名（缺省 out.txt，仅纯文件名）
                 compare_mode:
                   type: string
-                  enum: [text_strict, text_relaxed, real_number, spj]
+                  enum: [text_strict, text_relaxed, real_number, spj, text_line, text_no_space, float_abs, float_rel, float_all, spj_lemon, spj_testlib]
                   default: text_strict
                 real_number_tolerance:
                   type: object

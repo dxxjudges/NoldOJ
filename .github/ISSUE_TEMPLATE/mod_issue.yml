@@ -1,0 +1,46 @@
+name: 模组问题反馈
+description: 反馈官方源模组的问题（第三方源模组请找源提供方）
+title: "[Mod] "
+labels: ["mod"]
+body:
+  - type: input
+    id: mod-name
+    attributes:
+      label: 模组名称
+      placeholder: 例如 noldoj-mod-exam-helper
+    validations:
+      required: true
+  - type: input
+    id: mod-version
+    attributes:
+      label: 模组版本
+      placeholder: 例如 1.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: mod-source
+    attributes:
+      label: 模组来源
+      options:
+        - 官方源
+        - 自定义源
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        若为【自定义源】模组，请直接联系该源的提供方，NoldOJ 不审核、不维护第三方源内容。
+  - type: input
+    id: noldoj-version
+    attributes:
+      label: NoldOJ 版本
+      placeholder: 例如 3.2.1 或 main@a1b2c3d
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 请说明现象、复现步骤与相关日志（注意脱敏）
+    validations:
+      required: true

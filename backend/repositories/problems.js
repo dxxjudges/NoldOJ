@@ -166,7 +166,7 @@ function getLegacySampleFields(problemId) {
 
 // ── 题目写入 ─────────────────────────────────────────
 function insertProblem(p) {
-  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, io_mode, input_file, output_file, compare_mode, real_number_tolerance, float_abs_tolerance, float_rel_tolerance, spj_code, special_judge_exe, answer_file_extension, source_file_name, subtask_dependence, interactor_code, interactor_data, interactor_name, grader_files, generator_code, generator_exe, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     p.id,
     p.title,
     p.description,
@@ -177,11 +177,24 @@ function insertProblem(p) {
     p.time_limit,
     p.memory_limit,
     p.problem_type,
+    p.io_mode || 'stdio',
     p.input_file || '',
     p.output_file || '',
     p.compare_mode,
     p.real_number_tolerance,
+    p.float_abs_tolerance || 0,
+    p.float_rel_tolerance || 0,
     p.spj_code,
+    p.special_judge_exe || '',
+    p.answer_file_extension || 'out',
+    p.source_file_name || '',
+    p.subtask_dependence || '{}',
+    p.interactor_code || '',
+    p.interactor_data || '',
+    p.interactor_name || '',
+    p.grader_files || '{}',
+    p.generator_code || '',
+    p.generator_exe || '',
     p.allowed_languages,
     p.is_public,
     p.provider,
@@ -195,7 +208,7 @@ function insertProblem(p) {
 }
 
 function insertImportedProblem(p) {
-  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, input_file, output_file, compare_mode, real_number_tolerance, spj_code, scoring_script, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, io_mode, input_file, output_file, compare_mode, real_number_tolerance, float_abs_tolerance, float_rel_tolerance, spj_code, special_judge_exe, answer_file_extension, source_file_name, subtask_dependence, interactor_code, interactor_data, interactor_name, grader_files, generator_code, generator_exe, scoring_script, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     p.id,
     p.title,
     p.description,
@@ -206,11 +219,24 @@ function insertImportedProblem(p) {
     p.time_limit,
     p.memory_limit,
     p.problem_type,
+    p.io_mode || 'stdio',
     p.input_file || '',
     p.output_file || '',
     p.compare_mode,
     p.real_number_tolerance,
+    p.float_abs_tolerance || 0,
+    p.float_rel_tolerance || 0,
     p.spj_code,
+    p.special_judge_exe || '',
+    p.answer_file_extension || 'out',
+    p.source_file_name || '',
+    p.subtask_dependence || '{}',
+    p.interactor_code || '',
+    p.interactor_data || '',
+    p.interactor_name || '',
+    p.grader_files || '{}',
+    p.generator_code || '',
+    p.generator_exe || '',
     p.scoring_script,
     p.allowed_languages,
     p.is_public,
