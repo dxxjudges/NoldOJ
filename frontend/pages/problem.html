@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>题目 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/prose.css">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script src="/js/katex/katex.min.js"></script>
+  <script src="/js/katex/auto-render.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" integrity="sha384-zaeBlB/vwYsDRSlFajnDd7OydJ0cWk+c2OWybl3eSUf6hW2EbhlCsQPqKr3gkznT" crossorigin="anonymous">
+  <link id="cm-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css" integrity="sha384-ccdJwIIg/K0Ab6aXF4MPACh7ckk61tvQFTrfkhXZEALgAETURNZIAuQLcS/aPbrM" crossorigin="anonymous">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js" integrity="sha384-ZYmwuq4n2gOcNxMSiJ6jyTj+BbIrilr7p6dlq6q5nmSWKmsH9UU4K1qqjycMkfmR" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js" integrity="sha384-o9m634t2Hy35pPNKd9Xe16ntbSw11jCOuKPDrzQGXI8k87L2JZthaA3rwmJjnF7Z" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js" integrity="sha384-Xy+2exU6lBoT4OpUOtnQb+cUpn+nlJQEHvRobWVtwz6wIsw4oNoO7xyd/l8rYgMy" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js" integrity="sha384-g0o+WW9mdIxA7LaaCKTkRm0M5TVT+Bb4s9eocxPsI2G0Xm0POG9iD6G6qP1IIsfS" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js" integrity="sha384-LjCI3E8qhhxXZvu7+FCvqx9eZYSowFvuJ7z54KsgI/BDPGKEuysqCg/vYiKHvC4Y" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js" integrity="sha384-69mJoUoPPF/C7qPs6lLjvXvrt6w225+rmxWqGO3a1glVjITdnnwPQOtG9FRTd2Ni" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js" integrity="sha384-hcxaXyAtJ30s2NeDu1OHWsQRiHiWuYLTbI596+YFb+f2pFhzO0mDuahZziRPPDxg" crossorigin="anonymous"></script>
+  <script src="/js/problem-ide.js"></script>
+  <style type="text/tailwindcss">
+    .sidebar-card { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-5; }
+    .sidebar-label { @apply text-sm text-gray-500 dark:text-gray-400; }
+    .sidebar-value { @apply text-sm font-medium text-gray-900 dark:text-white text-right; }
+    .sidebar-row { @apply flex items-center justify-between py-2; }
+    .stat-box { @apply text-center; }
+    .stat-number { @apply text-2xl font-bold text-gray-900 dark:text-white; }
+    .stat-label { @apply text-xs text-gray-500 dark:text-gray-400 mt-1; }
+  </style>
+  <style>
+    .side-ide-file-tab.active { background: #6366f1; color: #ffffff; }
+    .side-ide-file-tab:not(.active) { background: #e5e7eb; color: #374151; }
+    .dark .side-ide-file-tab:not(.active) { background: #374151; color: #d1d5db; }
+    #sideIdeEditorHost .CodeMirror { height: 100%; font-size: 13px; text-align: left; }
+    #sideIdeEditorHost .CodeMirror-code { text-align: left !important; }
+    .dark #sideIdeEditorHost .CodeMirror { background: #282a36; color: #f8f8f2; }
+    @media (min-width: 1024px) {
+      #problemWorkbench.side-ide-open {
+        display: flex;
+        align-items: stretch;
+        height: calc(100vh - 5.25rem);
+      }
+      #problemWorkbench.side-ide-open #problemLeftPane {
+        flex: 0 0 auto;
+        overflow-y: auto;
+        padding-right: 0.75rem;
+        min-width: 320px;
+      }
+      #problemWorkbench.side-ide-open #problemLayoutGrid {
+        grid-template-columns: minmax(0, 1fr) !important;
+      }
+      #problemWorkbench.side-ide-open #problemMainCol,
+      #problemWorkbench.side-ide-open #problemMetaSidebar {
+        grid-column: auto !important;
+      }
+      #problemWorkbench.side-ide-open #problemMetaSidebar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      #problemWorkbench.side-ide-open #problemMetaSidebar > * {
+        margin-top: 0 !important;
+      }
+      #problemWorkbench.side-ide-open #sideIdePane {
+        flex: 1 1 0%;
+        min-width: 340px;
+        height: 100%;
+      }
+    }
+    @media (max-width: 1023px) {
+      #sideIdeResizer { display: none !important; }
+      #sideIdePane { margin-top: 1.5rem; height: 640px; }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div id="problemPageContainer" class="max-w-7xl mx-auto px-4 py-6">
+    <div id="content" aria-live="polite" class="text-center py-12 text-gray-400 dark:text-gray-500">加载中...</div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('problems');
+    const params = new URLSearchParams(window.location.search);
+    const pid = params.get('id');
+    const contestId = params.get('contest_id');
+    const vcId = params.get('vc');
+    const homeworkId = params.get('hw');
+    const homeworkQId = params.get('hq');
+    let currentProblem = null;
+    let currentContest = null;
+    let contestRunning = false;
+
+    async function loadProblem() {
+      if (!pid) { document.getElementById('content').innerHTML = '<p class="text-red-500">未指定题目 ID</p>'; return; }
+      try {
+        const p = await apiCall('GET', `/problems/${pid}`);
+        currentProblem = p;
+        document.title = `${p.title} - NoldOJ`;
+
+        // Load contest info if contest_id is present
+        if (contestId) {
+          try {
+            const c = await apiCall('GET', `/contests/${contestId}`);
+            currentContest = c;
+            // 比赛进行中：隐藏 AI 提示入口（后端同样会拒绝，此处仅为避免误导）
+            const s = new Date(c.start_time).getTime();
+            const e = new Date(c.end_time).getTime();
+            contestRunning = !Number.isNaN(s) && !Number.isNaN(e) && Date.now() >= s && Date.now() <= e;
+          } catch {}
+        }
+
+        // Load tags
+        let tagsHtml = '';
+        try {
+          const tags = await apiCall('GET', `/tags/problem/${p.id}`);
+          if (tags.length > 0) {
+            tagsHtml = tags.map(t => `<span class="px-3 py-1 text-xs rounded-full" style="background-color: ${escapeHtml(t.color)}20; color: ${escapeHtml(t.color)}">${escapeHtml(t.name)}</span>`).join('');
+          }
+        } catch {}
+
+        // Load categories
+        let categoriesHtml = '';
+        if (p.categories && p.categories.length > 0) {
+          categoriesHtml = p.categories.map(c => `<span class="px-3 py-1 text-xs rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">${escapeHtml(c.name)}</span>`).join('');
+        }
+
+        // Load statistics
+        let statsHtml = `<div class="stat-box"><div class="stat-number">-</div><div class="stat-label">通过数量</div></div>
+                          <div class="stat-box"><div class="stat-number">-</div><div class="stat-label">提交次数</div></div>`;
+        try {
+          const stats = await apiCall('GET', `/statistics/wordcloud`);
+          const problemStats = stats.find(s => s.id === p.id);
+          if (problemStats) {
+            statsHtml = `<div class="stat-box"><div class="stat-number">${problemStats.accepted_count || 0}</div><div class="stat-label">通过数量</div></div>
+                          <div class="stat-box"><div class="stat-number">${problemStats.submission_count || 0}</div><div class="stat-label">提交次数</div></div>`;
+          }
+        } catch {}
+
+        // Problem type label
+        const typeLabel = p.problem_type === 'traditional' ? '传统题' : 
+                          p.problem_type === 'interactive' ? '交互题' : 
+                          p.problem_type === 'communication' ? '通信题' :
+                          p.problem_type === 'submit_answer' ? '提交答案' : 
+                          p.problem_type === 'file_io' ? '文件IO' : p.problem_type;
+
+        // Compare mode label
+        const compareLabel = p.compare_mode === 'text_strict' ? '严格比对' :
+                             p.compare_mode === 'text_relaxed' ? '宽松比对' :
+                             p.compare_mode === 'real_number' ? '浮点容差' :
+                             p.compare_mode === 'spj' ? 'Special Judge' : p.compare_mode || '严格比对';
+
+        // IO mode
+        const ioMode = p.problem_type === 'file_io'
+          ? `文件IO（读 ${p.input_file || 'in.txt'} / 写 ${p.output_file || 'out.txt'}）`
+          : '标准IO';
+        const problemSamples = Array.isArray(p.samples) && p.samples.length > 0
+          ? p.samples
+          : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '', note: '' }] : []);
+
+        // Build main content
+        document.getElementById('content').innerHTML = `
+          <div id="problemWorkbench">
+            <div id="problemLeftPane">
+              <div id="problemLayoutGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left: Problem Content -->
+                <div id="problemMainCol" class="lg:col-span-2 space-y-6">
+                  <!-- Header -->
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+                      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">#${p.id}、${escapeHtml(p.title)}</h1>
+                      <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                        ${hasPerm('problem.edit') ? `<a href="/pages/problem-edit.html?id=${p.id}&from=problem" class="px-3.5 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">✏️ 编辑题目</a>` : ''}
+                        <button id="toggleSideIdeBtn" onclick="toggleProblemSideIde()" aria-pressed="false" class="px-3.5 py-2 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 rounded-xl text-sm font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="开启/收起题目侧边 IDE">
+                          💻 侧边 IDE
+                        </button>
+                        <button onclick="copyProblemMarkdown(this)" class="px-3.5 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="复制为 Markdown">
+                          📋 复制为 Markdown
+                        </button>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400 mb-2">
+                      <span>⏱ ${p.time_limit} ms</span>
+                      <span>💾 ${p.memory_limit} MB</span>
+                      <span>📂 ${ioMode}</span>
+                      <span>🏷 ${escapeHtml(typeLabel)}</span>
+                    </div>
+                    ${currentContest ? `
+                    <div class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <span>比赛:</span>
+                      <a href="/pages/contest.html?id=${currentContest.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">${escapeHtml(currentContest.title)}</a>
+                    </div>
+                    ` : ''}
+                    <div class="flex flex-wrap gap-2 mt-2">
+                      ${categoriesHtml}
+                      ${tagsHtml}
+                    </div>
+                  </div>
+
+                  <!-- Background (if exists) -->
+                  ${p.background ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目背景</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.background)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Description -->
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">题目描述</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.description)}</div>
+                  </div>
+
+                  <!-- Input Format -->
+                  ${p.input_desc ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输入格式</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.input_desc)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Output Format -->
+                  ${p.output_desc ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">输出格式</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.output_desc)}</div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Samples -->
+                  ${(function(){
+                    const samples = problemSamples;
+                    if (samples.length === 0) return '';
+                    return `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">输入输出样例${samples.length > 1 ? `<span class="text-sm font-normal text-gray-500 dark:text-gray-400 ml-2">共 ${samples.length} 组</span>` : ''}</h3>
+                    ${samples.map((s, idx) => {
+                      const sid = 'sample-' + p.id + '-' + idx;
+                      const multi = samples.length > 1;
+                      return `
+                      <div class="${multi ? 'mb-5 pb-5 border-b border-gray-100 dark:border-gray-700 last:border-0 last:mb-0 last:pb-0' : ''}">
+                        ${multi || s.note ? `<div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-2">${multi ? `样例 #${idx + 1}` : '样例'}${s.note ? `<span class="font-normal text-gray-500 dark:text-gray-400 ml-2">${escapeHtml(s.note)}</span>` : ''}</div>` : ''}
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          ${s.input ? `<div>
+                            <div class="flex items-center justify-between mb-1">
+                              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输入</span>
+                              <div class="flex items-center gap-2">
+                                <button onclick="loadSampleIntoSideIde(${idx}, false)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:underline" title="将此样例填入侧边 IDE 自测">⚡ 载入调试</button>
+                                <button onclick="copySample(this, '${sid}-in')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
+                              </div>
+                            </div>
+                            <pre id="${sid}-in" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.input)}</pre>
+                          </div>` : ''}
+                          ${s.output ? `<div>
+                            <div class="flex items-center justify-between mb-1">
+                              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">输出</span>
+                              <button onclick="copySample(this, '${sid}-out')" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300">复制</button>
+                            </div>
+                            <pre id="${sid}-out" class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 text-sm font-mono text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre-wrap">${escapeHtml(s.output)}</pre>
+                          </div>` : ''}
+                        </div>
+                      </div>`;
+                    }).join('')}
+                  </div>`;
+                  })()}
+
+                  <!-- Hint -->
+                  ${p.hint ? `
+                  <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">提示</h3>
+                    <div class="prose prose-gray dark:prose-invert max-w-none">${renderMarkdown(p.hint)}</div>
+                  </div>
+                  ` : ''}
+                </div>
+
+                <!-- Right: Sidebar -->
+                <div id="problemMetaSidebar" class="lg:col-span-1 space-y-4">
+                  <!-- Statistics -->
+                  <div class="sidebar-card">
+                    <div class="grid grid-cols-2 gap-4">
+                      ${statsHtml}
+                    </div>
+                  </div>
+
+                  <!-- Problem Info -->
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目信息</h3>
+                    <div class="space-y-1">
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">👤 题目提供者</span>
+                        <span class="sidebar-value">${p.provider ? escapeHtml(p.provider) : '<span class="text-gray-400">-</span>'}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">📅 发布时间</span>
+                        <span class="sidebar-value">${new Date(p.created_at).toLocaleDateString('zh-CN')}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">⏱️ 时间限制</span>
+                        <span class="sidebar-value">${p.time_limit} ms</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">💾 内存限制</span>
+                        <span class="sidebar-value">${p.memory_limit} MB</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">🔀 比对方式</span>
+                        <span class="sidebar-value">${compareLabel}</span>
+                      </div>
+                      <div class="sidebar-row">
+                        <span class="sidebar-label">📂 IO方式</span>
+                        <span class="sidebar-value">${ioMode}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Tags -->
+                  ${(tagsHtml || categoriesHtml) ? `
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">题目标签</h3>
+                    <div class="flex flex-wrap gap-2">
+                      ${categoriesHtml}
+                      ${tagsHtml}
+                    </div>
+                  </div>
+                  ` : ''}
+
+                  <!-- Actions -->
+                  <div class="sidebar-card">
+                    <h3 class="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-3">操作</h3>
+                    <div class="space-y-3">
+                      <div class="flex gap-2">
+                        <button id="favBtn" onclick="toggleFavorite(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition">
+                          ☆ 收藏
+                        </button>
+                        <button id="hintBtn" onclick="getAiHint(this)" class="flex-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition hidden">
+                          💡 AI 提示
+                        </button>
+                      </div>
+                      <button id="sidebarToggleIdeBtn" onclick="toggleProblemSideIde()" class="block w-full px-4 py-2.5 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 transition text-center">💻 打开侧边 IDE</button>
+                      <a href="/pages/submit.html?id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition text-center">📝 提交代码</a>
+                      ${hasPerm('problem.edit') ? `<a href="/pages/problem-edit.html?id=${p.id}&from=problem" class="block w-full px-4 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-xl text-sm font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition text-center">✏️ 编辑题目</a>` : ''}
+                      <a href="/pages/submissions.html?problem_id=${p.id}${contestId ? '&contest_id=' + contestId : ''}" class="block w-full px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition text-center">📊 数据统计</a>
+                      ${contestId ? `
+                      <a href="/pages/contest.html?id=${contestId}" class="block w-full px-4 py-2 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition text-center">← 返回比赛</a>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Solutions Section -->
+              <div id="solutions"></div>
+
+              <!-- 通过代码（作者开启公开后可见）-->
+              <div id="acCodeSection" class="mt-6"></div>
+
+              <!-- Discussions Section -->
+              <div id="discussionsSection" class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                <div class="flex items-center justify-between mb-4">
+                  <h3 class="text-lg font-bold text-gray-900 dark:text-white">💬 讨论</h3>
+                  <a href="/pages/discussion-edit.html?problem_id=${p.id}" class="px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">+ 发帖</a>
+                </div>
+                <div id="discussionsList" class="space-y-3">加载中...</div>
+                <div id="discussionsPager" class="mt-4 flex justify-center gap-2"></div>
+              </div>
+            </div>
+
+            <!-- Resizer Divider -->
+            <div id="sideIdeResizer" class="hidden w-2.5 flex-shrink-0 cursor-col-resize group items-center justify-center select-none" title="左右拖动调整分栏宽度（双击恢复默认）">
+              <div class="w-1 h-12 rounded-full bg-gray-300 dark:bg-gray-600 group-hover:bg-indigo-500 transition"></div>
+            </div>
+
+            <!-- Right: Side IDE Workbench -->
+            <div id="sideIdePane" class="hidden"></div>
+          </div>
+        `;
+
+        // 初始化侧边 IDE 工作台
+        if (typeof initProblemSideIde === 'function') {
+          initProblemSideIde({
+            problem: p,
+            samples: problemSamples,
+            contestId,
+            vcId,
+            homeworkId,
+            homeworkQId
+          }).catch(() => {});
+        }
+
+        // Load solutions
+        try {
+          const sols = await apiCall('GET', `/problems/${pid}/solutions`);
+          if (sols.length > 0) {
+            const solHtml = sols.map(s => `
+              <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mt-4">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-lg font-bold text-gray-900 dark:text-white">📝 题解: ${escapeHtml(s.article_title || '未命名')}</h3>
+                  <a href="/pages/article.html?id=${s.article_id}" class="text-indigo-600 dark:text-indigo-400 text-sm hover:underline">查看完整文章</a>
+                </div>
+                <div id="sol-${s.id}">${renderMarkdown((s.article_content || '').slice(0, 500))}${(s.article_content || '').length > 500 ? '...' : ''}</div>
+              </div>
+            `).join('');
+            document.getElementById('solutions').innerHTML = solHtml;
+            sols.forEach(s => renderMathDefaults(document.getElementById(`sol-${s.id}`)));
+          }
+        } catch {}
+
+        // 通过代码列表：仅登录用户加载（匿名访问时不暴露他人提交）
+        try {
+          if (getToken()) {
+            const res = await apiCall('GET', `/problems/${pid}/ac-submissions`);
+            const list = res.submissions || [];
+            if (list.length > 0) {
+              document.getElementById('acCodeSection').innerHTML = `
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+                  <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">💡 通过代码 <span class="text-xs font-normal text-gray-500 dark:text-gray-400">（作者公开的最新 AC）</span></h3>
+                  <div class="space-y-2">
+                    ${list.map(s => `
+                      <div class="flex items-center justify-between gap-3 text-sm flex-wrap">
+                        <div class="min-w-0">
+                          <span class="font-medium text-gray-900 dark:text-white">${escapeHtml(s.nickname || s.username || '')}</span>
+                          <span class="text-gray-500 dark:text-gray-400 ml-2">${escapeHtml(s.language)}</span>
+                          <span class="text-gray-400 dark:text-gray-500 ml-2">${s.time_used}ms / ${s.memory_used}KB</span>
+                          <span class="text-gray-400 dark:text-gray-500 ml-2">${new Date(s.created_at).toLocaleString()}</span>
+                        </div>
+                        <button onclick="showAcCode(${s.id})" class="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-600 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30">查看代码</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <pre id="acCodeBox" class="hidden mt-4 p-4 bg-gray-900 text-gray-100 rounded-xl overflow-x-auto text-xs"></pre>
+                </div>`;
+            }
+          }
+        } catch {}
+
+        renderMathDefaults(document.getElementById('problemLeftPane') || document.getElementById('content'));
+        loadDiscussions(1);
+      } catch (err) {
+        document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载题目失败'}</p>`;
+      }
+    }
+
+    // 查看他人公开的通过代码（后端再次校验作者公开开关与考试隔离）
+    async function showAcCode(id) {
+      try {
+        const r = await apiCall('GET', `/submissions/${id}/code`);
+        const box = document.getElementById('acCodeBox');
+        if (!box) return;
+        box.textContent = r.source_code || (r.files || []).map(f => `// ${f.filename}\n${f.content}`).join('\n\n') || '（无代码）';
+        box.classList.remove('hidden');
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (err) {
+        showToast(err.message || '无法查看该代码', 'error');
+      }
+    }
+
+    // 题面(#favBtn / #hintBtn) 在此之后才写入 DOM, 两处初始化都必须等渲染完成
+    loadProblem().then(() => {
+      initFavorite();
+      if (getToken() && !contestRunning) {
+        const hintBtn = document.getElementById('hintBtn');
+        if (hintBtn) hintBtn.classList.remove('hidden');
+      }
+    });
+
+    // Favorite
+    let favorited = false;
+    async function initFavorite() {
+      if (!getToken()) return;
+      const btn = document.getElementById('favBtn');
+      if (!btn) return;
+      try {
+        const d = await apiCall('GET', `/favorites/status?ids=${pid}`);
+        favorited = !!d.favorites[pid];
+        btn.innerHTML = favorited ? '★ 已收藏' : '☆ 收藏';
+        btn.classList.toggle('bg-yellow-100', favorited);
+        btn.classList.toggle('text-yellow-700', favorited);
+        btn.classList.toggle('dark:bg-yellow-900/30', favorited);
+        btn.classList.toggle('dark:text-yellow-300', favorited);
+      } catch {}
+    }
+
+    async function toggleFavorite(btn) {
+      if (!getToken()) { window.location.href = '/pages/login.html'; return; }
+      try {
+        if (favorited) {
+          await apiCall('DELETE', `/favorites/${pid}`);
+          favorited = false;
+          btn.innerHTML = '☆ 收藏';
+        } else {
+          await apiCall('POST', `/favorites/${pid}`, {});
+          favorited = true;
+          btn.innerHTML = '★ 已收藏';
+        }
+        btn.classList.toggle('bg-yellow-100', favorited);
+        btn.classList.toggle('text-yellow-700', favorited);
+        btn.classList.toggle('dark:bg-yellow-900/30', favorited);
+        btn.classList.toggle('dark:text-yellow-300', favorited);
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function getAiHint(btn) {
+      if (!getToken()) { window.location.href = '/pages/login.html'; return; }
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '生成中...';
+      try {
+        const d = await apiCall('POST', `/problems/${pid}/hint`, {});
+        btn.innerHTML = orig;
+        btn.disabled = false;
+        showToast(`💡 AI 思路提示：\n\n${d.hint}`, 'info');
+      } catch (err) {
+        btn.innerHTML = orig;
+        btn.disabled = false;
+        showToast(err.message || '获取提示失败', 'error');
+      }
+    }
+
+    function copySample(btn, preId) {
+      const text = document.getElementById(preId).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(() => btn.textContent = orig, 1500);
+      });
+    }
+
+    function copyProblemMarkdown(btn) {
+      if (!currentProblem) return;
+      const p = currentProblem;
+      let md = `# ${p.title}\n\n`;
+      if (p.background) md += `## 题目背景\n\n${p.background}\n\n`;
+      if (p.description) md += p.description + '\n\n';
+      if (p.input_desc) md += `## 输入格式\n\n${p.input_desc}\n\n`;
+      if (p.output_desc) md += `## 输出格式\n\n${p.output_desc}\n\n`;
+      const samples = Array.isArray(p.samples) && p.samples.length > 0
+        ? p.samples
+        : ((p.sample_input || p.sample_output) ? [{ input: p.sample_input || '', output: p.sample_output || '' }] : []);
+      if (samples.length > 0) {
+        md += '## 输入输出样例\n\n';
+        samples.forEach((s, i) => {
+          if (samples.length > 1) md += `### 样例 #${i + 1}${s.note ? '：' + s.note : ''}\n\n`;
+          if (s.input) md += '**输入**\n```\n' + s.input + '\n```\n\n';
+          if (s.output) md += '**输出**\n```\n' + s.output + '\n```\n\n';
+        });
+      }
+      if (p.hint) md += `## 提示\n\n${p.hint}\n`;
+      navigator.clipboard.writeText(md).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = '✓ 已复制';
+        setTimeout(() => btn.textContent = orig, 1500);
+      });
+    }
+
+    // Discussions
+    let discussionPage = 1;
+    async function loadDiscussions(page) {
+      discussionPage = page;
+      const listEl = document.getElementById('discussionsList');
+      const pagerEl = document.getElementById('discussionsPager');
+      if (!listEl) return;
+      try {
+        const data = await apiCall('GET', `/problems/${pid}/discussions?page=${page}&size=10`);
+        if (!data.discussions || data.discussions.length === 0) {
+          listEl.innerHTML = '<p class="text-gray-400 text-center py-4">暂无讨论，快来抢沙发！</p>';
+          pagerEl.innerHTML = '';
+          return;
+        }
+        listEl.innerHTML = data.discussions.map(d => `
+          <a href="/pages/discussion.html?id=${d.id}" class="block bg-gray-50 dark:bg-gray-700 rounded-xl border ${d.is_official ? 'border-yellow-400 dark:border-yellow-600' : 'border-gray-200 dark:border-gray-600'} p-4 hover:shadow-md transition">
+            <div class="flex items-start justify-between">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap mb-1">
+                  ${d.pinned ? '<span class="px-1.5 py-0.5 text-xs rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">置顶</span>' : ''}
+                  ${d.is_official ? '<span class="px-1.5 py-0.5 text-xs rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">官方</span>' : ''}
+                  ${d.locked ? '<span class="px-1.5 py-0.5 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300">已锁定</span>' : ''}
+                  <h4 class="font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(d.title)}</h4>
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400">by ${escapeHtml(d.nickname || d.username)} · ${new Date(d.created_at).toLocaleString()}</p>
+              </div>
+              <span class="text-xs text-gray-400 ml-2 whitespace-nowrap">${d.reply_count} 回复</span>
+            </div>
+          </a>
+        `).join('');
+        const totalPages = Math.ceil(data.total / 10) || 1;
+        let ph = '';
+        for (let i = 1; i <= totalPages; i++) {
+          ph += `<button onclick="loadDiscussions(${i})" class="px-3 py-1 text-sm rounded-lg ${i===page?'bg-indigo-600 text-white':'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'}">${i}</button>`;
+        }
+        pagerEl.innerHTML = ph;
+      } catch (err) {
+        listEl.innerHTML = `<p class="text-red-500 text-center py-4">${escapeHtml(err.message) || '加载讨论失败'}</p>`;
+      }
+    }
+  </script>
+</body>
+</html>

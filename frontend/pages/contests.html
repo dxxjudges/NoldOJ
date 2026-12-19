@@ -1,0 +1,88 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>比赛 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">🏆 比赛</h1>
+      <div id="createContestSlot"></div>
+    </div>
+    <div class="mb-4">
+      <input id="search" type="text" aria-label="搜索比赛" placeholder="搜索比赛..." class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none dark:bg-gray-800 dark:text-white" onkeyup="loadContests()">
+    </div>
+    <div id="contestList" aria-live="polite" class="space-y-4"></div>
+    <div id="empty" class="hidden text-center py-12 text-gray-400 dark:text-gray-500 dark:text-gray-400">暂无比赛</div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('contests');
+    async function loadContests() {
+      try {
+        const search = document.getElementById('search').value;
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        const data = await apiCall('GET', `/contests${params.toString() ? '?' + params.toString() : ''}`);
+        const el = document.getElementById('contestList');
+        const empty = document.getElementById('empty');
+        if (data.contests.length === 0) { el.innerHTML = ''; empty.classList.remove('hidden'); return; }
+        empty.classList.add('hidden');
+        el.innerHTML = data.contests.map(c => {
+          const now = new Date();
+          const start = new Date(c.start_time);
+          const end = new Date(c.end_time);
+          let status = '未开始', statusColor = 'bg-blue-50 text-blue-700';
+          if (now >= start && now <= end) { status = '进行中'; statusColor = 'bg-green-50 text-green-700'; }
+          else if (now > end) { status = '已结束'; statusColor = 'bg-gray-100 text-gray-600'; }
+          return `
+            <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 hover:shadow-md transition">
+              <div class="flex items-start justify-between">
+                <div>
+                  <h2 class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(c.title)}</h2>
+                  <p class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 mt-1">${escapeHtml(c.description || '暂无描述')}</p>
+                  <div class="flex items-center space-x-4 mt-3 text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">
+                    <span>${c.problem_count || 0} 道题目</span>
+                    <span>由 ${escapeHtml(c.creator_name || '未知')} 创建</span>
+                  </div>
+                </div>
+                <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
+              </div>
+              <div class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+                <div class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">
+                  <span>${new Date(c.start_time).toLocaleString()} ~ ${new Date(c.end_time).toLocaleString()}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${hasPerm('contest.manage') ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contests" class="px-3.5 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">编辑</a>` : ''}
+                  <a href="/pages/contest.html?id=${c.id}" class="px-4 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">查看详情</a>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        // 403 = 比赛存在但当前用户不在可见用户组内，展示后端 message 原文
+        if (err.status === 403) {
+          const box = document.getElementById('empty');
+          box.innerHTML = `<p class="text-red-500 dark:text-red-400">${escapeHtml(err.message) || '无权访问'}</p>`;
+          box.classList.remove('hidden');
+          document.getElementById('contestList').innerHTML = '';
+          return;
+        }
+        console.error(err);
+      }
+    }
+    if (hasPerm('contest.manage')) {
+      document.getElementById('createContestSlot').innerHTML = '<a href="/pages/contest-edit.html?from=contests" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 新建比赛</a>';
+    }
+    loadContests();
+  </script>
+</body>
+</html>
+

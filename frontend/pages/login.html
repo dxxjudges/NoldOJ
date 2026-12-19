@@ -1,0 +1,91 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+  <style>
+    .captcha-svg svg { display: block; }
+    .captcha-svg { background: #fff; border-radius: 0.5rem; }
+    .dark .captcha-svg { border-color: #4b5563 !important; }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-md mx-auto mt-16 px-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-8 border border-gray-100 dark:border-gray-700">
+      <div class="text-center mb-8">
+        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">欢迎回来</h1>
+        <p class="text-gray-500 dark:text-gray-400 mt-2">登录你的 NoldOJ 账户</p>
+      </div>
+<div id="error" role="alert" class="hidden mb-4 px-4 py-3 border-2 border-red-400 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-xl text-sm font-medium"></div>
+      <form onsubmit="handleLogin(event)">
+        <div class="mb-4">
+          <label for="username" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">用户名</label>
+          <input id="username" type="text" required class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white" placeholder="请输入用户名">
+        </div>
+        <div class="mb-4">
+          <label for="password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">密码</label>
+          <input id="password" type="password" required class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white" placeholder="请输入密码">
+        </div>
+        <div id="captchaSection" class="mb-4 hidden">
+          <label for="captchaCode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">验证码</label>
+          <div class="flex space-x-2">
+            <input id="captchaCode" type="text" minlength="4" maxlength="4" class="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white uppercase" placeholder="请输入验证码">
+            <div id="captchaImg" aria-label="验证码图片，点击可刷新" class="captcha-svg cursor-pointer border border-gray-300 dark:border-gray-600 rounded-xl overflow-hidden hover:opacity-80 transition flex items-center justify-center" title="点击刷新验证码" style="min-width:130px;"></div>
+          </div>
+        </div>
+        <button type="submit" id="loginBtn" class="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition">登 录</button>
+      </form>
+      <p class="text-center mt-6 text-sm text-gray-500 dark:text-gray-400">还没有账号？<a href="/pages/register.html" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 font-medium">立即注册</a> · <a href="/pages/forgot-password.html" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 font-medium">忘记密码</a></p>
+      <p class="text-center mt-3 text-xs text-gray-400 dark:text-gray-500">继续使用即表示你同意<a href="/pages/terms.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">《用户协议》</a>和<a href="/pages/privacy.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">《隐私政策》</a></p>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('');
+    let captchaId = '';
+    let captchaEnabled = false;
+
+    loadCaptcha((s) => {
+      captchaId = s.id;
+      captchaEnabled = s.enabled;
+    });
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true; btn.textContent = '登录中...';
+      hideError('error');
+      try {
+        const body = {
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value
+        };
+        if (captchaEnabled) {
+          body.captcha_id = captchaId;
+          body.captcha_code = document.getElementById('captchaCode').value;
+        }
+        const data = await apiCall('POST', '/auth/login', body);
+        setToken(data.access_token);
+        setUser(data.user);
+        window.location.href = '/pages/index.html';
+      } catch (err) {
+        showError('error', err.message || '登录失败');
+        btn.disabled = false; btn.textContent = '登 录';
+        if (captchaEnabled) {
+          document.getElementById('captchaCode').value = '';
+          loadCaptcha((s) => {
+            captchaId = s.id;
+            captchaEnabled = s.enabled;
+          });
+        }
+      }
+    }
+  </script>
+</body>
+</html>
+

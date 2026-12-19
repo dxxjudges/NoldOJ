@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>比赛详情 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/prose.css">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+  <script src="/js/purify.min.js"></script>
+  <script src="/js/markdown.js"></script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script defer src="/js/katex/katex.min.js"></script>
+  <script defer src="/js/katex/auto-render.min.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <div id="content" aria-live="polite" class="text-center py-12 text-gray-400 dark:text-gray-500 dark:text-gray-400">加载中...</div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('contests');
+    const params = new URLSearchParams(window.location.search);
+    const cid = params.get('id');
+    const me = getUser();
+    const isStaffUser = !!me && (hasAnyPerm(['contest.manage', 'contest.view_hidden']) || ['teacher', 'admin', 'su'].includes(me.role));
+    const canEditContest = hasPerm('contest.manage');
+
+    async function loadContest() {
+      if (!cid) { document.getElementById('content').innerHTML = '<p class="text-red-500">未指定比赛 ID</p>'; return; }
+      try {
+        const c = await apiCall('GET', `/contests/${cid}`);
+        document.title = `${c.title} - NoldOJ`;
+
+        const now = new Date();
+        const start = new Date(c.start_time);
+        const end = new Date(c.end_time);
+        let status = '未开始', statusColor = 'bg-blue-50 text-blue-700';
+        if (now >= start && now <= end) { status = '进行中'; statusColor = 'bg-green-50 text-green-700'; }
+        else if (now > end) { status = '已结束'; statusColor = 'bg-gray-100 text-gray-600'; }
+
+        let problemsHtml = '';
+        if (c.problems && c.problems.length > 0) {
+          problemsHtml = `
+            <div class="mt-6">
+              <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">题目列表</h3>
+              <div class="space-y-2">
+                ${c.problems.map((p, i) => `
+                  <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
+                    <div class="flex items-center space-x-3">
+                      <span class="text-sm font-mono text-gray-500 dark:text-gray-400 dark:text-gray-500">${p.alias || '#' + p.id}</span>
+                      <a href="/pages/problem.html?id=${p.id}&contest_id=${c.id}" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800">${escapeHtml(p.title)}</a>
+                    </div>
+                    <div class="flex items-center space-x-3 text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">
+                      <span>时限: ${p.time_limit}ms</span>
+                      <span>内存: ${p.memory_limit}MB</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        let leaderboardHtml = '';
+        try {
+          const lb = await apiCall('GET', `/contests/${cid}/leaderboard`);
+          if (lb.leaderboard.length > 0) {
+            const frozenBanner = lb.frozen
+              ? `<div class="bg-yellow-100 dark:bg-yellow-900/40 border-l-4 border-yellow-500 text-yellow-800 dark:text-yellow-200 px-4 py-3 rounded-xl mb-3 text-sm font-medium">🔒 排行榜已冻结，最终排名赛后公布</div>`
+              : '';
+            leaderboardHtml = `
+              <div id="contest-tab-leaderboard" class="mt-6">
+                ${frozenBanner}
+                <div class="flex justify-end mb-2">
+                  <button onclick="exportContestCsv()" class="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">⬇ 导出 CSV</button>
+                </div>
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+                  <table class="w-full">
+                    <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                      <tr>
+                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">排名</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">用户</th>
+                        ${lb.problem_ids.map(pid => `<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">#${pid}</th>`).join('')}
+                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">总分</th>
+                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">总耗时</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                      ${lb.leaderboard.map(u => `
+                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
+                          <td class="px-4 py-3 text-center">
+                            ${u.rank <= 3 ? `<span class="inline-block w-7 h-7 rounded-full text-center leading-7 text-sm font-bold ${u.rank===1?'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300':u.rank===2?'bg-gray-200 text-gray-600 dark:text-gray-400 dark:text-gray-500':'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'}">${u.rank}</span>` : `<span class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.rank}</span>`}
+                          </td>
+                          <td class="px-4 py-3 text-sm font-medium">${u.is_team
+                            ? `🏳️ <span class="text-gray-900 dark:text-white font-semibold">${escapeHtml(u.team_name)}</span><span class="text-xs text-gray-400 dark:text-gray-500 ml-1">(${(u.members || []).map(m => escapeHtml(m.nickname || m.username)).join('、')})</span>`
+                            : `<a href="profile.html?id=${u.user_id}" class="text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">${escapeHtml(u.nickname || u.username)}</a>`}</td>
+                          ${lb.problem_ids.map(pid => {
+                            const p = u.problems[pid];
+                            return `<td class="px-4 py-3 text-center text-sm">${p ? (p.status==='accepted'?`<span class="text-green-600 dark:text-green-400">${p.score}</span>`:`<span class="text-red-400">X</span>`) : '<span class="text-gray-300">-</span>'}</td>`;
+                          }).join('')}
+                          <td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.total_score}</td>
+                          <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.total_time}ms</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `;
+          }
+        } catch {}
+
+        let announcementsHtml = `
+          <div id="contest-tab-announcements" class="hidden mt-6">
+            <p class="text-gray-400 text-center py-8">加载中...</p>
+          </div>
+        `;
+
+        const tabBtns = `
+          <div class="flex space-x-2 mt-6 border-b border-gray-200 dark:border-gray-700 flex-wrap">
+            <button onclick="switchContestTab('problems')" id="ctab-problems" class="px-4 py-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400">题目</button>
+            ${leaderboardHtml ? `<button onclick="switchContestTab('leaderboard')" id="ctab-leaderboard" class="px-4 py-2 text-sm font-medium text-gray-500 dark:text-gray-400 border-b-2 border-transparent hover:text-gray-700">排行榜</button>` : ''}
+            ${c.team_mode === 1 ? `<button onclick="switchContestTab('teams')" id="ctab-teams" class="px-4 py-2 text-sm font-medium text-gray-500 dark:text-gray-400 border-b-2 border-transparent hover:text-gray-700">队伍</button>` : ''}
+            <button onclick="switchContestTab('announcements')" id="ctab-announcements" class="px-4 py-2 text-sm font-medium text-gray-500 dark:text-gray-400 border-b-2 border-transparent hover:text-gray-700">公告</button>
+          </div>
+        `;
+
+        const teamsHtml = c.team_mode === 1
+          ? `<div id="contest-tab-teams" class="hidden mt-6"><p class="text-gray-400 text-center py-8">加载中...</p></div>`
+          : '';
+
+        // 功能9：已结束比赛显示"虚拟参加"按钮；管理角色额外显示 AI 总结按钮（比赛完全结束后才可点击）
+        const endRaw = c.end_time ? String(c.end_time).trim() : '';
+        const endNorm = endRaw ? (endRaw.includes('T') ? endRaw : (endRaw.replace(' ', 'T') + (endRaw.endsWith('Z') ? '' : 'Z'))) : '';
+        const endMs = endNorm ? Date.parse(endNorm) : NaN;
+        const ended = Number.isFinite(endMs) && endMs <= Date.now();
+        const aiSummaryBtn = canEditContest
+          ? (ended
+            ? `<button onclick="openContestAiSummary(${c.id})" id="aiSummaryBtn" class="px-3 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 font-semibold">🤖 AI 总结</button>`
+            : `<button disabled title="比赛完全结束后可用" class="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 text-sm rounded-lg cursor-not-allowed font-semibold">🤖 AI 总结（赛后可用）</button>`)
+          : '';
+        const virtualBtn = ended
+          ? `<button onclick="startVirtual(${c.id})" class="ml-3 px-4 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 font-semibold">⏱ 虚拟参加</button>`
+          : '';
+        const myVirtualLink = ended
+          ? `<a href="/pages/my-virtual-contests.html" class="ml-2 text-sm text-purple-600 dark:text-purple-400 hover:underline">我的虚拟比赛</a>`
+          : '';
+
+        document.getElementById('content').innerHTML = `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-8">
+            <div class="flex items-start justify-between gap-3 flex-wrap mb-4">
+              <div class="min-w-0 flex-1">
+                <h1 class="text-3xl font-bold text-gray-900 dark:text-white">${escapeHtml(c.title)}</h1>
+                <div id="contestDescBox" class="prose prose-sm prose-gray dark:prose-invert max-w-none text-gray-600 dark:text-gray-300 mt-2">${c.description ? renderMarkdown(c.description) : '<p class="text-gray-400">暂无描述</p>'}</div>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap flex-shrink-0">
+                <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
+                ${canEditContest ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contest" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">✏️ 编辑比赛</a>` : ''}
+                ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
+                ${aiSummaryBtn}
+                ${virtualBtn}${myVirtualLink}
+              </div>
+            </div>
+            <div class="flex items-center space-x-6 text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 mb-4">
+              <span>题目: ${c.problems?.length || 0} 道</span>
+              <span>参赛: ${c.participant_count || 0} 人</span>
+              <span>${new Date(c.start_time).toLocaleString()} ~ ${new Date(c.end_time).toLocaleString()}</span>
+            </div>
+            ${tabBtns}
+            <div id="contest-tab-problems" class="mt-6">${problemsHtml ? problemsHtml.replace(/<div class="mt-6">/, '<div>') : '<p class="text-gray-400 text-center py-8">暂无题目</p>'}</div>
+            ${leaderboardHtml}
+            ${teamsHtml}
+            ${announcementsHtml}
+          </div>
+        `;
+        const descBox = document.getElementById('contestDescBox');
+        if (descBox && typeof renderMathDefaults === 'function') renderMathDefaults(descBox);
+      } catch (err) {
+        document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载比赛失败'}</p>`;
+      }
+    }
+
+    function switchContestTab(tab) {
+      ['problems','leaderboard','announcements','teams'].forEach(t => {
+        const el = document.getElementById(`contest-tab-${t}`);
+        if (el) el.classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`ctab-${t}`);
+        if (btn) {
+          const active = t === tab;
+          btn.className = `px-4 py-2 text-sm font-medium border-b-2 ${active ? 'text-indigo-600 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400' : 'text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-700'}`;
+        }
+      });
+      if (tab === 'announcements') loadContestAnnouncements();
+      if (tab === 'teams') loadTeams();
+    }
+
+    // ── 比赛组队 ──
+    async function loadTeams() {
+      const el = document.getElementById('contest-tab-teams');
+      if (!el) return;
+      try {
+        const [mine, all] = await Promise.all([
+          getToken() ? apiCall('GET', `/contests/${cid}/teams/mine`) : Promise.resolve({ team: null }),
+          apiCall('GET', `/contests/${cid}/teams`)
+        ]);
+        const team = mine && mine.team;
+        const maxSize = all.max_team_size || 3;
+        const myBlock = team
+          ? `<div class="bg-indigo-50 dark:bg-indigo-900/20 rounded-xl p-4">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <div class="font-bold text-gray-900 dark:text-white">我的队伍：${escapeHtml(team.name)}</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">邀请码：<span class="font-mono bg-white dark:bg-gray-800 px-2 py-0.5 rounded">${escapeHtml(team.invite_code)}</span> · 成员 ${team.members.length}/${maxSize}</div>
+                </div>
+                <button onclick="leaveTeam()" class="px-3 py-1.5 text-sm rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">${team.is_owner ? '解散队伍' : '退出队伍'}</button>
+              </div>
+              <div class="mt-3 text-sm text-gray-700 dark:text-gray-300">成员：${team.members.map(m => escapeHtml(m.nickname || m.username)).join('、')}</div>
+            </div>`
+          : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl p-4">
+                <div class="font-semibold text-gray-900 dark:text-white mb-2">创建队伍</div>
+                <input id="teamName" aria-label="队伍名称" placeholder="队伍名称" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg mb-2 dark:bg-gray-800 dark:text-white text-sm">
+                <button onclick="createTeam()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">创建</button>
+              </div>
+              <div class="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl p-4">
+                <div class="font-semibold text-gray-900 dark:text-white mb-2">用邀请码加入</div>
+                <input id="teamCode" aria-label="邀请码" placeholder="邀请码" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg mb-2 dark:bg-gray-800 dark:text-white text-sm font-mono uppercase">
+                <button onclick="joinTeam()" class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold hover:bg-green-700">加入</button>
+              </div>
+            </div>`;
+        const listHtml = all.teams.length === 0
+          ? '<p class="text-gray-400 text-center py-6">暂无队伍</p>'
+          : all.teams.map(t => `
+            <div class="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700 py-2 text-sm">
+              <div>
+                <span class="font-medium text-gray-900 dark:text-white">${escapeHtml(t.name)}</span>
+                <span class="text-gray-500 dark:text-gray-400 ml-2">${t.member_count} 人</span>
+              </div>
+              <span class="text-xs text-gray-400 dark:text-gray-500">${(t.members || []).map(m => escapeHtml(m.nickname || m.username)).join('、')}</span>
+            </div>
+          `).join('');
+        el.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
+          <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3">🏳️ 组队（每队最多 ${maxSize} 人）</h3>
+          ${myBlock}
+          <div class="mt-5"><div class="font-semibold text-gray-900 dark:text-white mb-2">全部队伍</div>${listHtml}</div>
+        </div>`;
+      } catch (err) {
+        el.innerHTML = `<p class="text-center text-red-500 py-6">${escapeHtml(err.message) || '加载队伍失败'}</p>`;
+      }
+    }
+
+    async function createTeam() {
+      const name = document.getElementById('teamName').value.trim();
+      if (!name) return showToast('请填写队伍名称', 'error');
+      try {
+        await apiCall('POST', `/contests/${cid}/teams`, { name });
+        showToast('队伍创建成功', 'success');
+        loadTeams();
+      } catch (err) { showToast(err.message || '创建失败', 'error'); }
+    }
+
+    async function joinTeam() {
+      const invite_code = document.getElementById('teamCode').value.trim();
+      if (!invite_code) return showToast('请填写邀请码', 'error');
+      try {
+        await apiCall('POST', `/contests/${cid}/teams/join`, { invite_code });
+        showToast('已加入队伍', 'success');
+        loadTeams();
+      } catch (err) { showToast(err.message || '加入失败', 'error'); }
+    }
+
+    async function leaveTeam() {
+      try {
+        const r = await apiCall('DELETE', `/contests/${cid}/teams/mine`);
+        showToast(r.dissolved ? '队伍已解散' : '已退出队伍', 'success');
+        loadTeams();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function loadContestAnnouncements() {
+      const el = document.getElementById('contest-tab-announcements');
+      try {
+        const data = await apiCall('GET', `/contests/${cid}/announcements`);
+        if (!data.announcements || data.announcements.length === 0) {
+          el.innerHTML = '<p class="text-gray-400 text-center py-8">暂无比赛公告</p>';
+          return;
+        }
+        el.innerHTML = data.announcements.map(a => `
+          <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 mb-3">
+            <div class="flex items-center gap-2 flex-wrap mb-2">
+              ${a.pinned ? '<span class="px-1.5 py-0.5 text-xs rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300">置顶</span>' : ''}
+              <h4 class="font-semibold text-gray-900 dark:text-white">${escapeHtml(a.title)}</h4>
+            </div>
+            <div class="text-sm text-gray-600 dark:text-gray-300">${renderMarkdown(a.content)}</div>
+            <p class="text-xs text-gray-400 mt-2">${escapeHtml(a.nickname || a.username || '')} · ${new Date(a.created_at).toLocaleString()}</p>
+          </div>
+        `).join('');
+        renderMathDefaults(el);
+      } catch (err) {
+        el.innerHTML = `<p class="text-red-500 text-center py-8">${escapeHtml(err.message) || '加载公告失败'}</p>`;
+      }
+    }
+
+    // 比赛排行榜 CSV 导出：教师导出全员，参赛者导出自己在榜的一行
+    async function exportContestCsv() {
+      if (!cid) return;
+      try {
+        await downloadCsv(`/contests/${cid}/export.csv?scope=${isStaffUser ? 'all' : 'mine'}`, '排行榜.csv');
+      } catch (e) {
+        showToast((e && e.message) || '导出失败', 'error');
+      }
+    }
+
+    // Socket.io 实时排行榜更新
+    function onContestRankingUpdate(msg) {
+      if (msg.contest_id !== parseInt(cid)) return;
+      // 高亮闪烁后刷新排行榜
+      const lbTab = document.getElementById('contest-tab-leaderboard');
+      if (lbTab) {
+        lbTab.style.transition = 'background-color 1s';
+        lbTab.style.backgroundColor = '#fef3c7';
+        setTimeout(() => { lbTab.style.backgroundColor = ''; }, 1000);
+        // 局部刷新排行榜数据
+        refreshLeaderboard();
+      }
+    }
+    window.onContestRankingUpdate = onContestRankingUpdate;
+
+    async function refreshLeaderboard() {
+      try {
+        const lb = await apiCall('GET', `/contests/${cid}/leaderboard`);
+        const tbody = document.querySelector('#contest-tab-leaderboard tbody');
+        if (!tbody || !lb.leaderboard) return;
+        tbody.innerHTML = lb.leaderboard.map(u => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700 dark:bg-gray-700">
+            <td class="px-4 py-3 text-center">
+              ${u.rank <= 3 ? `<span class="inline-block w-7 h-7 rounded-full text-center leading-7 text-sm font-bold ${u.rank===1?'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300':u.rank===2?'bg-gray-200 text-gray-600 dark:text-gray-400 dark:text-gray-500':'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'}">${u.rank}</span>` : `<span class="text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.rank}</span>`}
+            </td>
+            <td class="px-4 py-3 text-sm font-medium"><a href="profile.html?id=${u.user_id}" class="text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">${escapeHtml(u.nickname || u.username)}</a></td>
+            ${lb.problem_ids.map(pid => {
+              const p = u.problems[pid];
+              return `<td class="px-4 py-3 text-center text-sm">${p ? (p.status==='accepted'?`<span class="text-green-600 dark:text-green-400">${p.score}</span>`:`<span class="text-red-400">X</span>`) : '<span class="text-gray-300">-</span>'}</td>`;
+            }).join('')}
+            <td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.total_score}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.total_time}ms</td>
+          </tr>
+        `).join('');
+      } catch {}
+    }
+
+    // AI 比赛总结弹窗
+    let lastAiSummaryRaw = '';
+    function closeAiSummaryModal() {
+      const m = document.getElementById('aiSummaryModal');
+      if (m) m.classList.add('hidden');
+    }
+    function copyAiSummary() {
+      if (!lastAiSummaryRaw || !navigator.clipboard) return;
+      navigator.clipboard.writeText(lastAiSummaryRaw).then(() => showToast('已复制 Markdown 总结', 'success')).catch(() => {});
+    }
+    async function openContestAiSummary(contestId) {
+      let modal = document.getElementById('aiSummaryModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'aiSummaryModal';
+        modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4';
+        modal.innerHTML = `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-4xl max-h-[85vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between shrink-0">
+              <h3 class="text-lg font-bold text-gray-900 dark:text-white">🤖 AI 比赛总结报告</h3>
+              <div class="flex items-center gap-2">
+                <button onclick="copyAiSummary()" class="px-3 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">复制 Markdown</button>
+                <button onclick="closeAiSummaryModal()" class="px-2.5 py-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 text-lg leading-none">×</button>
+              </div>
+            </div>
+            <div id="aiSummaryMeta" class="px-6 py-2 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-100 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400 shrink-0"></div>
+            <div id="aiSummaryBody" class="px-6 py-5 overflow-y-auto flex-1 prose prose-sm prose-gray dark:prose-invert max-w-none"></div>
+          </div>`;
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) closeAiSummaryModal(); });
+        document.body.appendChild(modal);
+      }
+      modal.classList.remove('hidden');
+      const meta = document.getElementById('aiSummaryMeta');
+      const body = document.getElementById('aiSummaryBody');
+      meta.textContent = '正在调用 AI 并按需检索题目、测试点与选手代码（支持上下文压缩）...';
+      body.innerHTML = '<div class="py-12 text-center text-gray-400">⏳ 正在生成总结报告，请稍候...</div>';
+      try {
+        const res = await apiCall('POST', `/contests/${contestId}/ai-summary`);
+        lastAiSummaryRaw = res.summary || '';
+        const tools = Array.isArray(res.toolsUsed) ? res.toolsUsed : [];
+        const cs = res.compactionStats || {};
+        const toolNames = [...new Set(tools.map(t => t.name))].join(', ') || '无';
+        meta.textContent = `模式：${res.mode || 'tool_calling'} · 调用工具 ${tools.length} 次（${toolNames}） · 上下文压缩 ${cs.rounds || 0} 轮（节省约 ${cs.savedTokens || 0} tokens）`;
+        body.innerHTML = renderMarkdown(lastAiSummaryRaw || '无内容');
+        if (typeof renderMathDefaults === 'function') renderMathDefaults(body);
+      } catch (err) {
+        meta.textContent = '生成失败';
+        body.innerHTML = `<div class="p-4 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm">${escapeHtml((err && err.message) || 'AI 总结生成失败')}</div>`;
+      }
+    }
+
+    loadContest();
+    // 加入比赛排行榜房间
+    setTimeout(() => { joinContestRankingRoom(parseInt(cid)); }, 1000);
+
+    // 功能9：发起虚拟参加
+    async function startVirtual(contestId) {
+      try {
+        const contest = await apiCall('GET', `/contests/${contestId}`);
+        const start = new Date(contest.start_time);
+        const end = new Date(contest.end_time);
+        const durMin = Math.round((end - start) / 60000);
+        const hours = Math.floor(durMin / 60);
+        const mins = durMin % 60;
+        const durText = hours > 0 ? `${hours} 小时${mins > 0 ? mins + ' 分钟' : ''}` : `${durMin} 分钟`;
+        if (!confirm(`将开始虚拟比赛。\n时长: ${durText}\n开始后不可暂停，服务端时间为准。\n确定开始？`)) return;
+        const vc = await apiCall('POST', `/contests/${contestId}/virtual-start`);
+        window.location.href = `/pages/virtual-contest.html?id=${vc.id}`;
+      } catch (err) {
+        if (err.virtual_contest_id) {
+          if (confirm('你已经虚拟参加过此比赛，是否前往查看？')) {
+            window.location.href = `/pages/virtual-contest.html?id=${err.virtual_contest_id}`;
+          }
+        } else {
+          showToast(err.message || '启动失败', 'error');
+        }
+      }
+    }
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,39 @@
+server {
+    listen 80;
+    server_name oj.example.com;
+
+    root /path/to/deploy-frontend/frontend;
+    index pages/index.html;
+
+    location /pages/ {
+        try_files $uri =404;
+    }
+
+    location ~ ^/(css|js|img)/ {
+        try_files $uri =404;
+    }
+
+    location = / {
+        try_files /pages/index.html =404;
+    }
+
+    location = /favicon.svg {
+        try_files /favicon.svg =404;
+    }
+
+    location ~ ^/(api|uploads|mods)/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+    }
+}

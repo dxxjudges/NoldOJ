@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>最终用户许可协议（EULA） - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-10">
+    <div class="mb-8">
+      <h1 class="text-3xl font-bold text-gray-900 dark:text-white">最终用户许可协议（EULA）</h1>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+        最后更新：2026-12-13　|　生效日期：2026-12-13
+      </p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+        本协议适用于 NoldOJ 软件本身。你访问的具体站点由该站点的部署运营方独立运营，其服务规则以该站点公布的条款为准。
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-8">
+      <aside class="hidden lg:block">
+        <nav class="sticky top-20 text-sm bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-4">
+          <p class="font-semibold text-gray-900 dark:text-white mb-2">目录</p>
+          <ul class="space-y-1.5 text-gray-600 dark:text-gray-400">
+            <li><a href="#definition" class="hover:text-indigo-600 dark:hover:text-indigo-400">1. 定义与适用范围</a></li>
+            <li><a href="#license" class="hover:text-indigo-600 dark:hover:text-indigo-400">2. 你可以做什么</a></li>
+            <li><a href="#restrictions" class="hover:text-indigo-600 dark:hover:text-indigo-400">3. 你不能做什么</a></li>
+            <li><a href="#operator" class="hover:text-indigo-600 dark:hover:text-indigo-400">4. 部署运营方的责任</a></li>
+            <li><a href="#mods" class="hover:text-indigo-600 dark:hover:text-indigo-400">5. 模组与第三方内容</a></li>
+            <li><a href="#warranty" class="hover:text-indigo-600 dark:hover:text-indigo-400">6. 担保与责任界限</a></li>
+            <li><a href="#security" class="hover:text-indigo-600 dark:hover:text-indigo-400">7. 安全漏洞与披露</a></li>
+            <li><a href="#data" class="hover:text-indigo-600 dark:hover:text-indigo-400">8. 数据与备份</a></li>
+            <li><a href="#termination" class="hover:text-indigo-600 dark:hover:text-indigo-400">9. 许可终止</a></li>
+            <li><a href="#opensource" class="hover:text-indigo-600 dark:hover:text-indigo-400">10. 与开源许可证的关系</a></li>
+            <li><a href="#other" class="hover:text-indigo-600 dark:hover:text-indigo-400">11. 其他条款</a></li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="space-y-6 text-gray-700 dark:text-gray-300 leading-relaxed">
+        <section id="definition" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">1. 定义与适用范围</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li><strong>本软件</strong>：指 NoldOJ 在线评测系统，包括本体核心、判题内核、Mod SDK、前端界面及随附文档。</li>
+            <li><strong>软件作者（维护者）</strong>：指本软件的开源维护者。作者提供的是软件代码与文档，不运营你所访问的具体站点。</li>
+            <li><strong>部署运营方</strong>：指自行安装、部署并对外提供 NoldOJ 服务的个人或机构。你实际访问的站点由其运营，账号、题目、数据与内容均由该运营方管理。</li>
+            <li><strong>你</strong>：指下载、安装、部署、修改本软件，或以其他方式使用本软件的自然人或组织。</li>
+          </ul>
+          <p class="mt-3">下载、安装、部署、运行或修改本软件，即表示你已阅读、理解并同意本协议。若你代表机构使用本软件，应确保已获得该机构的相应授权。</p>
+        </section>
+
+        <section id="license" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">2. 你可以做什么</h2>
+          <p>在遵守本协议与仓库开源许可证的前提下，你可以：</p>
+          <ul class="list-disc pl-5 mt-2 space-y-1.5">
+            <li>下载、安装、部署本软件，用于个人学习、教学或机构内部评测；</li>
+            <li>按开源许可证的约定修改源代码，并在允许的范围内分发你的修改版本；</li>
+            <li>创建、导入、导出题目与测试数据，管理自己的题库与用户数据；</li>
+            <li>通过 Mod SDK 编写模组，或安装来自官方源与自定义源的模组；</li>
+            <li>为教学或运维目的备份、迁移、删除你自己实例中的数据；</li>
+            <li>在遵守本协议第 7 条的前提下，研究、测试并反馈软件的安全问题。</li>
+          </ul>
+          <p class="mt-3">若你部署了对外服务的实例，你还应自行完成所在司法辖区要求的备案、许可与合规手续。</p>
+        </section>
+
+        <section id="restrictions" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">3. 你不能做什么</h2>
+          <p>使用本软件时，你不得：</p>
+          <ul class="list-disc pl-5 mt-2 space-y-1.5">
+            <li>删除、隐匿或篡改软件中的版权声明、许可标识，或虚假声称自己是本软件的原作者；</li>
+            <li>将本软件用于违反法律法规、侵犯他人合法权益或危害网络安全的活动；</li>
+            <li>攻击、绕过或破坏判题沙箱，提交以逃逸沙箱、提权、探测内网或持久化为目的的代码；</li>
+            <li>未经授权访问、导出、篡改他人账号、题目、提交记录或其他数据；</li>
+            <li>上传、分发恶意模组，或利用模组权限破坏实例、窃取数据、发起网络攻击；</li>
+            <li>在未获授权的情况下，对他人运营的实例进行压力测试、渗透测试或自动化高频请求；</li>
+            <li>将软件中的缺陷、未修复漏洞或沙箱逃逸方法用于非法目的，或在修复发布前公开披露漏洞细节；</li>
+            <li>其他违反公序良俗、干扰软件正常使用或损害他人利益的行为。</li>
+          </ul>
+        </section>
+
+        <section id="operator" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">4. 部署运营方的责任</h2>
+          <p>本软件是自托管软件。一旦你或他人部署了实例，该实例的下列事项由<strong>部署运营方</strong>负责，软件作者不参与、不代管：</p>
+          <ul class="list-disc pl-5 mt-2 space-y-1.5">
+            <li>站点内容与题目版权、用户生成内容的审核与处理；</li>
+            <li>个人信息保护、隐私政策、数据留存与删除；</li>
+            <li>账号管理、权限分配、比赛与考试规则；</li>
+            <li>未成年人保护与监护人沟通；</li>
+            <li>服务器安全、备份、可用性与对外服务合规；</li>
+            <li>因运营方配置、二次开发或安装第三方模组产生的后果。</li>
+          </ul>
+          <p class="mt-3">若软件作者本人同时运营某个实例，其作为该实例运营方的责任，以该实例另行公布的服务条款为准。</p>
+        </section>
+
+        <section id="mods" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">5. 模组与第三方内容</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li>模组会以与主进程相同的权限运行，可以读写本地数据库、配置文件并发起网络请求。安装前请确认你信任其来源。</li>
+            <li>官方源模组由软件作者本人编写，按「现状」提供；作者会尽力修复已知问题，但不保证完全没有缺陷。</li>
+            <li>自定义源中的模组完全由源提供方负责。软件作者不审核、不担保、不分发、不存储其内容，也不参与其开发与维护。</li>
+            <li>生产环境建议关闭自定义模组源，仅使用官方源模组。</li>
+            <li>第三方插件、外部程序、题目数据与用户提交内容，均由相应的提供者负责。</li>
+          </ul>
+        </section>
+
+        <section id="warranty" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">6. 担保与责任界限</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li>本软件按「现状」与「现有」提供，软件作者不对其适销性、特定用途适用性、无缺陷或不侵权作出明示或默示担保。</li>
+            <li>评测结果受编译器版本、运行环境、系统负载与题目数据影响，可能存在差异。软件作者不保证任何一次评测结果绝对准确，也不对因此产生的成绩、评奖或教学后果负责。</li>
+            <li>软件作者不对部署运营方的配置错误、二次开发、第三方模组、外部服务故障或数据丢失负责。</li>
+            <li>在法律允许的最大范围内，软件作者不对因使用或无法使用本软件而产生的任何间接、附带、特殊或后果性损失承担赔偿责任。</li>
+            <li>本条不排除或限制依法不得排除或限制的责任。</li>
+          </ul>
+        </section>
+
+        <section id="security" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">7. 安全漏洞与披露</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li>请勿通过公开 Issue 报告安全漏洞，请按项目 <code class="px-1 rounded bg-gray-100 dark:bg-gray-700">SECURITY.md</code> 中的渠道反馈。</li>
+            <li>请在修复发布前避免公开披露漏洞细节，并避免对非你所有的实例进行实际利用。</li>
+            <li>判题沙箱（dxx-judge-kernel）的逃逸类问题属于重点处理范围。</li>
+          </ul>
+        </section>
+
+        <section id="data" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">8. 数据与备份</h2>
+          <p>请自行定期备份数据库、题目数据、配置文件与上传文件。软件升级、迁移、误操作或硬件故障都可能造成数据丢失，作者无法代为恢复你实例中的数据。</p>
+        </section>
+
+        <section id="termination" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">9. 许可终止</h2>
+          <p>如你违反本协议，本协议授予你的许可自动终止。终止后你应停止使用本软件，并删除你持有的副本（法律要求保留或开源许可证另有约定的除外）。许可终止不影响此前已产生的权利义务。</p>
+        </section>
+
+        <section id="opensource" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">10. 与开源许可证的关系</h2>
+          <p>本软件源代码同时受仓库中开源许可证的约束。就代码的复制、修改与分发而言，若本协议与开源许可证存在冲突，以开源许可证为准；本协议主要约定使用软件时的行为边界与责任划分。</p>
+        </section>
+
+        <section id="other" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6">
+          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-3">11. 其他条款</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li>本协议的订立、履行与解释适用中华人民共和国法律。</li>
+            <li>本协议部分条款被认定无效或不可执行的，不影响其他条款的效力。</li>
+            <li>软件作者可能根据功能调整或法律要求修订本协议，修订后会在本页面更新「最后更新」日期。</li>
+            <li>如对本协议有疑问，可通过项目仓库的 Issue 页面联系维护者；涉及你所在实例的账号与数据问题，请联系该实例的部署运营方。</li>
+          </ul>
+        </section>
+
+        <p class="text-sm text-gray-500 dark:text-gray-400 text-center pt-2">
+          <a href="/pages/index.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">返回首页</a>
+          <span class="mx-2">·</span>
+          <a href="/pages/terms.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">用户协议</a>
+          <span class="mx-2">·</span>
+          <a href="/pages/privacy.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">隐私政策</a>
+        </p>
+      </div>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('');
+  </script>
+</body>
+</html>

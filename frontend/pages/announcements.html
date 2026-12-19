@@ -1,0 +1,82 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公告 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/tailwind.js"></script>
+  <script>tailwind.config={darkMode:'class'}</script>
+  <script src="/js/api.js"></script>
+  <script src="/js/markdown.js"></script>
+  <link rel="stylesheet" href="/js/katex/katex.min.css">
+  <script defer src="/js/katex/katex.min.js"></script>
+  <script defer src="/js/katex/auto-render.min.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-4xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">公告</h1>
+      <div id="createAnnSlot"></div>
+    </div>
+    <div id="list" aria-live="polite" class="space-y-3">
+      <p class="text-gray-400 text-center py-12">加载中...</p>
+    </div>
+    <div id="pager" class="flex justify-center items-center gap-2 mt-6"></div>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('announcements');
+    const params = new URLSearchParams(window.location.search);
+    let page = parseInt(params.get('page')) || 1;
+
+
+
+    async function loadList() {
+      const list = document.getElementById('list');
+      try {
+        const data = await apiCall('GET', `/announcements?type=global&page=${page}&size=10`);
+        if (!data.announcements || data.announcements.length === 0) {
+          list.innerHTML = '<p class="text-gray-400 dark:text-gray-500 text-center py-12">暂无公告</p>';
+          document.getElementById('pager').innerHTML = '';
+          return;
+        }
+        list.innerHTML = data.announcements.map(a => `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 hover:shadow-md transition-shadow cursor-pointer" onclick="location.href='/pages/announcement.html?id=${a.id}'">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${a.pinned ? '<span class="px-2 py-0.5 text-xs rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 font-medium">置顶</span>' : ''}
+                  <h3 class="text-base font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(a.title)}</h3>
+                </div>
+                <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">${escapeHtml(a.nickname || a.username || '系统')} · ${new Date(a.created_at).toLocaleString()}</p>
+              </div>
+              <svg class="w-5 h-5 text-gray-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </div>
+        `).join('');
+        renderPagination('pager', Math.ceil(data.total / data.size), data.page, 'goPage');
+      } catch (err) {
+        list.innerHTML = `<p class="text-red-500 text-center py-12">${escapeHtml(err.message) || '加载失败'}</p>`;
+      }
+    }
+
+    function goPage(p) {
+      page = p;
+      history.replaceState(null, '', `?page=${p}`);
+      if (hasAnyPerm(['announcement.manage', 'announcement.manage_all'])) {
+      document.getElementById('createAnnSlot').innerHTML = '<a href="/pages/announcement-edit.html?from=announcements" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 发布公告</a>';
+    }
+    loadList();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (hasAnyPerm(['announcement.manage', 'announcement.manage_all'])) {
+      document.getElementById('createAnnSlot').innerHTML = '<a href="/pages/announcement-edit.html?from=announcements" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 发布公告</a>';
+    }
+    loadList();
+  </script>
+</body>
+</html>
+
