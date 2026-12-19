@@ -104,9 +104,9 @@
           <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white">题目管理</h2>
             <div class="flex items-center space-x-2 flex-wrap gap-2">
-              <label class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700">
+              <label title="支持一次选择多个 ZIP / JSON 文件" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-xl text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700">
                 导入题目
-                <input id="importProblemInput" type="file" aria-label="导入题目文件" accept=".zip,.json" class="hidden" onchange="importProblem(this.files[0])">
+                <input id="importProblemInput" type="file" aria-label="导入题目文件" accept=".zip,.json" multiple class="hidden" onchange="importProblem(this.files)">
               </label>
               <a href="/pages/problem-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建题目</a>
             </div>

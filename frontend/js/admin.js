@@ -1396,28 +1396,51 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       }
     }
 
-    // 功能15：导入题目（ZIP 或 JSON）
-    async function importProblem(file) {
-      if (!file) return;
-      if (!confirm('导入将创建一道新题目，确定继续？')) { document.getElementById('importProblemInput').value = ''; return; }
-      const formData = new FormData();
-      formData.append('file', file);
+    // 功能15：导入题目（ZIP 或 JSON，支持多选，逐个导入后汇总结果）
+    async function importProblem(files) {
+      const list = Array.from(files || []).filter(Boolean);
+      if (list.length === 0) return;
+      const tip = list.length === 1
+        ? '导入将创建一道新题目，确定继续？'
+        : `将依次导入 ${list.length} 个文件，每个文件创建一道新题目，确定继续？`;
+      if (!confirm(tip)) { document.getElementById('importProblemInput').value = ''; return; }
+
+      let ok = 0;
+      let lastMessage = '';
+      const failed = [];
       try {
-        const res = await fetch('/api/v1/problems/import', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${getToken()}`, 'Origin': location.origin },
-          credentials: 'include',
-          body: formData
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          if (res.status === 401 || res.status === 403) { clearToken(); window.location.href = '/pages/login.html'; return; }
-          throw new Error(data.message || '导入失败');
+        for (let i = 0; i < list.length; i++) {
+          const file = list[i];
+          if (list.length > 1) showToast(`正在导入 ${i + 1}/${list.length}：${file.name}`, 'info');
+          const formData = new FormData();
+          formData.append('file', file);
+          try {
+            const res = await fetch('/api/v1/problems/import', {
+              method: 'POST',
+              headers: { 'Authorization': `Bearer ${getToken()}`, 'Origin': location.origin },
+              credentials: 'include',
+              body: formData
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              if (res.status === 401 || res.status === 403) { clearToken(); window.location.href = '/pages/login.html'; return; }
+              throw new Error(data.message || '导入失败');
+            }
+            ok++;
+            lastMessage = data.message || '';
+          } catch (err) {
+            failed.push(`${file.name}：${err.message || '导入失败'}`);
+          }
         }
-        showToast(data.message, 'success');
+
+        if (failed.length === 0) {
+          showToast(list.length === 1 ? (lastMessage || '导入成功') : `成功导入 ${ok} 道题目`, 'success');
+        } else if (ok === 0) {
+          showToast(`导入失败：${failed.join('；')}`, 'error');
+        } else {
+          showToast(`成功导入 ${ok} 道，失败 ${failed.length} 道：${failed.join('；')}`, 'error');
+        }
         loadAdminProblems();
-      } catch (err) {
-        showToast(err.message || '导入失败', 'error');
       } finally {
         document.getElementById('importProblemInput').value = '';
       }
