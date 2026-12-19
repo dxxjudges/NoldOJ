@@ -2,7 +2,8 @@
 // 口径与排行榜一致：仅学生（role='user'）计入；每人取最佳一次尝试；封榜期间只统计封榜前交卷。
 // 仅输出聚合数据，不下发任何个人成绩/答案，避免借统计页泄露排名细节。
 const express = require('express');
-const { optionalAuth } = require('../../middleware/auth');
+const { optionalAuth, requireAuth, requireAnyPermission } = require('../../middleware/auth');
+const { createRateLimit } = require('../../middleware/ratelimit');
 const { resolveFreeze, toSqliteUtc } = require('../../utils/examWindow');
 const { pickBestAttempts } = require('../../utils/standings');
 const { hasPermission } = require('../../utils/permissions');
@@ -12,6 +13,7 @@ const { visibilityDeniedMessage, canView } = require('../_visibility');
 const { sendNotFound, sendForbidden } = require('../../utils/apiErrors');
 
 const router = express.Router();
+const aiSummaryRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
 
 // 分数区间（按满分百分比，11 档：0–9% … 90–99%、100%）
 const DIST_LABELS = [
@@ -189,6 +191,28 @@ router.get('/:id/stats', optionalAuth, (req, res) => {
     distribution,
     questions
   });
+});
+
+// AI 试卷总结（仅试卷完全结束后可用，带工具调用与上下文压缩）
+router.post('/:id/ai-summary', requireAuth, requireAnyPermission('exam.manage', 'exam.grade'), aiSummaryRateLimit, async (req, res) => {
+  try {
+    const { generateExamAiSummary } = require('../../services/aiSummary');
+    const result = await generateExamAiSummary(Number(req.params.id), {
+      maxToolRounds: req.body && Number(req.body.max_tool_rounds) ? Math.min(12, Math.max(1, Number(req.body.max_tool_rounds))) : 8
+    });
+    return res.json(result);
+  } catch (err) {
+    const status = err && err.status ? err.status : 500;
+    const reason = status === 404 ? 'ERR_NOT_FOUND'
+      : status === 400 ? 'ERR_INVALID_STATE'
+        : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
+          : 'ERR_INTERNAL';
+    return res.status(status).json({
+      code: status === 404 ? 3 : status === 400 ? 1 : 2,
+      reason,
+      message: (err && err.message) || 'AI 总结生成失败。'
+    });
+  }
 });
 
 module.exports = router;

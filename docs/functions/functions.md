@@ -203,6 +203,14 @@
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
 - **数据库运维**：首次启动自动建库与老库自愈迁移；提供 `scripts/migrate-sqlite.js` 停服备份与 `PRAGMA integrity_check` 一致性校验脚本；初始 `admin` 口令首次启动随机生成并仅记录一次（测试环境支持 `NoldOJ_INIT_ADMIN_PASSWORD`）。
 - **界面体验与文档体系**：分类折叠顶栏菜单（训练 / 竞赛测评 / 社区数据 / 站务管理 / 扩展模组 / 个人菜单，移动端自动切换分组手风琴）、全站黑夜模式（一键切换、自动记忆、CodeMirror/KaTeX 联动适配）、合规页面（隐私政策与用户协议）、Markdown 交互式语法演示页（`/pages/markdown-demo.html`）、交互式官网、支持中心、OpenAPI 3.0 规范与自动渲染文档站。
+- **多机分布式部署（前端 / 后端 / 独立评测机）**：
+  - 提供三个独立协作分支：`deploy/frontend`（纯静态前端 + `config.js` / 反向代理）、`deploy/backend`（纯后端 API + 数据库 + 远端评测协议）与 `deploy/judge`（零数据库依赖独立评测机）
+  - 后端支持 `REMOTE_JUDGE_ENABLED=true` 与 `JUDGE_WORKER_TOKEN` 鉴权（`/api/v1/judge-worker/{heartbeat,claim,result,workers,problems/:problemId/testdata/:filename}`），支持任务租约自动回收与多节点水平扩展
+- **设置中心整合、双邮箱换绑、AI 赛后总结与 403A**：
+  - 个人设置页（`/pages/settings.html`）集中管理昵称编辑、双邮箱同时校验换绑（旧邮箱 + 新邮箱双验证码缺一不可）、密码修改、PAT 私人令牌与图床上传；个人中心编辑态同步提供右侧可滚动 Markdown+KaTeX 实时预览与昵称修改
+  - 全部 6 个独立编辑页（题目 / 比赛 / 作业 / 题单 / 公告 / 文章）修复右侧预览框独立滚动条
+  - 比赛与试卷支持**完全结束后**调用 AI 总结报告（`POST /api/v1/contests/:id/ai-summary` 与 `/api/v1/exams/:id/ai-summary`），将题目、测试点与选手代码封装为可调用工具并内置上下文压缩器（`ContextCompactor`）
+  - 服务端返回 403 时：未登录跳转登录页；已登录先尝试 `refreshAccessToken()`，刷新失败跳转登录页，刷新成功且重试仍为 403 时跳转 `/pages/403A.html`
 
 ---
 
@@ -210,7 +218,7 @@
 
 | 分类 | 页面路径 | 功能说明 |
 | --- | --- | --- |
-| **首页与通用** | `/pages/index.html`、`login.html`、`register.html`、`forgot-password.html`、`settings.html`、`privacy.html`、`terms.html` | 首页（含每日一题/统计）、登录注册、找回密码、PAT 令牌与个人设置、隐私与协议 |
+| **首页与通用** | `/pages/index.html`、`login.html`、`register.html`、`forgot-password.html`、`settings.html`、`403A.html`、`privacy.html`、`terms.html` | 首页（含每日一题/统计）、登录注册、找回密码、统一设置中心（资料/双邮箱换绑/密码/PAT/图床）、403A 无权限提示页、隐私与协议 |
 | **题库与评测** | `/pages/problems.html`、`problem.html`、`problem-edit.html`、`submit.html`、`submissions.html`、`submission.html`、`ide.html` | 题库列表、题目详情（含侧边 IDE）、题目独立编辑页（右侧实时预览）、提交页、提交列表与详情、独立在线 IDE |
 | **比赛体系** | `/pages/contests.html`、`contest.html`、`contest-edit.html`、`virtual-contest.html`、`my-virtual-contests.html`、`stats.html` | 比赛列表、详情与排行榜/组队、比赛独立编辑页（右侧实时预览+赛题/选手管理）、虚拟比赛、数据统计 |
 | **试卷与作业** | `/pages/exams.html`、`exam.html`、`exam-edit.html`、`exam-grading.html`、`exam-leaderboard.html`、`homeworks.html`、`homework.html`、`homework-edit.html` | 试卷作答/编辑/批改/排行榜、作业列表/作答/独立编辑页（右侧实时预览） |

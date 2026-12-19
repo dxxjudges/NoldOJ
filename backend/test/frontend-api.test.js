@@ -242,24 +242,25 @@ describe('api.js renderNav: 角色可见性与内容安全', () => {
     const { renderNav } = navAs('user');
     const nav = renderNav('admin');
     assert.ok(!nav.includes('/pages/admin.html'), '普通用户不应有管理入口');
-    assert.ok(!nav.includes('/pages/upload.html'), '普通用户不应有图床入口');
+    assert.ok(!nav.includes('/pages/upload.html'), '普通用户不应有旧图床入口');
+    assert.ok(!nav.includes('/pages/settings.html#upload'), '普通用户不应有设置页图床入口');
     assert.ok(!nav.includes('/pages/languages.html'), '普通用户不应有语言入口');
   });
 
-  it('教师可见管理/图航入口，但仍看不到语言入口', () => {
+  it('教师可见管理/设置页图床入口，但仍看不到语言入口', () => {
     const { renderNav } = navAs('teacher');
     const nav = renderNav('index');
     assert.ok(nav.includes('/pages/admin.html'), '教师应有管理入口');
-    assert.ok(nav.includes('/pages/upload.html'), '教师应有图床入口');
+    assert.ok(nav.includes('/pages/settings.html#upload'), '教师应有设置页图床入口');
     assert.ok(!nav.includes('/pages/languages.html'), '教师不应有语言入口');
   });
 
-  it('su 可见全部入口（含语言）', () => {
+  it('su 可见全部入口（含语言与设置页图床）', () => {
     const { renderNav } = navAs('su');
     const nav = renderNav('index');
     assert.ok(nav.includes('/pages/languages.html'));
     assert.ok(nav.includes('/pages/admin.html'));
-    assert.ok(nav.includes('/pages/upload.html'));
+    assert.ok(nav.includes('/pages/settings.html#upload'));
   });
 
   it('admin 视为教师（可见管理/图床），但非 su', () => {
@@ -739,5 +740,79 @@ describe('api.js 顶栏分类折叠菜单与移动端手风琴', () => {
     assert.equal(mobileWrap.classList.contains('hidden'), false);
     assert.ok(desktop.innerHTML.includes('/mods/demo/index.html'));
     assert.ok(!desktop.innerHTML.includes('evil.example'));
+  });
+
+  it('apiCall: 403 未登录直接跳登录页；已登录先 refresh，失败跳登录页，成功仍 403 跳 403A，成功且重试 200 返回数据', async () => {
+    const makeResp = (status, body) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => JSON.stringify(body),
+      json: async () => body,
+    });
+
+    // 1) 未登录 403 -> login.html
+    {
+      const api = fresh({
+        globals: {
+          fetch: async () => makeResp(403, { message: 'Forbidden' }),
+        },
+      });
+      await assert.rejects(() => api.apiCall('GET', '/admin/stats'));
+      assert.ok(api.window.location.href.startsWith('/pages/login.html'), api.window.location.href);
+    }
+
+    // 2) 已登录 403 -> refresh 失败 -> 清 token 并跳 login.html
+    {
+      const calls = [];
+      const api = fresh({
+        globals: {
+          fetch: async (url) => {
+            calls.push(url);
+            if (String(url).includes('/auth/refresh')) return makeResp(401, { message: 'expired' });
+            return makeResp(403, { message: 'Forbidden' });
+          },
+        },
+      });
+      api.setToken('old-jwt');
+      await assert.rejects(() => api.apiCall('GET', '/admin/stats'));
+      assert.equal(api.getToken(), null);
+      assert.ok(calls.some(u => String(u).includes('/auth/refresh')));
+      assert.ok(api.window.location.href.startsWith('/pages/login.html'), api.window.location.href);
+    }
+
+    // 3) 已登录 403 -> refresh 成功 -> 重试仍 403 -> 跳 403A.html
+    {
+      const api = fresh({
+        globals: {
+          fetch: async (url) => {
+            if (String(url).includes('/auth/refresh')) return makeResp(200, { access_token: 'new-jwt' });
+            return makeResp(403, { message: 'No permission' });
+          },
+        },
+      });
+      api.setToken('old-jwt');
+      await assert.rejects(() => api.apiCall('GET', '/admin/stats'));
+      assert.equal(api.getToken(), 'new-jwt');
+      assert.ok(api.window.location.href.startsWith('/pages/403A.html'), api.window.location.href);
+    }
+
+    // 4) 已登录 403 -> refresh 成功 -> 重试 200 -> 正常返回数据
+    {
+      let tries = 0;
+      const api = fresh({
+        globals: {
+          fetch: async (url) => {
+            if (String(url).includes('/auth/refresh')) return makeResp(200, { access_token: 'new-jwt' });
+            if (String(url).includes('/users/me')) return makeResp(200, { id: 1, role: 'admin' });
+            tries += 1;
+            return tries === 1 ? makeResp(403, { message: 'stale role' }) : makeResp(200, { ok: true });
+          },
+        },
+      });
+      api.setToken('old-jwt');
+      const data = await api.apiCall('GET', '/admin/stats');
+      assert.deepEqual(data, { ok: true });
+      assert.equal(tries, 2);
+    }
   });
 });

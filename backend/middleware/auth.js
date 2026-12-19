@@ -108,6 +108,7 @@ function requiredPatScope(req) {
 
   // 凭证签发/管理类接口一律只允许登录会话，防止 PAT 自我提权或换出 JWT
   if (full === '/api/v1/users/me/tokens' || full.startsWith('/api/v1/users/me/tokens/')) return 'forbidden';
+  if (full === '/api/v1/users/me/email' || full.startsWith('/api/v1/users/me/email/')) return 'forbidden';
   if (full === '/api/v1/auth/change-password') return 'forbidden';
   if (full === '/api/v1/users/sudo-login') return 'forbidden';
   if (/^\/api\/v1\/users\/\d+\/reset-password$/.test(full)) return 'forbidden';

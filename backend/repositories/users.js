@@ -42,7 +42,7 @@ function getProfile(id) {
 }
 
 function getMe(id) {
-  return db.prepare('SELECT id, username, nickname, role, role_id, signature, bio, rating, preferred_language, submit_lock_exempt, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, created_at FROM users WHERE id = ?').get(id);
+  return db.prepare('SELECT id, username, nickname, email, email_verified, role, role_id, signature, bio, rating, preferred_language, submit_lock_exempt, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, created_at FROM users WHERE id = ?').get(id);
 }
 
 function findEnabledLanguage(name) {
@@ -55,7 +55,15 @@ function updateMe(id, u) {
 }
 
 function getMeSettings(id) {
-  return db.prepare('SELECT id, username, nickname, role, signature, bio, rating, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, preferred_language FROM users WHERE id = ?').get(id);
+  return db.prepare('SELECT id, username, nickname, email, email_verified, role, signature, bio, rating, hide_rating, hide_achievements, hide_dashboard, hide_favorites, public_code, preferred_language FROM users WHERE id = ?').get(id);
+}
+
+function findUserByEmail(email) {
+  return db.prepare('SELECT id, username, email FROM users WHERE lower(email) = lower(?)').get(email);
+}
+
+function updateEmail(id, newEmail) {
+  db.prepare("UPDATE users SET email = ?, email_verified = 1, updated_at = datetime('now') WHERE id = ?").run(newEmail, id);
 }
 
 function get(id) {
@@ -192,6 +200,7 @@ function listUserFiles(userId) {
 
 module.exports = {
   countUsers, listRating, listUsers, getProfile, getMe, findEnabledLanguage, updateMe, getMeSettings,
+  findUserByEmail, updateEmail,
   get, getAdmin, setRating, setHideRating, setSubmitLockExempt, setUploadLimits, setRole,
   ban, unban, forceLogout, resetPassword, findUserByUsername, countSuperAdmins, createUser,
   deleteUserCascade, listUserFiles

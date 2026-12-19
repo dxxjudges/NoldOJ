@@ -58,6 +58,17 @@ async function sendPasswordResetEmail(email, code) {
   });
 }
 
+async function sendEmailChangeEmail(email, code, kind) {
+  const isOld = kind === 'old';
+  return sendCodeEmail(email, code, {
+    subject: isOld ? 'NoldOJ - 更换邮箱确认（原邮箱）' : 'NoldOJ - 更换邮箱验证（新邮箱）',
+    title: isOld ? '确认更换绑定邮箱（原邮箱）' : '验证新的绑定邮箱',
+    hint: isOld
+      ? '您正在申请更换账号绑定邮箱。请将此原邮箱验证码与新邮箱验证码一并提交；若非本人操作，请立即修改密码。验证码 10 分钟内有效。'
+      : '您正在将此邮箱设为 NoldOJ 账号的新绑定邮箱。若已绑定原邮箱，需同时提交原邮箱与本邮箱的验证码才能完成更换。验证码 10 分钟内有效。'
+  });
+}
+
 function hashCode(code) {
   // HMAC-SHA256 + 独立密钥，防止数据库泄露后彩虹表反查验证码（D-L16: 不复用 JWT access secret）
   return hmacDigest(code, config.jwt.emailCodeSecret || config.jwt.accessSecret);
@@ -103,5 +114,5 @@ function verifyCode(email, code, opts) {
   return true;
 }
 
-module.exports = { generateCode, sendVerificationEmail, sendPasswordResetEmail, saveCode, verifyCode };
+module.exports = { generateCode, sendVerificationEmail, sendPasswordResetEmail, sendEmailChangeEmail, saveCode, verifyCode };
 

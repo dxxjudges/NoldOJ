@@ -13,6 +13,8 @@ const crypto = require('crypto');
 
 // R9-3: 一键查重限流（每分钟最多 5 次）
 const plagiarismRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
+// AI 比赛总结限流（每分钟最多 5 次）
+const aiSummaryRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
 
 const { sendNotFound, sendForbidden } = require('../utils/apiErrors');
 
@@ -774,6 +776,28 @@ router.post('/:id/plagiarism-check', requireAuth, requirePermission('plagiarism.
     tasks.push({ problem_id: p.problem_id, task_id: taskId });
   }
   res.status(202).json({ tasks, total: tasks.length, message: 'Plagiarism checks started for all contest problems.' });
+});
+
+// AI 比赛总结（仅比赛完全结束后可用，带工具调用与上下文压缩）
+router.post('/:id/ai-summary', requireAuth, requirePermission('contest.manage'), aiSummaryRateLimit, async (req, res) => {
+  try {
+    const { generateContestAiSummary } = require('../services/aiSummary');
+    const result = await generateContestAiSummary(Number(req.params.id), {
+      maxToolRounds: req.body && Number(req.body.max_tool_rounds) ? Math.min(12, Math.max(1, Number(req.body.max_tool_rounds))) : 8
+    });
+    return res.json(result);
+  } catch (err) {
+    const status = err && err.status ? err.status : 500;
+    const reason = status === 404 ? 'ERR_NOT_FOUND'
+      : status === 400 ? 'ERR_INVALID_STATE'
+        : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
+          : 'ERR_INTERNAL';
+    return res.status(status).json({
+      code: status === 404 ? 3 : status === 400 ? 1 : 2,
+      reason,
+      message: (err && err.message) || 'AI 总结生成失败。'
+    });
+  }
 });
 
 // 功能8：比赛讨论列表

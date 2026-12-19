@@ -35,7 +35,9 @@ function toggleDarkMode() {
   });
 }
 
-const API_BASE = '/api/v1';
+const API_BASE = (typeof window !== 'undefined' && window.NOLDOJ_API_BASE)
+  ? String(window.NOLDOJ_API_BASE).replace(/\/+$/, '')
+  : '/api/v1';
 
 let refreshPromise = null;
 
@@ -204,9 +206,15 @@ async function apiCall(method, path, body = null) {
   }
   let data;
   try { data = await res.json(); } catch { data = {}; }
-  // 登录/刷新接口的 401 属于业务错误（如密码错误、刷新令牌无效），不是令牌过期，
-  // 不触发自动续期，否则真实错误信息会被刷新失败提示顶掉
-  const isAuthSemantic = path.startsWith('/auth/login') || path.startsWith('/auth/refresh');
+  // 登录/刷新/注册/验证码等接口的 401/403 属于业务错误（如密码错误、验证码无效），
+  // 不触发自动续期或 403A 跳转，否则真实错误信息会被覆盖
+  const isAuthSemantic = path.startsWith('/auth/login')
+    || path.startsWith('/auth/refresh')
+    || path.startsWith('/auth/register')
+    || path.startsWith('/auth/send-code')
+    || path.startsWith('/auth/forgot-password')
+    || path.startsWith('/auth/reset-password')
+    || path.startsWith('/auth/change-password');
   if (res.status === 401 && data.reason === 'ERR_UNAUTHORIZED' && !isAuthSemantic) {
     try {
       const newToken = await refreshAccessToken();
@@ -217,23 +225,62 @@ async function apiCall(method, path, body = null) {
       if (path !== '/users/me') refreshUser().catch(() => {});
       return retryData;
     } catch (e) {
-      // 401 after token refresh failure:
-      // - If account is banned, clear token and redirect to login
-      // - Otherwise, just throw the error (keep user logged in, UI handles it)
       if (e && e.status === 403 && e.message === '账号已被封禁') {
         clearToken();
         if (window.location.pathname !== '/pages/login.html') window.location.href = '/pages/login.html';
         throw e;
       }
-      // Just throw the error - don't clear token or redirect
-      // This prevents su/admin from being logged out when accessing admin routes
       throw e;
     }
   }
-  if (res.status === 403 && (data.reason === 'ERR_BANNED' || (data.message && data.message.includes('封禁')))) {
-    clearToken();
-    if (window.location.pathname !== '/pages/login.html') window.location.href = '/pages/login.html';
-    throw { status: 403, message: data.message || '账号已被封禁' };
+  if (res.status === 403 && !isAuthSemantic) {
+    const errPayload = { status: 403, ...data };
+    const isBanned = data.reason === 'ERR_BANNED' || (data.message && data.message.includes('封禁'));
+    const curPath = (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
+    const curSearch = (typeof window !== 'undefined' && window.location && window.location.search) || '';
+    const onSpecialPage = curPath === '/pages/login.html' || curPath === '/pages/403A.html';
+    if (isBanned) {
+      clearToken();
+      if (curPath !== '/pages/login.html') window.location.href = '/pages/login.html';
+      throw { status: 403, message: data.message || '账号已被封禁' };
+    }
+    const loggedIn = Boolean(getToken() || getUser());
+    if (!loggedIn) {
+      if (!onSpecialPage) {
+        const next = encodeURIComponent(curPath + curSearch);
+        window.location.href = `/pages/login.html${next ? '?next=' + next : ''}`;
+      }
+      throw errPayload;
+    }
+    // 已登录：先尝试 refreshAccessToken()
+    let newToken;
+    try {
+      newToken = await refreshAccessToken();
+    } catch {
+      clearToken();
+      if (!onSpecialPage) {
+        const next = encodeURIComponent(curPath + curSearch);
+        window.location.href = `/pages/login.html${next ? '?next=' + next : ''}`;
+      }
+      throw errPayload;
+    }
+    // refresh 成功：重试原请求
+    headers['Authorization'] = `Bearer ${newToken}`;
+    const retryRes = await fetch(`${API_BASE}${path}`, { method, headers, credentials: 'include', body: opts.body });
+    const retryData = await retryRes.json().catch(() => ({}));
+    if (retryRes.ok) {
+      if (path !== '/users/me') refreshUser().catch(() => {});
+      return retryData;
+    }
+    if (retryRes.status === 403) {
+      if (!onSpecialPage) {
+        const from = encodeURIComponent(curPath + curSearch);
+        const reason = encodeURIComponent(retryData.message || data.message || '');
+        window.location.href = `/pages/403A.html?from=${from}${reason ? '&reason=' + reason : ''}`;
+      }
+      throw { status: 403, ...retryData };
+    }
+    throw { status: retryRes.status, ...retryData };
   }
   if (!res.ok) throw { status: res.status, ...data };
   return data;
@@ -362,7 +409,6 @@ function renderNav(activePage) {
 
     const manageItems = [];
     if (canAccessAdmin) manageItems.push({ key: 'admin', href: '/pages/admin.html', label: '管理面板' });
-    if (canUseUpload) manageItems.push({ key: 'upload', href: '/pages/upload.html', label: '图床' });
     if (canManageLanguages) manageItems.push({ key: 'languages', href: '/pages/languages.html', label: '语言管理' });
     if (manageItems.length > 0) {
       categories.push({ id: 'manage', label: '站务管理', items: manageItems });
@@ -410,7 +456,8 @@ function renderNav(activePage) {
           ...userLearningItems,
           { key: 'notifications', href: '/pages/notifications.html', label: '通知中心' },
           { key: 'messages', href: '/pages/messages.html', label: '私信' },
-          { key: 'settings', href: '/pages/settings.html', label: '私人令牌' },
+          { key: 'settings', href: '/pages/settings.html', label: '设置' },
+          ...(canUseUpload ? [{ key: 'upload', href: '/pages/settings.html#upload', label: '图床（设置）' }] : []),
         ],
       });
     }
@@ -494,8 +541,8 @@ function renderNav(activePage) {
                   ${userLearningItems.map(it => `<a href="${it.href}" class="block px-3.5 py-2 text-sm transition-colors ${activePage === it.key ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur(it.key)}>${it.label}</a>`).join('')}
                   <div class="my-1 border-t border-gray-100 dark:border-gray-700"></div>
                   <div class="px-3.5 py-1 text-xs font-medium text-gray-400 dark:text-gray-500">账号设置</div>
-                  <a href="/pages/settings.html" class="block px-3.5 py-2 text-sm transition-colors ${activePage === 'settings' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('settings')}>私人令牌</a>
-                  <button type="button" onclick="closeAllNavDropdowns(); showPasswordModal()" class="w-full text-left block px-3.5 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">修改密码</button>
+                  <a href="/pages/settings.html" class="block px-3.5 py-2 text-sm transition-colors ${activePage === 'settings' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}"${cur('settings')}>设置</a>
+                  ${canUseUpload ? `<a href="/pages/settings.html#upload" class="block px-3.5 py-2 text-sm transition-colors text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">图床（设置）</a>` : ''}
                   <button type="button" onclick="logout()" class="w-full text-left block px-3.5 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">退出</button>
                 </div>
               </div>
@@ -609,7 +656,7 @@ async function hydrateModNav() {
   try {
     const token = getToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const res = await fetch('/api/v1/mods/public/ui', { headers });
+    const res = await fetch(`${API_BASE}/mods/public/ui`, { headers });
     if (!res.ok) return;
     const data = await res.json();
     const items = Array.isArray(data && data.navItems)

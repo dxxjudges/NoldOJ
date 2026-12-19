@@ -22,8 +22,6 @@ async function judgeSubmission(submissionId) {
   // 记录判题前的状态，用于评分发放去重（rejudge 场景：路由层已把状态改为 pending_rejudge，
   // 原始状态需经 rejudgePrevStatus 传入，否则 wasAccepted/wasCompileError 恒为 false）
   const prevStatus = rejudgePrevStatus.get(submissionId) || submission.status;
-  const wasAccepted = prevStatus === 'accepted';
-  const wasCompileError = prevStatus === 'compile_error';
 
   db.prepare("UPDATE submissions SET status = 'judging' WHERE id = ?").run(submissionId);
   emitJudgeStatus(submissionId, submission.user_id, 'judging');
@@ -70,9 +68,17 @@ async function judgeSubmission(submissionId) {
     language: submission.language
   });
   await evaluateTestCases(submission, submission.problem_id, testCases, timeLimitMs);
+  await finalizeJudgeResult(submission, problem, prevStatus);
+}
+
+// 本地评测与远端评测机共用：收口状态推送、事件总线、考试/作业回填、通知、成就、Rating、首 AC 与榜单更新。
+async function finalizeJudgeResult(submission, problem, prevStatus) {
+  const submissionId = submission.id;
+  const wasAccepted = prevStatus === 'accepted';
+  const wasCompileError = prevStatus === 'compile_error';
 
   try {
-    const updated = db.prepare('SELECT status, score FROM submissions WHERE id = ?').get(submissionId);
+    const updated = db.prepare('SELECT status, score, created_at FROM submissions WHERE id = ?').get(submissionId);
     if (!updated) return;
 
     // 推送最终评测状态
@@ -145,10 +151,7 @@ async function judgeSubmission(submissionId) {
     }
 
     if (updated.status === 'accepted') {
-      // R9-12/R10-1: 首 AC 加分竞态——同 (user,problem) 两提交并发判题时，双方都查不到
-      // 对方已 AC（都未落库），会双双 +10；且新提交 first_accepted 默认 0，若仅按
-      // first_accepted=0 判断则重复 AC 也会再次 +10（可无限刷分）。改为原子占位：
-      // 仅当该 (user,problem) 尚无任何 first_accepted=1 时才标记并发放 Rating。
+      // R9-12/R10-1: 首 AC 加分竞态——原子占位防重复发分
       const claimed = db.prepare(`
         UPDATE submissions SET first_accepted = 1
         WHERE user_id = ? AND problem_id = ? AND status = 'accepted' AND first_accepted = 0
@@ -192,4 +195,4 @@ async function judgeSubmission(submissionId) {
   }
 }
 
-module.exports = { judgeSubmission, rejudgePrevStatus };
+module.exports = { judgeSubmission, finalizeJudgeResult, rejudgePrevStatus };

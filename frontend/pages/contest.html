@@ -132,8 +132,16 @@
           ? `<div id="contest-tab-teams" class="hidden mt-6"><p class="text-gray-400 text-center py-8">加载中...</p></div>`
           : '';
 
-        // 功能9：已结束比赛显示"虚拟参加"按钮
-        const ended = new Date(c.end_time).getTime() < Date.now();
+        // 功能9：已结束比赛显示"虚拟参加"按钮；管理角色额外显示 AI 总结按钮（比赛完全结束后才可点击）
+        const endRaw = c.end_time ? String(c.end_time).trim() : '';
+        const endNorm = endRaw ? (endRaw.includes('T') ? endRaw : (endRaw.replace(' ', 'T') + (endRaw.endsWith('Z') ? '' : 'Z'))) : '';
+        const endMs = endNorm ? Date.parse(endNorm) : NaN;
+        const ended = Number.isFinite(endMs) && endMs <= Date.now();
+        const aiSummaryBtn = canEditContest
+          ? (ended
+            ? `<button onclick="openContestAiSummary(${c.id})" id="aiSummaryBtn" class="px-3 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 font-semibold">🤖 AI 总结</button>`
+            : `<button disabled title="比赛完全结束后可用" class="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 text-sm rounded-lg cursor-not-allowed font-semibold">🤖 AI 总结（赛后可用）</button>`)
+          : '';
         const virtualBtn = ended
           ? `<button onclick="startVirtual(${c.id})" class="ml-3 px-4 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 font-semibold">⏱ 虚拟参加</button>`
           : '';
@@ -152,6 +160,7 @@
                 <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
                 ${canEditContest ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contest" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">✏️ 编辑比赛</a>` : ''}
                 ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
+                ${aiSummaryBtn}
                 ${virtualBtn}${myVirtualLink}
               </div>
             </div>
@@ -340,6 +349,57 @@
           </tr>
         `).join('');
       } catch {}
+    }
+
+    // AI 比赛总结弹窗
+    let lastAiSummaryRaw = '';
+    function closeAiSummaryModal() {
+      const m = document.getElementById('aiSummaryModal');
+      if (m) m.classList.add('hidden');
+    }
+    function copyAiSummary() {
+      if (!lastAiSummaryRaw || !navigator.clipboard) return;
+      navigator.clipboard.writeText(lastAiSummaryRaw).then(() => showToast('已复制 Markdown 总结', 'success')).catch(() => {});
+    }
+    async function openContestAiSummary(contestId) {
+      let modal = document.getElementById('aiSummaryModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'aiSummaryModal';
+        modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4';
+        modal.innerHTML = `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-4xl max-h-[85vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between shrink-0">
+              <h3 class="text-lg font-bold text-gray-900 dark:text-white">🤖 AI 比赛总结报告</h3>
+              <div class="flex items-center gap-2">
+                <button onclick="copyAiSummary()" class="px-3 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">复制 Markdown</button>
+                <button onclick="closeAiSummaryModal()" class="px-2.5 py-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 text-lg leading-none">×</button>
+              </div>
+            </div>
+            <div id="aiSummaryMeta" class="px-6 py-2 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-100 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400 shrink-0"></div>
+            <div id="aiSummaryBody" class="px-6 py-5 overflow-y-auto flex-1 prose prose-sm prose-gray dark:prose-invert max-w-none"></div>
+          </div>`;
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) closeAiSummaryModal(); });
+        document.body.appendChild(modal);
+      }
+      modal.classList.remove('hidden');
+      const meta = document.getElementById('aiSummaryMeta');
+      const body = document.getElementById('aiSummaryBody');
+      meta.textContent = '正在调用 AI 并按需检索题目、测试点与选手代码（支持上下文压缩）...';
+      body.innerHTML = '<div class="py-12 text-center text-gray-400">⏳ 正在生成总结报告，请稍候...</div>';
+      try {
+        const res = await apiCall('POST', `/contests/${contestId}/ai-summary`);
+        lastAiSummaryRaw = res.summary || '';
+        const tools = Array.isArray(res.toolsUsed) ? res.toolsUsed : [];
+        const cs = res.compactionStats || {};
+        const toolNames = [...new Set(tools.map(t => t.name))].join(', ') || '无';
+        meta.textContent = `模式：${res.mode || 'tool_calling'} · 调用工具 ${tools.length} 次（${toolNames}） · 上下文压缩 ${cs.rounds || 0} 轮（节省约 ${cs.savedTokens || 0} tokens）`;
+        body.innerHTML = renderMarkdown(lastAiSummaryRaw || '无内容');
+        if (typeof renderMathDefaults === 'function') renderMathDefaults(body);
+      } catch (err) {
+        meta.textContent = '生成失败';
+        body.innerHTML = `<div class="p-4 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm">${escapeHtml((err && err.message) || 'AI 总结生成失败')}</div>`;
+      }
     }
 
     loadContest();

@@ -13,6 +13,9 @@ const permRepo = require('../repositories/permissions');
 const { buildUpdates } = require('../utils/db');
 const { generateAccessToken } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
+const { createRateLimit } = require('../middleware/ratelimit');
+const emailService = require('../services/email');
+const { generateCode, saveCode, verifyCode } = emailService;
 
 const { sendNotFound } = require('../utils/apiErrors');
 const { logInfo } = require('../utils/logger');
@@ -141,6 +144,141 @@ router.put('/me', requireAuth, (req, res) => {
   usersRepo.updateMe(req.user.id, u);
   const user = usersRepo.getMeSettings(req.user.id);
   res.json(user);
+});
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emailChangeSendLimit = createRateLimit({ windowMs: 60000, max: 3, key: req => `ec-send:${req.user?.id || ''}` });
+const emailChangeVerifyLimit = createRateLimit({ windowMs: 60000, max: 10, key: req => `ec-verify:${req.user?.id || ''}` });
+
+function requireJwtForEmailChange(req, res, next) {
+  if (req.authType === 'pat') {
+    return res.status(403).json({
+      code: 6,
+      reason: 'ERR_FORBIDDEN',
+      message: '更换邮箱必须使用登录会话，不能使用私人访问令牌。'
+    });
+  }
+  next();
+}
+
+function maskEmail(email) {
+  const s = String(email || '');
+  const idx = s.indexOf('@');
+  if (idx <= 0) return s;
+  const local = s.slice(0, idx);
+  const domain = s.slice(idx);
+  if (local.length <= 2) return local[0] + '***' + domain;
+  return local.slice(0, 2) + '***' + local.slice(-1) + domain;
+}
+
+// 更换邮箱第一步：同时向旧邮箱（如已绑定）和新邮箱各发送独立验证码
+router.post('/me/email/send-codes', requireAuth, requireJwtForEmailChange, emailChangeSendLimit, async (req, res) => {
+  const newEmail = String(req.body?.new_email || '').trim().toLowerCase();
+  if (!newEmail || newEmail.length > 120 || !EMAIL_RE.test(newEmail)) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '请输入有效的新邮箱地址。' });
+  }
+  const currentUser = usersRepo.get(req.user.id);
+  if (!currentUser) return sendNotFound(res, 'User not found.');
+  const oldEmail = String(currentUser.email || '').trim().toLowerCase();
+  if (oldEmail && oldEmail === newEmail) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '新邮箱不能与当前邮箱相同。' });
+  }
+  const occupied = usersRepo.findUserByEmail(newEmail);
+  if (occupied && occupied.id !== currentUser.id) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '该新邮箱已被其他账号绑定。' });
+  }
+  if (!config.email.enabled || !config.email.apiKey) {
+    return res.status(500).json({ code: 2, reason: 'ERR_INVALID_STATE', message: '邮件服务未启用，无法发送邮箱验证码。' });
+  }
+
+  const newKey = `change-new:${currentUser.id}:${newEmail}`;
+  const newCode = generateCode();
+  saveCode(newKey, newCode);
+  const sentNew = await emailService.sendEmailChangeEmail(newEmail, newCode, 'new');
+  if (!sentNew) {
+    return res.status(500).json({ code: 2, reason: 'ERR_INVALID_STATE', message: '新邮箱验证码发送失败，请稍后重试。' });
+  }
+
+  if (oldEmail) {
+    const oldKey = `change-old:${currentUser.id}:${oldEmail}`;
+    const oldCode = generateCode();
+    saveCode(oldKey, oldCode);
+    const sentOld = await emailService.sendEmailChangeEmail(oldEmail, oldCode, 'old');
+    if (!sentOld) {
+      return res.status(500).json({ code: 2, reason: 'ERR_INVALID_STATE', message: '原邮箱验证码发送失败，请稍后重试。' });
+    }
+    return res.json({
+      message: '验证码已同时发送至原邮箱和新邮箱，请分别查收并同时填写。',
+      requires_old_code: true,
+      old_email_masked: maskEmail(oldEmail),
+      new_email: newEmail
+    });
+  }
+
+  return res.json({
+    message: '验证码已发送至新邮箱，请查收。',
+    requires_old_code: false,
+    old_email_masked: '',
+    new_email: newEmail
+  });
+});
+
+// 更换邮箱第二步：旧邮箱验证码（如已绑定）与新邮箱验证码必须同时校验通过才更新
+router.post('/me/email/change', requireAuth, requireJwtForEmailChange, emailChangeVerifyLimit, (req, res) => {
+  const newEmail = String(req.body?.new_email || '').trim().toLowerCase();
+  const newCode = String(req.body?.new_code || '').trim();
+  const oldCode = String(req.body?.old_code || '').trim();
+  if (!newEmail || newEmail.length > 120 || !EMAIL_RE.test(newEmail)) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '请输入有效的新邮箱地址。' });
+  }
+  if (!newCode) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '请填写新邮箱验证码。' });
+  }
+  const currentUser = usersRepo.get(req.user.id);
+  if (!currentUser) return sendNotFound(res, 'User not found.');
+  const oldEmail = String(currentUser.email || '').trim().toLowerCase();
+  if (oldEmail && oldEmail === newEmail) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '新邮箱不能与当前邮箱相同。' });
+  }
+  const occupied = usersRepo.findUserByEmail(newEmail);
+  if (occupied && occupied.id !== currentUser.id) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '该新邮箱已被其他账号绑定。' });
+  }
+
+  const newKey = `change-new:${currentUser.id}:${newEmail}`;
+  if (oldEmail) {
+    if (!oldCode) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '必须同时填写原邮箱验证码和新邮箱验证码。' });
+    }
+    const oldKey = `change-old:${currentUser.id}:${oldEmail}`;
+    // 先预校验两者，避免一个错误导致另一个正确验证码被提前核销
+    const oldOk = verifyCode(oldKey, oldCode, { consume: false });
+    const newOk = verifyCode(newKey, newCode, { consume: false });
+    if (!oldOk && !newOk) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '原邮箱和新邮箱验证码均无效或已过期。' });
+    }
+    if (!oldOk) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '原邮箱验证码无效或已过期。' });
+    }
+    if (!newOk) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '新邮箱验证码无效或已过期。' });
+    }
+    verifyCode(oldKey, oldCode, { consume: true });
+    verifyCode(newKey, newCode, { consume: true });
+  } else {
+    const newOk = verifyCode(newKey, newCode, { consume: true });
+    if (!newOk) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '新邮箱验证码无效或已过期。' });
+    }
+  }
+
+  usersRepo.updateEmail(currentUser.id, newEmail);
+  audit(req.user, '更换绑定邮箱', { username: currentUser.username, id: currentUser.id });
+  res.json({
+    message: '邮箱已成功更换并完成验证。',
+    email: newEmail,
+    email_verified: 1
+  });
 });
 
 router.put('/:id/rating', requireAuth, requirePermission('user.manage_rating'), (req, res) => {

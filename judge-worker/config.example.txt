@@ -1,0 +1,19 @@
+# ============================================================
+# NoldOJ 独立评测机配置（复制为 config.txt 后填写）
+# ============================================================
+# 后端服务地址（不要带末尾斜杠）
+OJ_BACKEND_URL=http://127.0.0.1:3000
+# 与后端 config/judge-worker.txt 保持一致的共享密钥
+JUDGE_WORKER_TOKEN=replace-with-strong-random-token
+# 评测机唯一标识（留空则自动使用 主机名-PID）
+JUDGE_WORKER_ID=
+# 最大并发判题线程数（建议 <= CPU 核数）
+JUDGE_MAX_THREADS=2
+# 空闲轮询间隔（毫秒）
+JUDGE_POLL_INTERVAL_MS=1000
+# 心跳上报间隔（毫秒）
+JUDGE_HEARTBEAT_INTERVAL_MS=10000
+# 沙箱临时目录（留空则使用系统 tmpdir/noldoj-worker）
+SANDBOX_TEMP=
+# 仅限无沙箱的本地开发测试时设为 1；生产环境必须保持 0
+NoldOJ_ALLOW_NO_SANDBOX=0
