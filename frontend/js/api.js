@@ -777,6 +777,131 @@ function showToast(message, type = 'info') {
   }, 4000);
 }
 
+// ── 网页内嵌输入弹窗（替代 window.prompt）──────────────────
+// 用法：const val = await showInputModal({ title, label, value, multiline, type });
+// 返回输入字符串；取消/关闭时返回 null。
+let __inputModalStyleReady = false;
+function showInputModal(options = {}) {
+  const cfg = Object.assign({
+    title: '请输入',
+    label: '',
+    value: '',
+    placeholder: '',
+    multiline: false,
+    type: 'text',
+    okText: '确定',
+    cancelText: '取消',
+    rows: 8
+  }, options || {});
+
+  return new Promise((resolve) => {
+    if (!__inputModalStyleReady) {
+      __inputModalStyleReady = true;
+      const style = document.createElement('style');
+      style.id = 'inputModalStyle';
+      style.textContent = `
+        #ojInputModal .oj-modal-card { background:#fff; color:#374151; }
+        #ojInputModal .oj-modal-title { color:#111827; }
+        #ojInputModal .oj-modal-label { color:#4b5563; }
+        #ojInputModal .oj-modal-input { background:#fff; color:#111827; border:1px solid #d1d5db; }
+        #ojInputModal .oj-modal-input:focus { outline:none; border-color:#6366f1; box-shadow:0 0 0 3px rgba(99,102,241,.15); }
+        #ojInputModal .oj-modal-cancel { background:#fff; color:#374151; border:1px solid #d1d5db; }
+        #ojInputModal .oj-modal-ok { background:#4f46e5; color:#fff; }
+        .dark #ojInputModal .oj-modal-card { background:#1f2937; color:#d1d5db; }
+        .dark #ojInputModal .oj-modal-title { color:#f9fafb; }
+        .dark #ojInputModal .oj-modal-label { color:#9ca3af; }
+        .dark #ojInputModal .oj-modal-input { background:#111827; color:#f3f4f6; border:1px solid #4b5563; }
+        .dark #ojInputModal .oj-modal-cancel { background:#374151; color:#e5e7eb; border:1px solid #4b5563; }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ojInputModal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(17,24,39,.55);';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'oj-modal-card';
+    wrap.style.cssText = 'width:100%;max-width:520px;border-radius:14px;padding:20px;box-shadow:0 20px 45px rgba(0,0,0,.25);font-size:14px;';
+
+    const title = document.createElement('h3');
+    title.className = 'oj-modal-title';
+    title.style.cssText = 'margin:0 0 10px;font-size:16px;font-weight:700;';
+    title.textContent = cfg.title;
+    wrap.appendChild(title);
+
+    if (cfg.label) {
+      const label = document.createElement('div');
+      label.className = 'oj-modal-label';
+      label.style.cssText = 'margin:0 0 6px;font-size:13px;white-space:pre-line;';
+      label.textContent = cfg.label;
+      wrap.appendChild(label);
+    }
+
+    const field = document.createElement(cfg.multiline ? 'textarea' : 'input');
+    field.className = 'oj-modal-input';
+    if (cfg.multiline) {
+      field.rows = cfg.rows;
+      field.style.cssText = 'width:100%;box-sizing:border-box;border-radius:8px;padding:10px 12px;font-size:13px;font-family:ui-monospace,Consolas,monospace;resize:vertical;';
+    } else {
+      field.type = cfg.type;
+      field.style.cssText = 'width:100%;box-sizing:border-box;border-radius:8px;padding:9px 12px;font-size:14px;';
+    }
+    field.value = cfg.value == null ? '' : String(cfg.value);
+    if (cfg.placeholder) field.placeholder = cfg.placeholder;
+    wrap.appendChild(field);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;margin-top:16px;';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'oj-modal-cancel';
+    cancelBtn.style.cssText = 'padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer;';
+    cancelBtn.textContent = cfg.cancelText;
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'oj-modal-ok';
+    okBtn.style.cssText = 'padding:8px 16px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;';
+    okBtn.textContent = cfg.okText;
+
+    actions.appendChild(cancelBtn);
+    actions.appendChild(okBtn);
+    wrap.appendChild(actions);
+    overlay.appendChild(wrap);
+    document.body.appendChild(overlay);
+
+    let settled = false;
+    const close = (val) => {
+      if (settled) return;
+      settled = true;
+      overlay.remove();
+      document.removeEventListener('keydown', onKeydown, true);
+      resolve(val);
+    };
+    const onKeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(null);
+      } else if (e.key === 'Enter' && (!cfg.multiline || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        close(field.value);
+      }
+    };
+
+    cancelBtn.addEventListener('click', () => close(null));
+    okBtn.addEventListener('click', () => close(field.value));
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(null); });
+    document.addEventListener('keydown', onKeydown, true);
+
+    field.focus();
+    if (field.select) field.select();
+  });
+}
+
 function updateAnnouncementBadge() {
   const badge = document.getElementById('annBadge');
   if (badge) {

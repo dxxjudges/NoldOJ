@@ -268,10 +268,10 @@ function sideIdeSwitchFileTab(idx) {
   sideIdePersistDraftNow();
 }
 
-function sideIdeAddFileTab() {
+async function sideIdeAddFileTab() {
   const base = sideIdeDefaultFilename(sideIdeState.currentLang);
   const suggested = base.replace(/(\.\w+)$/, '_2$1');
-  const name = prompt('请输入新文件名：', suggested);
+  const name = await showInputModal({ title: '新建文件', label: '请输入新文件名', value: suggested });
   if (!name) return;
   const clean = name.trim();
   if (!clean) return;
@@ -302,10 +302,10 @@ function sideIdeRemoveFileTab(idx) {
   sideIdePersistDraftNow();
 }
 
-function sideIdeRenameFileTab(idx) {
+async function sideIdeRenameFileTab(idx) {
   const tab = sideIdeState.fileTabs[idx];
   if (!tab) return;
-  const name = prompt('请输入新文件名：', tab.filename);
+  const name = await showInputModal({ title: '重命名文件', label: '请输入新文件名', value: tab.filename });
   if (!name) return;
   const clean = name.trim();
   if (!clean) return;

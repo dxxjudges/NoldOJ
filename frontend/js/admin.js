@@ -1,4 +1,47 @@
     document.getElementById('nav').innerHTML = renderNav('admin');
+
+    // ── 各选项卡搜索：为每个面板注入搜索框，按行文本过滤表格 ──
+    function applyPanelFilter(panel, keyword) {
+      const kw = String(keyword || '').trim().toLowerCase();
+      let visible = 0;
+      panel.querySelectorAll('tbody tr').forEach(tr => {
+        const match = !kw || tr.textContent.toLowerCase().includes(kw);
+        tr.style.display = match ? '' : 'none';
+        if (match) visible++;
+      });
+      let hint = panel.querySelector('.panel-search-empty');
+      if (kw && visible === 0) {
+        if (!hint) {
+          hint = document.createElement('p');
+          hint.className = 'panel-search-empty text-sm text-gray-400 dark:text-gray-500 py-4 text-center';
+          hint.textContent = '没有匹配的记录';
+          const table = panel.querySelector('table');
+          if (table && table.parentNode) table.parentNode.appendChild(hint);
+          else panel.appendChild(hint);
+        }
+        hint.classList.remove('hidden');
+      } else if (hint) {
+        hint.remove();
+      }
+    }
+
+    function initPanelSearch() {
+      document.querySelectorAll('[id^="panel-"]').forEach(panel => {
+        if (panel.querySelector('.panel-search-input')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'mb-4';
+        wrap.innerHTML = `
+          <div class="relative">
+            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 10.5A6.5 6.5 0 1 1 4 10.5a6.5 6.5 0 0 1 13 0z"/></svg>
+            <input type="search" class="panel-search-input w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="搜索当前选项卡…" aria-label="搜索当前选项卡">
+          </div>`;
+        panel.insertBefore(wrap, panel.firstChild);
+        const input = wrap.querySelector('input');
+        input.addEventListener('input', () => applyPanelFilter(panel, input.value));
+      });
+    }
+    initPanelSearch();
+
     let currentProblemId = null;
     let currentGroups = [];
     let currentTestCases = [];
@@ -413,7 +456,11 @@
     }
 
     async function reindexProblem(id) {
-      const input = prompt(`将题目 #${id} 重编号为（必须是未被占用的正整数）：`);
+      const input = await showInputModal({
+        title: '题目重编号',
+        label: `将题目 #${id} 重编号为（必须是未被占用的正整数）`,
+        type: 'number'
+      });
       if (input === null) return;
       const newId = input.trim();
       if (!/^\d+$/.test(newId) || parseInt(newId, 10) < 1) { showToast('请输入有效的正整数编号', 'info'); return; }
@@ -683,8 +730,13 @@
       } catch (err) { showToast(err.message, 'error'); }
     }
 
-    function batchAddTestCases() {
-      const data = prompt('批量添加测试点（JSON 数组）：\n\n[{"input_data":"1 2","output_data":"3","score":25,"group_id":1},...]');
+    async function batchAddTestCases() {
+      const data = await showInputModal({
+        title: '批量添加测试点',
+        label: 'JSON 数组示例：\n[{"input_data":"1 2","output_data":"3","score":25,"group_id":1},...]',
+        multiline: true,
+        rows: 12
+      });
       if (!data) return;
       try {
         const arr = JSON.parse(data);
@@ -697,9 +749,9 @@
 
     async function aiGenerateTestdata() {
       if (!currentProblemId) { showToast('请先选择题目', 'info'); return; }
-      const samples = prompt('普通样例数量（1-10，默认 3）：', '3');
+      const samples = await showInputModal({ title: 'AI 生成测试点', label: '普通样例数量（1-10，默认 3）', value: '3', type: 'number' });
       if (samples === null) return;
-      const edgeCases = prompt('边界测试点数量（0-10，默认 3）：', '3');
+      const edgeCases = await showInputModal({ title: 'AI 生成测试点', label: '边界测试点数量（0-10，默认 3）', value: '3', type: 'number' });
       if (edgeCases === null) return;
       try {
         const res = await apiCall('POST', `/problems/${currentProblemId}/ai-testdata`, {
@@ -1011,7 +1063,7 @@
     }
 
     async function setRating(uid) {
-      const rating = prompt('设置 Rating 值（整数）：');
+      const rating = await showInputModal({ title: '设置 Rating', label: 'Rating 值（整数）', type: 'number' });
       if (rating === null) return;
       try {
         await apiCall('PUT', `/users/${uid}/rating`, { rating: parseInt(rating) || 0 });
@@ -1121,9 +1173,9 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       try { await apiCall('PUT', `/users/${id}/submit-lock-exempt`, { submit_lock_exempt: val }); loadUsers(); } catch (err) { showToast(err.message, 'error'); }
     }
     async function setUploadLimits(id) {
-      const maxFileSize = prompt('单文件大小限制（字节，0=默认10MB）：', '0');
+      const maxFileSize = await showInputModal({ title: '上传限制', label: '单文件大小限制（字节，0=默认10MB）', value: '0', type: 'number' });
       if (maxFileSize === null) return;
-      const maxStorage = prompt('总存储限制（字节，0=默认2GB）：', '0');
+      const maxStorage = await showInputModal({ title: '上传限制', label: '总存储限制（字节，0=默认2GB）', value: '0', type: 'number' });
       if (maxStorage === null) return;
       try {
         await apiCall('PUT', `/users/${id}/upload-limits`, { max_file_size: parseInt(maxFileSize) || 0, max_storage: parseInt(maxStorage) || 0 });
@@ -1143,7 +1195,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       } catch (err) { showToast(err.message, 'error'); }
     }
     async function resetPassword(id) {
-      const pwd = prompt('新密码（至少 6 位）：');
+      const pwd = await showInputModal({ title: '重置密码', label: '新密码（至少 6 位）', type: 'password' });
       if (!pwd) return;
       try { await apiCall('POST', `/users/${id}/reset-password`, { new_password: pwd }); showToast('密码已重置', 'success'); } catch (err) { showToast(err.message, 'error'); }
     }
@@ -2368,7 +2420,13 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     async function editModConfig(modId) {
       try {
         const meta = await apiCall('GET', `/mods/${encodeURIComponent(modId)}/meta`);
-        const raw = prompt(`编辑 Mod "${modId}" 配置 JSON：`, JSON.stringify(meta.mod.config || {}, null, 2));
+        const raw = await showInputModal({
+          title: `编辑 Mod 配置：${modId}`,
+          label: '配置 JSON',
+          value: JSON.stringify(meta.mod.config || {}, null, 2),
+          multiline: true,
+          rows: 12
+        });
         if (raw === null) return;
         const parsed = JSON.parse(raw);
         await apiCall('PUT', `/mods/${encodeURIComponent(modId)}/config`, { config: parsed });

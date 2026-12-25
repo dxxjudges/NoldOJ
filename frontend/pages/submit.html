@@ -149,9 +149,13 @@
       renderTabs();
     }
 
-    function addTab() {
+    async function addTab() {
       const lang = document.getElementById('language').value || 'cpp';
-      const name = prompt('请输入文件名:', defaultFilename(lang).replace(/(\.\w+)$/, '_new$1'));
+      const name = await showInputModal({
+        title: '新建文件',
+        label: '请输入文件名',
+        value: defaultFilename(lang).replace(/(\.\w+)$/, '_new$1')
+      });
       if (!name) return;
       if (fileTabs.some(f => f.filename === name)) {
         showToast('文件名已存在', 'error');
@@ -172,8 +176,12 @@
       renderTabs();
     }
 
-    function renameTab(i) {
-      const name = prompt('请输入新文件名:', fileTabs[i].filename);
+    async function renameTab(i) {
+      const name = await showInputModal({
+        title: '重命名文件',
+        label: '请输入新文件名',
+        value: fileTabs[i].filename
+      });
       if (!name) return;
       if (fileTabs.some((f, idx) => idx !== i && f.filename === name)) {
         showToast('文件名已存在', 'error');

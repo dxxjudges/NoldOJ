@@ -93,10 +93,18 @@
     }
 
     async function editLang(id) {
-      const compile = prompt('编译命令（如无可留空）：');
+      const compile = await showInputModal({
+        title: '编辑语言',
+        label: '编译命令（如无可留空）',
+        placeholder: '例如 g++ -O2 -o "{exe}" "{src}"'
+      });
       if (compile === null) return;
-      const run = prompt('运行命令：');
-      if (!run) return;
+      const run = await showInputModal({
+        title: '编辑语言',
+        label: '运行命令',
+        placeholder: '例如 "{exe}"'
+      });
+      if (run === null || !run.trim()) return;
       try {
         await apiCall('PUT', `/languages/${id}`, { compile_cmd: compile, run_cmd: run });
         loadLanguages();

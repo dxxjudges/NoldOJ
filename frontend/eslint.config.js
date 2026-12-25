@@ -53,6 +53,7 @@ module.exports = [
         apiCall: false,
         escapeHtml: false,
         showToast: false,
+        showInputModal: false,
         getUser: false,
         setUser: false,
         getToken: false,
