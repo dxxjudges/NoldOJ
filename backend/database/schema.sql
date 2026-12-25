@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS personal_access_tokens (
   token_prefix TEXT NOT NULL,
   token_hash TEXT UNIQUE NOT NULL,
   scopes TEXT NOT NULL DEFAULT '[]',
+  resources TEXT NOT NULL DEFAULT '[]',
   expires_at TEXT DEFAULT NULL,
   last_used_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now')),

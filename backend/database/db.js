@@ -439,6 +439,10 @@ async function initDB() {
   if (!rtCols.includes('token_prefix')) sqlDb.exec("ALTER TABLE refresh_tokens ADD COLUMN token_prefix TEXT DEFAULT ''");
   sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_refresh_tokens_prefix ON refresh_tokens(user_id, token_prefix)');
 
+  // 令牌权限细化：resources 为空数组表示不限制资源（兼容旧令牌）
+  const patCols = tableCols('personal_access_tokens');
+  if (!patCols.includes('resources')) sqlDb.exec("ALTER TABLE personal_access_tokens ADD COLUMN resources TEXT NOT NULL DEFAULT '[]'");
+
   if (!cols.includes('submit_lock_exempt')) sqlDb.exec("ALTER TABLE users ADD COLUMN submit_lock_exempt INTEGER DEFAULT 0");
   if (!cols.includes('email')) sqlDb.exec("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''");
   if (!cols.includes('email_verified')) sqlDb.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0");

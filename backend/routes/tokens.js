@@ -9,7 +9,9 @@ const {
   MAX_TOKENS_PER_USER,
   MAX_EXPIRES_DAYS,
   normalizeScopes,
+  normalizeResources,
   parseScopes,
+  parseResources,
   expiresAtFromDays
 } = require('../utils/personalTokens');
 
@@ -41,6 +43,7 @@ router.get('/', (req, res) => {
     name: row.name,
     prefix: row.token_prefix,
     scopes: parseScopes(row.scopes),
+    resources: parseResources(row.resources),
     expires_at: row.expires_at || null,
     permanent: !row.expires_at,
     last_used_at: row.last_used_at || null,
@@ -73,6 +76,15 @@ router.post('/', createLimit, (req, res) => {
     });
   }
 
+  const resources = normalizeResources(req.body?.resources);
+  if (!resources) {
+    return res.status(400).json({
+      code: 1,
+      reason: 'ERR_INVALID_ARGUMENT',
+      message: 'resources 只能包含合法资源名，或留空表示不限制。'
+    });
+  }
+
   if (repo.countByUser(req.user.id) >= MAX_TOKENS_PER_USER) {
     return res.status(400).json({
       code: 1,
@@ -82,7 +94,7 @@ router.post('/', createLimit, (req, res) => {
   }
 
   const expiresAt = expiresAtFromDays(days);
-  const created = repo.create(req.user.id, name, scopes, expiresAt);
+  const created = repo.create(req.user.id, name, scopes, expiresAt, resources);
   const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
   // 明文只在此处返回一次，禁止缓存
@@ -92,6 +104,7 @@ router.post('/', createLimit, (req, res) => {
     token: created.token,
     prefix: created.prefix,
     scopes,
+    resources,
     expires_at: expiresAt,
     permanent: !expiresAt,
     created_at: createdAt

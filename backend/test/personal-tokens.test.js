@@ -11,6 +11,8 @@ const {
   hashToken,
   verifyHash,
   normalizeScopes,
+  normalizeResources,
+  patResourceForPath,
   expiresAtFromDays,
   PAT_PREFIX
 } = require('../utils/personalTokens');
@@ -47,6 +49,30 @@ describe('私人令牌（工具层）', () => {
     assert.match(expiresAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     const ms = Date.parse(expiresAt.replace(' ', 'T') + 'Z');
     assert.ok(ms > Date.now() + 29 * 86400000);
+  });
+});
+
+describe('私人令牌（资源维度）', () => {
+  it('资源规范化：留空表示不限制，未知资源被拒绝', () => {
+    assert.deepEqual(normalizeResources(undefined), []);
+    assert.deepEqual(normalizeResources(['problems', 'PROBLEMS', 'mods']), ['problems', 'mods']);
+    assert.equal(normalizeResources(['problems', 'unknown']), null);
+    assert.equal(normalizeResources('problems'), null);
+  });
+
+  it('请求路径映射到资源，登录态自查接口不受资源限制', () => {
+    assert.equal(patResourceForPath('/api/v1/problems/12'), 'problems');
+    assert.equal(patResourceForPath('/api/v1/submissions'), 'submissions');
+    assert.equal(patResourceForPath('/api/v1/ide/run'), 'submissions');
+    assert.equal(patResourceForPath('/api/v1/virtual-contests/3'), 'contests');
+    assert.equal(patResourceForPath('/api/v1/groups/2'), 'users');
+    assert.equal(patResourceForPath('/api/v1/articles'), 'content');
+    assert.equal(patResourceForPath('/api/v1/uploads'), 'files');
+    assert.equal(patResourceForPath('/api/v1/messages'), 'discussions');
+    assert.equal(patResourceForPath('/api/v1/mods/hello/meta'), 'mods');
+    assert.equal(patResourceForPath('/api/v1/system/status'), 'system');
+    assert.equal(patResourceForPath('/api/v1/users/me'), null);
+    assert.equal(patResourceForPath('/api/v1/auth/tokeninfo'), null);
   });
 });
 

@@ -35,6 +35,8 @@ Authorization: Bearer noldoj_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | `write` | 其他非 GET 写操作（受限接口与 `/users/me*` 除外） |
 | `account` | `/users/me` 及其子路径的写操作（令牌管理除外） |
 
+- 资源范围（`resources`，可选）：留空表示**不限制**资源；指定后，请求必须落在对应模块，否则返回 403 `ERR_FORBIDDEN`。可用值：`problems`、`submissions`、`contests`、`exams`、`homeworks`、`users`、`content`、`files`、`discussions`、`notifications`、`mods`、`system`。登录态自查接口（`/auth/*`、`/users/me`）不受资源范围限制。
+
 - 以下凭证类接口**禁止 PAT 访问**，只能使用登录会话（JWT）：`/users/me/tokens*`、`/auth/change-password`、`/users/sudo-login`、`/users/:id/reset-password`。
 - 被封禁用户、已吊销或已过期的令牌都会被拒绝；修改密码、重置密码、封禁、强制登出、删除用户时，该用户全部 PAT 会同步吊销。
 - 携带 PAT 且不带 Cookie 的写请求不受 CSRF / Origin 校验限制。
@@ -182,6 +184,7 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
     "name": "CI deploy",
     "prefix": "noldoj_pat_AbCdEfGhIjKlM",
     "scopes": ["read", "submit"],
+    "resources": ["problems", "submissions"],
     "expires_at": "2027-01-01 00:00:00",
     "permanent": false,
     "expired": false,
@@ -677,6 +680,7 @@ PAT 调用需要 `account` scope。
       "name": "CI deploy",
       "prefix": "noldoj_pat_AbCdEfGhIjKlM",
       "scopes": ["read", "submit"],
+      "resources": ["problems", "submissions"],
       "expires_at": "2027-01-01 00:00:00",
       "permanent": false,
       "last_used_at": "2026-11-08 10:00:00",
@@ -697,7 +701,8 @@ PAT 调用需要 `account` scope。
 {
   "name": "CI deploy",
   "expires_in_days": 30,
-  "scopes": ["read", "submit"]
+  "scopes": ["read", "submit"],
+  "resources": ["problems", "submissions"]
 }
 ```
 
@@ -706,6 +711,7 @@ PAT 调用需要 `account` scope。
 | `name` | 是 | 令牌名称，≤50 字符，去除前后空白后不能为空 |
 | `expires_in_days` | 否 | 有效天数，整数 `0`~`3650`；`0`=永久；缺省为 `30` |
 | `scopes` | 是 | 至少一个合法值：`read` / `submit` / `write` / `account`；出现未知值或为空返回 400 |
+| `resources` | 否 | 资源白名单；缺省或空数组表示不限制，出现未知资源名返回 400 |
 
 **成功响应 (201)**（`Cache-Control: no-store`；明文 `token` 只在本次返回，请立即保存）：
 
