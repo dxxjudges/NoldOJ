@@ -1,18 +1,18 @@
 // repositories/personalTokens.js —— 私人访问令牌数据访问层
 const db = require('../database/db');
-const { generateToken, scopesToJson } = require('../utils/personalTokens');
+const { generateToken, scopesToJson, resourcesToJson } = require('../utils/personalTokens');
 
-function create(userId, name, scopes, expiresAt) {
+function create(userId, name, scopes, expiresAt, resources = []) {
   const { token, prefix, hash } = generateToken();
   const info = db.prepare(
-    'INSERT INTO personal_access_tokens (user_id, name, token_prefix, token_hash, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(userId, name, prefix, hash, scopesToJson(scopes), expiresAt);
+    'INSERT INTO personal_access_tokens (user_id, name, token_prefix, token_hash, scopes, resources, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(userId, name, prefix, hash, scopesToJson(scopes), resourcesToJson(resources), expiresAt);
   return { id: info.lastInsertRowid, token, prefix };
 }
 
 function listByUser(userId) {
   return db.prepare(
-    'SELECT id, name, token_prefix, scopes, expires_at, last_used_at, created_at FROM personal_access_tokens WHERE user_id = ? ORDER BY id DESC'
+    'SELECT id, name, token_prefix, scopes, resources, expires_at, last_used_at, created_at FROM personal_access_tokens WHERE user_id = ? ORDER BY id DESC'
   ).all(userId);
 }
 
@@ -23,7 +23,7 @@ function countByUser(userId) {
 // 同一前缀可能命中多行（前缀只覆盖部分随机位），调用方需逐行比对摘要
 function findByPrefix(prefix) {
   return db.prepare(
-    'SELECT id, user_id, token_hash, name, token_prefix, scopes, expires_at, last_used_at, created_at FROM personal_access_tokens WHERE token_prefix = ?'
+    'SELECT id, user_id, token_hash, name, token_prefix, scopes, resources, expires_at, last_used_at, created_at FROM personal_access_tokens WHERE token_prefix = ?'
   ).all(prefix);
 }
 

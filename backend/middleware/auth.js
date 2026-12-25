@@ -4,7 +4,7 @@ const db = require('../database/db');
 const { ROLE_HIERARCHY } = require('../utils/roles');
 const { attachUserAccess, hasPermission, hasAnyPermission, getUserPriority, PRESET_DEFINITIONS } = require('../utils/permissions');
 const patRepo = require('../repositories/personalTokens');
-const { isPatToken, verifyHash, parseScopes, PAT_PREFIX_LEN } = require('../utils/personalTokens');
+const { isPatToken, verifyHash, parseScopes, parseResources, patResourceForPath, PAT_PREFIX_LEN } = require('../utils/personalTokens');
 
 // JWT / 私人令牌统一鉴权中间件
 
@@ -69,16 +69,19 @@ function resolvePat(token) {
     patRepo.touchLastUsed(row.id); // 内部按 60 秒节流，避免每请求同步写库
     attachUserAccess(user);
     const scopes = parseScopes(row.scopes);
+    const resources = parseResources(row.resources);
     return {
       user,
       authType: 'pat',
       scopes,
+      resources,
       tokenId: row.id,
       patToken: {
         id: row.id,
         name: row.name,
         prefix: row.token_prefix,
         scopes,
+        resources,
         expires_at: row.expires_at || null,
         permanent: !row.expires_at,
         last_used_at: row.last_used_at || null,
@@ -141,6 +144,16 @@ function denyPat(req, res, auth) {
     });
     return true;
   }
+  // 资源维度细化：令牌配置了资源白名单时，请求必须落在白名单内
+  const resource = patResourceForPath(requestPath(req));
+  if (resource && Array.isArray(auth.resources) && auth.resources.length > 0 && !auth.resources.includes(resource)) {
+    res.status(403).json({
+      code: 6,
+      reason: 'ERR_FORBIDDEN',
+      message: `Token not allowed for resource: ${resource}.`
+    });
+    return true;
+  }
   return false;
 }
 
@@ -160,6 +173,7 @@ function requireAuth(req, res, next) {
   req.user = auth.user;
   req.authType = auth.authType;
   req.patScopes = auth.scopes;
+  req.patResources = auth.resources || [];
   req.patToken = auth.patToken || null;
   next();
 }
@@ -176,10 +190,14 @@ function optionalAuth(req, res, next) {
     // PAT 在公开/可选鉴权路由上权限不足时退化为匿名，而不是报错
     if (auth.authType === 'pat') {
       const needed = requiredPatScope(req);
-      if (needed === 'forbidden' || (needed && !auth.scopes.includes(needed))) {
+      const resource = patResourceForPath(requestPath(req));
+      const resourceDenied = resource && Array.isArray(auth.resources)
+        && auth.resources.length > 0 && !auth.resources.includes(resource);
+      if (needed === 'forbidden' || (needed && !auth.scopes.includes(needed)) || resourceDenied) {
         req.user = null;
         req.authType = null;
         req.patScopes = null;
+        req.patResources = [];
         req.patToken = null;
         return next();
       }
@@ -187,11 +205,13 @@ function optionalAuth(req, res, next) {
     req.user = auth.user;
     req.authType = auth.authType;
     req.patScopes = auth.scopes;
+    req.patResources = auth.resources || [];
     req.patToken = auth.patToken || null;
   } catch {
     req.user = null;
     req.authType = null;
     req.patScopes = null;
+    req.patResources = [];
     req.patToken = null;
   }
   next();
