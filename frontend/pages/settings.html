@@ -164,6 +164,24 @@
                   <label class="flex items-start gap-2"><input type="checkbox" name="scope" value="account" class="mt-1"><span><b>账户设置</b><span class="text-xs text-gray-400 dark:text-gray-500">（修改个人资料；令牌/邮箱管理仅限登录会话）</span></span></label>
                 </div>
               </div>
+              <div>
+                <span class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">资源范围（可选）</span>
+                <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">不勾选表示不限制资源；勾选后该令牌只能访问所选模块。</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="problems" class="mt-0.5"><span>题目与题库</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="submissions" class="mt-0.5"><span>提交与 IDE</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="contests" class="mt-0.5"><span>比赛</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="exams" class="mt-0.5"><span>试卷与考试</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="homeworks" class="mt-0.5"><span>作业</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="users" class="mt-0.5"><span>用户与权限</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="content" class="mt-0.5"><span>文章公告等</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="files" class="mt-0.5"><span>文件上传</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="discussions" class="mt-0.5"><span>讨论与私信</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="notifications" class="mt-0.5"><span>通知中心</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="mods" class="mt-0.5"><span>模组与商店</span></label>
+                  <label class="flex items-center gap-2"><input type="checkbox" name="resource" value="system" class="mt-0.5"><span>系统设置</span></label>
+                </div>
+              </div>
               <div class="flex justify-end">
                 <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-xl hover:bg-indigo-700">创建令牌</button>
               </div>
@@ -351,6 +369,11 @@
 
     // ── 访问令牌（PAT） ──
     const SCOPE_LABELS = { read: '读取', submit: '提交', write: '修改', account: '账户' };
+    const RESOURCE_LABELS = {
+      problems: '题目', submissions: '提交', contests: '比赛', exams: '试卷', homeworks: '作业',
+      users: '用户', content: '内容', files: '文件', discussions: '讨论',
+      notifications: '通知', mods: '模组', system: '系统'
+    };
 
     function parseUtc(value) {
       if (!value) return null;
@@ -383,6 +406,11 @@
       ).join(' ');
     }
 
+    function resourceText(resources) {
+      if (!resources || resources.length === 0) return '资源：不限';
+      return '资源：' + resources.map(r => RESOURCE_LABELS[r] || r).join('、');
+    }
+
     async function loadTokens() {
       const box = document.getElementById('tokenList');
       try {
@@ -402,6 +430,7 @@
                 </div>
                 <div class="mt-1 text-xs text-gray-400 dark:text-gray-500 font-mono break-all">${escapeHtml(t.prefix)}…</div>
                 <div class="mt-2 flex flex-wrap gap-1">${scopeBadges(t.scopes)}</div>
+                <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">${escapeHtml(resourceText(t.resources))}</div>
                 <div class="mt-2 text-xs text-gray-400 dark:text-gray-500">
                   创建于 ${escapeHtml(formatTime(t.created_at))} ｜ 最后使用 ${escapeHtml(formatTime(t.last_used_at))}
                 </div>
@@ -449,9 +478,10 @@
         showToast('请至少选择一项权限', 'error');
         return false;
       }
+      const resources = Array.from(document.querySelectorAll('input[name="resource"]:checked')).map(i => i.value);
 
       try {
-        const data = await apiCall('POST', '/users/me/tokens', { name, expires_in_days: days, scopes });
+        const data = await apiCall('POST', '/users/me/tokens', { name, expires_in_days: days, scopes, resources });
         document.getElementById('createdToken').value = data.token;
         document.getElementById('createdBox').classList.remove('hidden');
         document.getElementById('createForm').reset();
