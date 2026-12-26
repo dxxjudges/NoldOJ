@@ -226,6 +226,19 @@
 
 ## 环境要求
 
+### 部署规格（最低 / 推荐）
+
+| 项目 | 最低 | 推荐 | 说明 |
+|------|------|------|------|
+| **CPU** | 1 核 | 2 核及以上 | 判题并发默认 `(CPU 核数 + 1) / 2`，可用 `NoldOJ_JUDGE_THREADS` 覆盖；核数越多可同时评测的提交越多 |
+| **内存** | 2 GB | 4 GB 及以上 | Node 服务、SQLite 与判题子进程共享内存，并发判题与大数据测试点会显著抬高占用 |
+| **磁盘** | 2 GB 可用 | 10 GB 及以上 | Windows 一键安装包约 445 MB，另需 `node_modules`、数据库、测试数据与提交记录空间 |
+| **端口** | — | 3000/TCP | 默认监听 3000（环境变量 `PORT` 可覆盖）；使用反向代理 / Cloudflare Tunnel 时只需本机可达 |
+| **网络** | — | 可访问 GitHub 或 GitCode | 首次初始化需拉取代码并 `npm install`；国内可用 GitCode 镜像，npm 可配 `NPM_REGISTRY` 加速 |
+| **浏览器** | — | 近两年的 Chrome / Edge / Firefox / Safari | 前端依赖 WebSocket、ES2020 与现代 CSS，过旧浏览器可能出现页面异常 |
+
+### 依赖版本
+
 | 依赖 | 版本要求 | 用途 |
 |------|---------|------|
 | **操作系统** | Windows 10+（x64/ARM64）/ Linux（x64/ARM64 glibc）/ Android 7+（Termux ARM64） | 跨平台运行环境（内置 `dxx-judge-kernel` 预编译二进制） |
@@ -236,6 +249,14 @@
 | **Git** | 任意版本 | 源码安装及运行 `update.bat` / `update.sh` 升级 |
 | **Cloudflared** | 最新版 | Cloudflare Tunnel 公网穿透（可选；仅局域网使用无需安装） |
 | **Ollama** | 任意版本 | AI 代码安全审查 / 提示 / 测试数据生成（可选，默认 `qwen3:1.7b`） |
+
+### 部署说明
+
+- **无需外部数据库**：Node.js 24 内置 `node:sqlite`，数据默认位于 `backend/data/NoldOJ.db`，迁移/备份只需复制 `backend/data/`。
+- **系统时间需准确**：JWT 过期、比赛/试卷计时、验证码与两步验证均以服务端时间为准，建议开启系统时间同步。
+- **权限要求**：Windows 一键安装包需要管理员权限（写入系统 `PATH` 与安装目录）；Linux / Android Termux 以普通用户运行即可，如需 80/443 等特权端口请用反向代理转发，不建议长期以 root 运行。
+- **离线部署**：需预先准备 Node.js 运行时、`backend/node_modules`（或内网 npm 镜像），并确保对应平台的 `dxx-judge-kernel` 预编译内核存在，否则判题会 fail-closed 拒绝执行。
+- **沙箱兼容性**：Linux 在禁用非特权 userns 的环境（如 Ubuntu 24.04）可设 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 安全降级；Windows 缺少沙箱内核时默认拒绝判题，仅本地开发可显式设 `NoldOJ_ALLOW_NO_SANDBOX=1`。
 
 ## 快速开始
 
@@ -322,7 +343,7 @@ update.bat
 | 模组问题 | GitHub Issues | 第三方源模组请联系源提供方 |
 | 安全漏洞 | dxxtest@outlook.com（标题加 [SECURITY]） | 请勿开公开 Issue，见 SECURITY.md |
 
-本项目为单人维护的开源项目，我通常会在 1–3 个工作日内首次回应，但不承诺具体的修复或实现时间。
+本项目为单人维护的开源项目，我通常会在 7个工作日内首次回应，但不承诺具体的修复或实现时间。
 
 一般性使用问题请先查阅文档与已有 Issue，多数常见问题已有答案。
 
