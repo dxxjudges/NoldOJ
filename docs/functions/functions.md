@@ -2,7 +2,7 @@
 
 本文档按模块完整梳理 **NoldOJ v3.0.0** 当前已实现的全部功能能力、页面入口与技术特性，覆盖评测内核（多语言自动检测、编译选项白名单、批量重判）、题库与侧边 IDE、比赛（ACM/OI 赛制与渐进放题）/试卷/作业/题单、社区互动（含评论点赞与全站检索）、AI 能力、细粒度权限、内置 Mod 生态及跨平台部署运维（自动备份）。
 
-> 官网：https://nold.dxxj.de5.net/ ｜ 支持中心：https://nold.dxxj.de5.net/support.html ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitHub：https://github.com/dxxjudges/NoldOJ ｜ Gitee 镜像：https://gitee.com/dxx114514/NoldOJ
+> 官网：https://nold.dxxj.de5.net/ ｜ 支持中心：https://nold.dxxj.de5.net/support.html ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitHub：https://github.com/dxxjudges/NoldOJ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ
 
 ---
 
@@ -246,9 +246,10 @@
 - **Windows 一键安装包**：提供 `OJDependenciesSetup.exe`（内置 NoldOJ 本体、Node.js、MinGW64 及可选依赖），官网与支持中心内置多镜像站延迟测速自动选优。
 - **一键初始化脚本（`init.bat` / `init.sh`）**：提供跨平台初始化引导脚本，支持依赖自动安装、镜像源覆盖、更新前暂存本地改动并预检 `node:sqlite`。
 - **三平台启动脚本**：Windows `start.bat`（支持目录自动迁移与日志归档）、Linux / Android Termux `start.sh`（自动授权内核二进制可执行权限）。
-- **独立更新脚本与 Gitee 镜像支持**：更新流程与启动彻底解耦，提供 `update.bat` 与 `update.sh`：
-  - 支持 `--gitee` / `--github` / `--set-gitee` / `--set-github` 参数及 `NOLDOJ_UPDATE_SOURCE`、`NOLDOJ_GITEE_URL` 环境变量
-  - 默认拉取 GitHub 失败且工作区干净时自动回退至 Gitee 镜像（`https://gitee.com/dxx114514/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
+- **独立更新脚本与 GitCode 镜像支持**：更新流程与启动彻底解耦，提供 `update.bat` 与 `update.sh`：
+  - 支持 `--gitcode` / `--github` / `--set-gitcode` / `--set-github` 参数及 `NOLDOJ_UPDATE_SOURCE`、`NOLDOJ_GITCODE_URL` 环境变量（`--gitee` / `--set-gitee` 保留为兼容别名，实际同样使用 GitCode 镜像）
+  - 默认拉取 GitHub 失败且工作区干净时自动回退至 GitCode 镜像（`https://gitcode.com/dxxjudges/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
+  - 若 `origin` 仍指向旧 Gitee 镜像（`gitee.com/dxx114514/NoldOJ`），更新脚本会自动将其切换为 GitCode，GitHub 与自定义源不受影响
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
 - **登录设备与会话管理（`/pages/settings.html`）**：列出账号全部有效会话（IP、User-Agent、登录/最近活跃时间），支持单设备下线与一键下线其它设备；下线当前设备立即失效已签发 access token。
 - **个人数据导出与自助注销（`/pages/settings.html`）**：一键导出个人资料、提交、文章、讨论、收藏与成就 JSON（剔除密码/令牌摘要/TOTP 密钥）；自助注销需密码确认（启用 2FA 时另需动态码），禁止超管与最后一名管理员注销，注销为永久级联删除。

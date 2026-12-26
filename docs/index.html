@@ -266,7 +266,7 @@
       <a class="btn btn-ghost" href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitHub 仓库
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
       </a>
-      <a class="btn btn-ghost" href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener">Gitee 镜像
+      <a class="btn btn-ghost" href="https://gitcode.com/dxxjudges/NoldOJ" target="_blank" rel="noopener">GitCode 镜像
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
       </a>
       <a class="btn btn-ghost" href="functions/index.html">全量功能列表
@@ -444,7 +444,7 @@
           <li>Windows（x64 / ARM64）：<code>start.bat</code> + <code>update.bat</code></li>
           <li>Linux（x64 / ARM64 glibc）：<code>./start.sh</code> + <code>./update.sh</code></li>
           <li>Android Termux（ARM64）：开箱自动适配沙箱降级</li>
-          <li>启动脚本与更新脚本彻底分离，<code>--gitee</code> 支持 Gitee 镜像更新与失败自动回退</li>
+          <li>启动脚本与更新脚本彻底分离，<code>--gitcode</code> 支持 GitCode 镜像更新与失败自动回退，旧 Gitee 源自动迁移</li>
         </ul>
       </div>
     </div>
@@ -536,10 +536,10 @@
         <div class="bar"><i></i><i></i><i></i></div>
         <pre><code># 1. 克隆仓库（GitHub 主库或 Gitee 国内镜像）并安装依赖（自动安装 dxx-judge-kernel 沙箱内核）
 git clone https://github.com/dxxjudges/NoldOJ.git
-# 国内镜像：git clone https://gitee.com/dxx114514/NoldOJ.git
+# 国内镜像：git clone https://gitcode.com/dxxjudges/NoldOJ.git
 cd NoldOJ/backend && npm install && cd ..
 
-# 2a. Windows 启动 / 独立更新（支持 --gitee 指定 Gitee 镜像）
+# 2a. Windows 启动 / 独立更新（支持 --gitcode 指定 GitCode 镜像）
 start.bat
 update.bat          # 或 update.bat --gitee
 
@@ -620,7 +620,7 @@ pkg install nodejs clang python git
       </details>
       <details>
         <summary>如何更新 NoldOJ？</summary>
-        <p>v3.0.0 起更新脚本已独立，启动脚本不再自动拉取代码。请先停止服务，然后运行 <code>update.bat</code>（Windows）或 <code>./update.sh</code>（Linux / Android Termux）；国内网络可直接加 <code>--gitee</code> 从 Gitee 镜像拉取（GitHub 失败时也会自动回退 Gitee）。</p>
+        <p>v3.0.0 起更新脚本已独立，启动脚本不再自动拉取代码。请先停止服务，然后运行 <code>update.bat</code>（Windows）或 <code>./update.sh</code>（Linux / Android Termux）；国内网络可直接加 <code>--gitcode</code> 从 GitCode 镜像拉取（GitHub 失败时也会自动回退 GitCode，旧 Gitee 源会自动迁移）。</p>
       </details>
       <details>
         <summary>如何开发或安装扩展 Mod？</summary>
@@ -655,7 +655,7 @@ pkg install nodejs clang python git
       <a href="functions/index.html" style="color: var(--accent-2);">全量功能列表</a>
       <a href="api/index.html" style="color: var(--accent-2);">API 文档</a>
       <a href="https://github.com/dxxjudges/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">GitHub</a>
-      <a href="https://gitee.com/dxx114514/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">Gitee 镜像</a>
+      <a href="https://gitcode.com/dxxjudges/NoldOJ" target="_blank" rel="noopener" style="color: var(--accent-2);">GitCode 镜像</a>
       <a href="https://github.com/dxxjudges/noldoj-mod" target="_blank" rel="noopener" style="color: var(--accent-2);">Mod 开发工具</a>
       <a href="https://github.com/dxxjudges/noldoj-mod-store" target="_blank" rel="noopener" style="color: var(--accent-2);">模组商店源</a>
       <a href="https://github.com/dxxjudges/NoldOJ/releases" target="_blank" rel="noopener" style="color: var(--accent-2);">下载</a>

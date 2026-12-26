@@ -27,7 +27,7 @@ cd NoldOJ\backend
 npm ci
 ```
 
-Gitee 镜像：https://gitee.com/dxx114514/NoldOJ
+GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ
 
 > `start.bat` 首次启动时若检测到依赖缺失会自动执行 `npm install`，手动开发环境建议直接用 `npm ci` 锁定版本。
 
