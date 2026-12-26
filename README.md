@@ -15,6 +15,8 @@
 
 官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ ｜ CLI 客户端：https://nojc.dxxj.de5.net ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
 
+> **镜像源迁移通知**：原 Gitee 镜像（`https://gitee.com/dxx114514/NoldOJ`）已迁移至 GitCode（`https://gitcode.com/dxxjudges/NoldOJ`），旧 Gitee 地址不再更新。运行 `update.bat` / `update.sh` 时会自动把旧 Gitee `origin` 切换为 GitCode，GitHub 与自定义源不受影响。
+
 ## 功能特性
 
 ### 评测核心
