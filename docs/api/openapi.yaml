@@ -8728,3 +8728,181 @@ paths:
           schema: { type: integer }
       responses:
         '200': { description: '{ total, page, limit, users[] }' }
+
+  /users/me/sessions:
+    get:
+      tags: [用户管理]
+      summary: 登录设备/会话列表（登录）
+      responses:
+        '200': { description: '{ sessions[], current_session_id }' }
+
+  /users/me/sessions/{id}/revoke:
+    post:
+      tags: [用户管理]
+      summary: 下线指定会话；当前会话下线时立即失效 access token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ revoked, logged_out }' }
+        '404': { description: 会话不存在 }
+
+  /users/me/sessions/revoke-others:
+    post:
+      tags: [用户管理]
+      summary: 下线除当前设备外的全部会话
+      responses:
+        '200': { description: '{ revoked }' }
+        '400': { description: 无法识别当前会话 }
+
+  /users/me/export:
+    get:
+      tags: [用户管理]
+      summary: 导出本人数据（JSON 附件，登录）
+      responses:
+        '200': { description: 个人资料/提交/文章/讨论/收藏/成就等 JSON }
+
+  /users/me/delete:
+    post:
+      tags: [用户管理]
+      summary: 自助注销账号（永久删除，需密码；启用 2FA 时需动态码）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string }
+                code: { type: string }
+      responses:
+        '200': { description: '{ deleted: true }' }
+        '403': { description: 密码/动态码错误，或超管/最后管理员不允许注销 }
+
+  /system/alerts:
+    get:
+      tags: [系统状态]
+      summary: 监控告警列表（system.status）
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [open, resolved] }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 100 }
+      responses:
+        '200': { description: '{ alerts[], open_count, open_by_type[] }' }
+
+  /system/alerts/check:
+    post:
+      tags: [系统状态]
+      summary: 立即执行一次阈值巡检（system.settings）
+      responses:
+        '200': { description: '{ checked_at, thresholds, metrics, created_alerts[], resolved }' }
+
+  /system/alerts/{id}/resolve:
+    post:
+      tags: [系统状态]
+      summary: 人工标记告警恢复（system.settings）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ resolved: true }' }
+        '404': { description: 告警不存在 }
+
+  /webhooks:
+    get:
+      tags: [系统与扩展]
+      summary: Webhook 订阅列表与事件白名单（system.settings）
+      responses:
+        '200': { description: '{ webhooks[], events[] }' }
+    post:
+      tags: [系统与扩展]
+      summary: 新建 Webhook 订阅
+      responses:
+        '201': { description: 订阅详情（含签名密钥） }
+        '400': { description: URL 非法或未选择事件 }
+
+  /webhooks/{id}:
+    put:
+      tags: [系统与扩展]
+      summary: 修改订阅（URL/事件/密钥/启停）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 更新后的订阅 }
+        '404': { description: 订阅不存在 }
+    delete:
+      tags: [系统与扩展]
+      summary: 删除订阅
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ deleted: true }' }
+        '404': { description: 订阅不存在 }
+
+  /webhooks/{id}/test:
+    post:
+      tags: [系统与扩展]
+      summary: 测试投递一次
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ ok, status, attempts }' }
+
+  /webhooks/{id}/deliveries:
+    get:
+      tags: [系统与扩展]
+      summary: 最近 100 条投递记录
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ deliveries[] }' }
+
+  /quotas:
+    get:
+      tags: [系统与扩展]
+      summary: 配额分级配置与角色清单（user.manage_limits）
+      responses:
+        '200': { description: '{ tiers[], roles[] }' }
+
+  /quotas/{roleSlug}:
+    put:
+      tags: [系统与扩展]
+      summary: 新建/更新角色提交配额
+      parameters:
+        - in: path
+          name: roleSlug
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: 保存后的配额 }
+        '400': { description: 参数非法 }
+        '404': { description: 角色不存在 }
+    delete:
+      tags: [系统与扩展]
+      summary: 删除角色配额（恢复不限）
+      parameters:
+        - in: path
+          name: roleSlug
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: '{ deleted: true }' }
+        '404': { description: 配额不存在 }

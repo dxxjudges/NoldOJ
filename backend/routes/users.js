@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const usersRepo = require('../repositories/users');
+const authRepo = require('../repositories/auth');
 const config = require('../config/config');
 const { requireAuth, requirePermission, optionalAuth } = require('../middleware/auth');
 const { sanitizeLog, sanitizeText } = require('../utils/securityHelpers');
@@ -11,8 +12,9 @@ const { isValidRole, canManage } = require('../utils/roles');
 const { hasPermission, resolveUserAccess } = require('../utils/permissions');
 const permRepo = require('../repositories/permissions');
 const { buildUpdates } = require('../utils/db');
-const { generateAccessToken } = require('../utils/tokens');
+const { generateAccessToken, hashRefreshToken } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
+const { verifyTotp } = require('../utils/totp');
 const { createRateLimit } = require('../middleware/ratelimit');
 const emailService = require('../services/email');
 const { generateCode, saveCode, verifyCode } = emailService;
@@ -121,6 +123,114 @@ router.get('/me/virtual-contests', requireAuth, (req, res) => {
 router.get('/me/ai-usage', requireAuth, (req, res) => {
   const quota = require('../services/aiQuota');
   res.json(quota.getUsage(req.user.id));
+});
+
+// ── 第 5 期第 23 项：登录设备 / 会话管理 ──
+
+// 从 refresh_token cookie 反查当前会话 id；无从判断（如仅 PAT 调用）时返回 null
+function resolveCurrentSessionId(req, userId) {
+  const raw = req.cookies?.refresh_token;
+  if (!raw) return null;
+  const incomingHash = hashRefreshToken(raw);
+  for (const t of authRepo.listRefreshTokenHashes(userId)) {
+    if (t.token_sha256 ? t.token_sha256 === incomingHash : bcrypt.compareSync(raw, t.token_hash)) return t.id;
+  }
+  return null;
+}
+
+router.get('/me/sessions', requireAuth, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const currentId = resolveCurrentSessionId(req, req.user.id);
+  const sessions = authRepo.listSessions(req.user.id).map(s => ({
+    ...s,
+    current: s.id === currentId
+  }));
+  res.json({ sessions, current_session_id: currentId });
+});
+
+// 吊销指定会话；吊销当前会话时同步递增会话版本并清除 cookie，立即退出登录
+router.post('/me/sessions/:id/revoke', requireAuth, (req, res) => {
+  const sessionId = parseInt(req.params.id, 10);
+  if (!Number.isInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '无效的会话编号。' });
+  }
+  const session = authRepo.getSession(req.user.id, sessionId);
+  if (!session) {
+    return sendNotFound(res, 'Session not found.');
+  }
+  const currentId = resolveCurrentSessionId(req, req.user.id);
+  authRepo.deleteSession(req.user.id, sessionId);
+  let loggedOut = false;
+  if (sessionId === currentId) {
+    // 当前会话被吊销：让已签发的 access token 立刻失效，避免最长 15 分钟的残留
+    authRepo.bumpTokenVersion(req.user.id);
+    res.clearCookie('refresh_token');
+    loggedOut = true;
+  }
+  res.json({ revoked: true, logged_out: loggedOut });
+});
+
+// 一键下线其它设备：保留当前会话，不动 token_version（否则会连自己一起踢出）
+router.post('/me/sessions/revoke-others', requireAuth, (req, res) => {
+  const currentId = resolveCurrentSessionId(req, req.user.id);
+  if (!currentId) {
+    return res.status(400).json({ code: 2, reason: 'ERR_INVALID_STATE', message: '无法识别当前会话，请重新登录后再试。' });
+  }
+  const revoked = authRepo.deleteOtherSessions(req.user.id, currentId);
+  res.json({ revoked });
+});
+
+// ── 第 5 期第 24 项：个人数据导出 ──
+router.get('/me/export', requireAuth, (req, res) => {
+  const me = usersRepo.get(req.user.id);
+  if (!me) {
+    return sendNotFound(res, 'User not found.');
+  }
+  const data = usersRepo.exportUserData(req.user.id);
+  const filename = `noldoj-export-${me.username}-${new Date().toISOString().slice(0, 10)}.json`;
+  res.set('Cache-Control', 'no-store');
+  res.set('Content-Disposition', `attachment; filename="${filename}"`);
+  res.type('application/json').send(JSON.stringify(data, null, 2));
+});
+
+// ── 第 5 期第 24 项：自助注销（永久删除账号及其关联数据）──
+// 安全约束：需登录会话（中间件已禁止 PAT）、密码校验，启用 2FA 时还需动态验证码；
+// su 账号与"最后一个管理员"不允许自助注销，避免站内失去管理入口。
+router.post('/me/delete', requireAuth, async (req, res) => {
+  const { password, code } = req.body || {};
+  const me = usersRepo.get(req.user.id);
+  if (!me) {
+    return sendNotFound(res, 'User not found.');
+  }
+  if (me.role === 'su') {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '超级管理员账号不能自助注销，请先移交超级管理员权限。' });
+  }
+  if (me.role === 'admin' && usersRepo.countAdmins() <= 1) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '不能注销最后一个管理员账号。' });
+  }
+  if (!password || !bcrypt.compareSync(String(password), me.password_hash)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '登录密码不正确，无法注销账号。' });
+  }
+  if (me.totp_enabled && !verifyTotp(me.totp_secret, String(code || '').replace(/\s+/g, ''))) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '请输入当前动态验证码以确认注销。' });
+  }
+
+  // 与管理员删除用户一致：先取文件清单，事务提交后再清磁盘（事务失败只留孤儿文件）
+  const uploadDir = path.join(__dirname, '../../data/uploads');
+  const files = usersRepo.listUserFiles(me.id);
+  usersRepo.deleteUserCascade(me);
+  for (const f of files) {
+    try {
+      const fp = path.resolve(uploadDir, path.basename(String(f.filename)));
+      if (fp.startsWith(uploadDir) && fs.existsSync(fp)) fs.unlinkSync(fp);
+    } catch {
+      // 磁盘清理尽力而为
+    }
+  }
+  audit(me, 'self-delete', me);
+  require('../services/webhooks').dispatch('user.deleted', { user_id: me.id, username: me.username, self: true });
+  res.clearCookie('refresh_token');
+  res.json({ deleted: true, message: '账号及关联数据已永久删除。' });
 });
 
 router.put('/me', requireAuth, (req, res) => {

@@ -2152,6 +2152,96 @@ GET  /api/v1/feed?page=1&limit=20             # 关注动态（登录）
 
 ---
 
+## 38. 登录设备与会话管理（任务 23）
+
+```
+GET  /api/v1/users/me/sessions                 # 有效会话列表（登录）
+POST /api/v1/users/me/sessions/:id/revoke      # 下线指定会话（登录）
+POST /api/v1/users/me/sessions/revoke-others   # 下线其它设备（登录）
+```
+
+- 会话来源为 `refresh_tokens`，签发时记录 IP 与 User-Agent，`last_seen_at` 在每次刷新/签到时更新。
+- 返回 `sessions[]`（`id`、`ip`、`user_agent`、`created_at`、`expires_at`、`last_seen_at`、`current`）与 `current_session_id`；当前会话通过 refresh_token Cookie 的 SHA-256 精确匹配。
+- 下线当前会话会同时递增 `token_version` 并清除 Cookie，已签发的 access token 立即失效（返回 `logged_out: true`）。
+- 下线其它设备只删除对方 refresh token（其 access token 最长 15 分钟后自然过期），不会把当前设备一并踢下线。
+
+前端：账号设置页「邮箱与密码」标签下的「登录设备」卡片。
+
+---
+
+## 39. 个人数据导出与自助注销（任务 24）
+
+```
+GET  /api/v1/users/me/export   # 导出本人数据（JSON 附件，登录）
+POST /api/v1/users/me/delete   # 永久注销账号（登录，禁止 PAT）
+```
+
+- 导出内容：个人资料、提交（含源码）、文章、讨论与回复、收藏、成就、PAT 元数据、上传文件清单；不包含密码哈希、令牌摘要与 TOTP 密钥。响应头 `Content-Disposition: attachment`。
+- 注销需提交 `{ password, code? }`：`password` 必填；启用两步验证时 `code` 必填。校验失败返回 `403 ERR_FORBIDDEN`。
+- 禁止注销：`su` 账号、站内最后一个管理员（`role=admin` 且 admin+su 仅剩 1 人）。
+- 注销为永久删除（级联清理与管理员删除用户一致），并对外投递 `user.deleted` Webhook 事件。PAT 调用一律 403。
+
+---
+
+## 40. 系统监控告警（任务 27）
+
+```
+GET  /api/v1/system/alerts?status=open|resolved&limit=100   # 告警列表（system.status）
+POST /api/v1/system/alerts/check                            # 立即巡检（system.settings）
+POST /api/v1/system/alerts/:id/resolve                      # 人工标记恢复（system.settings）
+```
+
+- 巡检指标：进程 RSS 占系统内存百分比、数据库所在磁盘剩余空间、判题队列积压数。
+- 阈值来自 `backend/config/monitor.txt`（`MEMORY_PERCENT` / `DISK_FREE_MIN_MB` / `JUDGE_QUEUE_MAX` / `INTERVAL_SECONDS` / `ENABLED`），文件缺失时使用内置缺省值（90% / 500MB / 100 / 60s）。
+- 越阈值写入 `system_alerts`（同一 `type` 同时最多一条 open 记录），向 admin/su 推送站内通知，并对外投递 `system.alert` Webhook 事件；指标恢复后自动标记 resolved。
+- 服务启动时自动启动周期巡检；`POST /alerts/check` 便于手动验证阈值。
+
+前端：`/pages/system.html`「监控告警」卡片（system.status 可见）。
+
+---
+
+## 41. Webhook 订阅（任务 29）
+
+```
+GET    /api/v1/webhooks                    # 订阅列表 + 事件白名单（system.settings）
+POST   /api/v1/webhooks                    # 新建订阅
+PUT    /api/v1/webhooks/:id                # 修改 URL/事件/密钥/启停
+DELETE /api/v1/webhooks/:id                # 删除订阅
+POST   /api/v1/webhooks/:id/test           # 测试投递
+GET    /api/v1/webhooks/:id/deliveries     # 最近 100 条投递记录
+```
+
+- 事件白名单：`submission.judged`、`user.registered`、`user.deleted`、`content.reported`、`system.alert`。
+- 投递方式：`POST` JSON（`{ event, timestamp, data }`），请求头 `X-NoldOJ-Event` 与 `X-NoldOJ-Signature: sha256=HMAC_SHA256(secret, body)`；超时 5s，失败重试 1 次。
+- 单条 payload 上限 64KB（超限替换为截断标记），每个订阅保留最近 100 条投递记录。
+- 考试提交不投递 `submission.judged`，避免经 Webhook 泄露试题提交信息。
+
+前端：`/pages/system.html`「Webhook 订阅」卡片。
+
+---
+
+## 42. 提交配额分级（任务 29）
+
+```
+GET    /api/v1/quotas              # 配额配置 + 角色清单（user.manage_limits）
+PUT    /api/v1/quotas/:roleSlug    # 新建/更新 { submit_max, submit_window_seconds, note }
+DELETE /api/v1/quotas/:roleSlug    # 删除配置（恢复不限）
+```
+
+- `submit_max=0` 或未配置该角色表示不限；`submit_window_seconds` 取值 10-86400。
+- 生效位置：`POST /submissions`（在全局 IP 限流之后按「用户当前生效角色 + 用户」计数），超限返回 `429 ERR_QUOTA_EXCEEDED` 并带 `Retry-After`。
+
+前端：`/pages/system.html`「提交配额分级」卡片。
+
+---
+
+## 43. 前端国际化与 PWA（任务 28 / 31）
+
+- i18n：`frontend/js/i18n.js` + `frontend/js/locales/{zh-CN,en-US}.json`；页面元素用 `data-i18n` / `data-i18n-placeholder` 标记，`i18n.setLanguage('en-US')` 切换并保存在 `localStorage`（键 `noldoj_lang`）。账号设置页提供语言下拉框。
+- PWA：`GET /manifest.webmanifest`（application/manifest+json）与 `GET /service-worker.js`（no-cache + `Service-Worker-Allowed: /`）。SW 仅缓存同源静态资源与首页导航结果，`/api/` 与 `/uploads/` 永不缓存；`api.js` 在 http/https 环境自动注册 SW。
+
+---
+
 ## 自定义计分脚本
 
 计分脚本用于自定义测试点组或整题的评分逻辑。
@@ -2262,6 +2352,7 @@ fi
 | 文章编辑 | `/pages/article-edit.html` | 发布/编辑文章 |
 | 关注动态 | `/pages/feed.html` | 被关注用户的文章与讨论聚合流、关注列表管理 |
 | 内容审核 | `/pages/moderation.html` | 举报队列与勘误队列（需内容管理权限） |
+| 系统运维 | `/pages/system.html` | 监控告警、Webhook 订阅、提交配额分级（需 system.status / system.settings / user.manage_limits） |
 | 个人资料 | `/pages/profile.html?id=X` | 签名、简介、偏好语言、隐私开关编辑、成就/看板/收藏入口 |
 | Rating 排行 | `/pages/rating.html` | Rating 排行榜 |
 | 私信 | `/pages/messages.html?user=用户名` | 会话列表、历史消息、实时收发（导航信封角标） |

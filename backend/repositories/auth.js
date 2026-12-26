@@ -32,7 +32,7 @@ function listActiveRefreshTokens(userId, prefix) {
 }
 
 function listRefreshTokenHashes(userId) {
-  return db.prepare('SELECT id, token_hash FROM refresh_tokens WHERE user_id = ?').all(userId);
+  return db.prepare('SELECT id, token_hash, token_sha256 FROM refresh_tokens WHERE user_id = ?').all(userId);
 }
 
 function deleteRefreshToken(id) {
@@ -79,7 +79,7 @@ function changePassword(userId, hash) {
 
 // 用户行与首个 refresh token 同生共死：插入中途失败不得留下无会话的半注册账号。
 // inviteCode 非空时在同一事务内原子消费一次；被并发抢完则整笔回滚（不建号）。
-function registerUser(username, hash, safeNickname, email, emailVerified, inviteCode) {
+function registerUser(username, hash, safeNickname, email, emailVerified, inviteCode, meta = {}) {
   let newId;
   let accessToken;
   let refreshToken;
@@ -96,7 +96,7 @@ function registerUser(username, hash, safeNickname, email, emailVerified, invite
     newId = db.findNextId('users');
     db.prepare('INSERT INTO users (id, username, password_hash, nickname, role, email, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)').run(newId, username, hash, safeNickname, 'user', email || '', emailVerified);
     accessToken = generateAccessToken(newId);
-    refreshToken = generateRefreshToken(newId);
+    refreshToken = generateRefreshToken(newId, meta);
     db.exec('COMMIT');
   } catch (err) {
     try { db.exec('ROLLBACK'); } catch { /* 回滚失败不掩盖原始错误（外层已 rethrow） */ }
@@ -111,6 +111,8 @@ function registerUser(username, hash, safeNickname, email, emailVerified, invite
 function rotateRefreshToken(userId, tokenId) {
   try {
     db.exec('BEGIN');
+    // 轮换继承设备元数据：同一设备刷新后"登录设备"记录不应丢失 IP/UA
+    const current = db.prepare('SELECT ip, user_agent FROM refresh_tokens WHERE id = ?').get(tokenId);
     const del = db.prepare('DELETE FROM refresh_tokens WHERE id = ?').run(tokenId);
     if (del.changes === 0) {
       db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(userId);
@@ -118,7 +120,7 @@ function rotateRefreshToken(userId, tokenId) {
       return { alreadyUsed: true };
     }
     const accessToken = generateAccessToken(userId);
-    const refreshToken = generateRefreshToken(userId);
+    const refreshToken = generateRefreshToken(userId, { ip: current?.ip, userAgent: current?.user_agent });
     db.exec('COMMIT');
     return { accessToken, refreshToken };
   } catch (e) {
@@ -163,11 +165,37 @@ function revokeAllSessions(userId) {
   db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(userId);
 }
 
+// ── 登录设备 / 会话管理（第 5 期第 23 项）──
+function listSessions(userId) {
+  return db.prepare(`
+    SELECT id, token_prefix, ip, user_agent,
+           COALESCE(NULLIF(last_seen_at, ''), created_at) AS last_seen_at,
+           created_at, expires_at
+    FROM refresh_tokens
+    WHERE user_id = ? AND expires_at > datetime('now')
+    ORDER BY id DESC
+  `).all(userId);
+}
+
+function getSession(userId, sessionId) {
+  return db.prepare('SELECT id, token_hash FROM refresh_tokens WHERE id = ? AND user_id = ?').get(sessionId, userId);
+}
+
+function deleteSession(userId, sessionId) {
+  return db.prepare('DELETE FROM refresh_tokens WHERE id = ? AND user_id = ?').run(sessionId, userId);
+}
+
+// 保留当前会话，仅吊销其它设备；当前会话的高频轮换不受影响
+function deleteOtherSessions(userId, keepId) {
+  return db.prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND id != ?').run(userId, keepId).changes;
+}
+
 module.exports = {
   getUserAuth, getUserForLogin, getUserById, getUserRefreshInfo,
   findUserByEmail, findUserByUsername,
   listActiveRefreshTokens, listRefreshTokenHashes, deleteRefreshToken, deleteRefreshTokensByUser,
   resetPassword, changePassword, registerUser, rotateRefreshToken,
   getTwoFactorInfo, setPendingTotpSecret, enableTotp, disableTotp, updateRecoveryCodes,
-  bumpTokenVersion, revokeAllSessions
+  bumpTokenVersion, revokeAllSessions,
+  listSessions, getSession, deleteSession, deleteOtherSessions
 };

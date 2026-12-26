@@ -50,6 +50,9 @@ async function main() {
   // 本地自动备份调度（VACUUM INTO + 上传目录 ZIP），配置见 config/backup.txt
   require('../services/backup').startScheduler();
 
+  // 第 5 期第 27 项：监控告警阈值巡检（配置见 config/monitor.txt，缺省内置阈值）
+  require('../services/monitor').startScheduler();
+
   // 语言矩阵首次自动检测（本机探针）：仅在从未检测过时执行，延迟且不阻塞启动
   require('../services/languageProbe').autoDetectOnStartup();
 
@@ -228,6 +231,19 @@ async function main() {
   });
   app.use(express.static(pagesRoot, { dotfiles: 'deny' }));
   app.get('/favicon.svg', (req, res) => res.sendFile(path.join(frontendRoot, 'favicon.svg')));
+
+  // 第 5 期第 31 项：PWA。manifest 与 Service Worker 必须从站点根路径提供，
+  // SW 需带 no-cache（升级后立即生效）与 Service-Worker-Allowed 头以控制全站作用域。
+  app.get('/manifest.webmanifest', (req, res) => {
+    res.type('application/manifest+json');
+    res.sendFile(path.join(frontendRoot, 'manifest.webmanifest'));
+  });
+  app.get('/service-worker.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.set('Service-Worker-Allowed', '/');
+    res.type('application/javascript');
+    res.sendFile(path.join(frontendRoot, 'service-worker.js'));
+  });
   // 操作日志中间件：记录 admin/su 用户的操作到 OJ_LOG_DIR/admin.log
   const { adminLogger } = require('../middleware/adminLogger');
   app.use(adminLogger);
@@ -294,6 +310,8 @@ async function main() {
   const judgeWorkerRoutes = require('../routes/judgeWorker');
   const reportRoutes = require('../routes/reports');
   const feedRoutes = require('../routes/feed');
+  const webhookRoutes = require('../routes/webhooks');
+  const quotaRoutes = require('../routes/quotas');
   const { router: modRoutes, createModFrontendMiddleware } = require('../routes/mods');
 
   // HTTP 响应字节流 Mixin 中间件（无 http:* mixin 时为 O(1) 零开销直通）
@@ -341,6 +359,8 @@ async function main() {
   app.use('/api/v1/judge-worker', judgeWorkerRoutes);
   app.use('/api/v1/reports', reportRoutes);
   app.use('/api/v1/feed', feedRoutes);
+  app.use('/api/v1/webhooks', webhookRoutes);
+  app.use('/api/v1/quotas', quotaRoutes);
   app.use('/api/v1/mods', modRoutes);
   app.use('/mods', createModFrontendMiddleware(injectNonce));
 
@@ -381,6 +401,8 @@ async function main() {
     ['/api/v1/judge-worker', '远端评测机协议'],
     ['/api/v1/reports', '内容举报'],
     ['/api/v1/feed', '关注动态'],
+    ['/api/v1/webhooks', 'Webhook 订阅'],
+    ['/api/v1/quotas', '配额分级'],
     ['/api/v1/mods', '内置 Mod 系统'],
   ];
   logInfo('ROUTER', `Registered ${routeList.length} route groups:`);

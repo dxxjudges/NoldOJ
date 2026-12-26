@@ -103,6 +103,24 @@ async function finalizeJudgeResult(submission, problem, prevStatus) {
       homeworkId: submission.homework_id || null
     });
 
+    // 第 5 期第 29 项：向订阅 Webhook 投递评测完成事件（异步，不阻塞判题后处理）
+    // 考试提交与站内数据隔离，不对外投递，避免经 Webhook 泄露试题提交信息
+    if (!problem.exam_id) {
+      try {
+        require('../webhooks').dispatch('submission.judged', {
+          submission_id: submissionId,
+          user_id: submission.user_id,
+          problem_id: submission.problem_id,
+          problem_title: problem.title,
+          language: submission.language,
+          status: updated.status,
+          score: updated.score
+        });
+      } catch (e) {
+        logWarn('JUDGE', `Webhook 事件投递失败 (submission ${submissionId}): ${e && e.message}`);
+      }
+    }
+
     // 作业编程题：回填本次作答得分（作业提交仍正常计入成就/通知/统计）
     if (submission.homework_id) {
       try {

@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>账号设置 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
+  <script src="/js/i18n.js"></script>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100">
   <div id="nav"></div>
@@ -51,6 +53,15 @@
           <div class="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-gray-100 dark:border-gray-700">
             <span class="text-xs text-gray-500 dark:text-gray-400">当前绑定邮箱：<strong id="sCurrentEmailProfile" class="text-gray-800 dark:text-gray-200">加载中...</strong></span>
             <button type="button" onclick="saveBasicProfile()" class="px-5 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700">保存昵称</button>
+          </div>
+          <!-- 第 5 期第 28 项：界面语言切换（本地保存） -->
+          <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
+            <label for="uiLanguageSelect" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" data-i18n="settings.language.title">界面语言</label>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-2" data-i18n="settings.language.hint">切换后仅影响当前浏览器的界面文案，保存在本地。</p>
+            <select id="uiLanguageSelect" onchange="changeUiLanguage(this.value)" class="w-full sm:w-56 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-900 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="zh-CN" data-i18n="settings.language.zh">简体中文</option>
+              <option value="en-US" data-i18n="settings.language.en">English</option>
+            </select>
           </div>
         </section>
 
@@ -177,6 +188,40 @@
 
             <div id="twofaDisabledBox">
               <button type="button" onclick="setupTwoFactor()" class="px-5 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700">启用两步验证</button>
+            </div>
+          </div>
+
+          <!-- 第 5 期第 23 项：登录设备 / 会话管理 -->
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white" data-i18n="sessions.title">登录设备</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1" data-i18n="sessions.hint">以下为当前账号的有效登录会话；可单独下线某台设备，或一键下线其它设备。</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="loadSessions()" class="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600" data-i18n="common.refresh">刷新</button>
+                <button type="button" onclick="revokeOtherSessions()" class="px-3 py-1.5 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 text-xs font-semibold rounded-lg hover:bg-red-100 dark:hover:bg-red-900/50" data-i18n="sessions.revoke_others">下线其它设备</button>
+              </div>
+            </div>
+            <div id="sessionsList" class="space-y-2 text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+          </div>
+
+          <!-- 第 5 期第 24 项：个人数据导出与自助注销 -->
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <div>
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white" data-i18n="account.title">账户数据</h2>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1" data-i18n="account.export_hint">导出个人资料、提交、文章、讨论、收藏与成就等数据（JSON，不含密码与令牌摘要）。</p>
+            </div>
+            <div>
+              <button type="button" onclick="exportMyData()" class="px-4 py-2 bg-gray-700 text-white text-sm font-semibold rounded-xl hover:bg-gray-800" data-i18n="account.export">导出我的数据</button>
+            </div>
+            <div class="pt-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
+              <p class="text-xs text-gray-500 dark:text-gray-400" data-i18n="account.delete_hint">注销将永久删除账号及其关联数据，且不可恢复。需要输入登录密码确认；启用两步验证时还需动态验证码。</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input id="deleteAccountPassword" type="password" autocomplete="current-password" placeholder="输入登录密码" data-i18n-placeholder="account.password_placeholder" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-red-500 outline-none dark:bg-gray-900 dark:text-white text-sm">
+                <input id="deleteAccountCode" type="text" inputmode="numeric" maxlength="6" placeholder="6 位动态验证码（启用 2FA 时必填）" data-i18n-placeholder="account.code_placeholder" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono focus:ring-2 focus:ring-red-500 outline-none dark:bg-gray-900 dark:text-white text-sm">
+              </div>
+              <button type="button" onclick="deleteMyAccount()" class="px-4 py-2 bg-red-600 text-white text-sm font-semibold rounded-xl hover:bg-red-700" data-i18n="account.delete_confirm">确认注销</button>
             </div>
           </div>
         </section>
@@ -330,7 +375,7 @@
         history.replaceState(null, '', '#' + target);
       }
       if (target === 'tokens') loadTokens();
-      if (target === 'security') { loadTwoFactorStatus(); loadAiUsage(); }
+      if (target === 'security') { loadTwoFactorStatus(); loadAiUsage(); loadSessions(); loadUiLanguage(); }
       if (target !== 'security') {
         const recoveryBox = document.getElementById('twofaRecoveryBox');
         if (recoveryBox) recoveryBox.classList.add('hidden');
@@ -367,6 +412,123 @@
         }).join('');
       } catch (err) {
         box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(err.message || '未知错误')}</p>`;
+      }
+    }
+
+    // 第 5 期第 28 项：界面语言（本地保存，刷新后保持）
+    function loadUiLanguage() {
+      const sel = document.getElementById('uiLanguageSelect');
+      if (sel && window.i18n) sel.value = i18n.getLanguage();
+    }
+    function changeUiLanguage(lang) {
+      if (window.i18n) i18n.setLanguage(lang).then(loadUiLanguage);
+    }
+
+    // 第 5 期第 23 项：登录设备列表
+    function formatUserAgent(ua) {
+      const s = String(ua || '');
+      if (!s) return '未知设备';
+      const m = s.match(/(Edg|Chrome|Firefox|Safari|OPR)\/([\d.]+)/);
+      const os = /Windows/.test(s) ? 'Windows'
+        : /Mac OS X/.test(s) ? 'macOS'
+          : /Android/.test(s) ? 'Android'
+            : /iPhone|iPad/.test(s) ? 'iOS'
+              : /Linux/.test(s) ? 'Linux' : '';
+      return [m ? `${m[1]} ${m[2] || ''}`.trim() : '浏览器', os].filter(Boolean).join(' · ');
+    }
+    async function loadSessions() {
+      const box = document.getElementById('sessionsList');
+      if (!box) return;
+      try {
+        const data = await apiCall('GET', '/users/me/sessions');
+        const rows = data.sessions || [];
+        if (rows.length === 0) {
+          box.innerHTML = '<p class="text-gray-400" data-i18n="sessions.empty">暂无其它登录会话。</p>';
+          return;
+        }
+        box.innerHTML = rows.map(s => `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-medium text-gray-800 dark:text-gray-200">${escapeHtml(formatUserAgent(s.user_agent))}</span>
+                ${s.current ? '<span class="px-2 py-0.5 text-xs rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">当前设备</span>' : ''}
+              </div>
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-1 break-all">
+                IP：${escapeHtml(s.ip || '未知')} · 最近活跃：${escapeHtml(formatTime(s.last_seen_at))}
+              </div>
+            </div>
+            <button type="button" onclick="revokeSession(${Number(s.id)})" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 whitespace-nowrap">下线</button>
+          </div>
+        `).join('');
+      } catch (e) {
+        box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(e.message || '未知错误')}</p>`;
+      }
+    }
+    async function revokeSession(id) {
+      try {
+        const data = await apiCall('POST', `/users/me/sessions/${id}/revoke`);
+        if (data.logged_out) {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('user');
+          showToast('当前设备已下线，请重新登录', 'success');
+          setTimeout(() => { window.location.href = '/pages/login.html'; }, 800);
+          return;
+        }
+        showToast('该设备已下线', 'success');
+        loadSessions();
+      } catch (e) {
+        showToast(e.message || '下线失败', 'error');
+      }
+    }
+    async function revokeOtherSessions() {
+      if (!window.confirm('确认下线除当前设备外的所有登录会话？')) return;
+      try {
+        const data = await apiCall('POST', '/users/me/sessions/revoke-others');
+        showToast(`已下线 ${data.revoked || 0} 个会话`, 'success');
+        loadSessions();
+      } catch (e) {
+        showToast(e.message || '操作失败', 'error');
+      }
+    }
+
+    // 第 5 期第 24 项：导出个人数据（需要 Authorization 头，故用 fetch 取 blob 下载）
+    async function exportMyData() {
+      try {
+        const token = getToken();
+        const res = await fetch(`${API_BASE}/users/me/export`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include'
+        });
+        if (!res.ok) throw new Error(`导出失败（HTTP ${res.status}）`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `noldoj-export-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('数据导出已开始下载', 'success');
+      } catch (e) {
+        showToast(e.message || '导出失败', 'error');
+      }
+    }
+
+    // 第 5 期第 24 项：自助注销（密码 + 可选 2FA 确认）
+    async function deleteMyAccount() {
+      const password = document.getElementById('deleteAccountPassword').value;
+      const code = document.getElementById('deleteAccountCode').value.trim();
+      if (!password) return showToast('请输入登录密码以确认注销', 'warning');
+      if (!window.confirm('确认注销账号？账号及关联数据将被永久删除，且不可恢复。')) return;
+      try {
+        await apiCall('POST', '/users/me/delete', { password, code });
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+        showToast('账号已注销', 'success');
+        setTimeout(() => { window.location.href = '/pages/login.html'; }, 800);
+      } catch (e) {
+        showToast(e.message || '注销失败', 'error');
       }
     }
 

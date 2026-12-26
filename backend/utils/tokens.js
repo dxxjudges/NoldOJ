@@ -2,6 +2,7 @@
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../database/db');
 const config = require('../config/config');
 
@@ -21,12 +22,31 @@ function generateAccessToken(userId, opts = {}) {
   return jwt.sign(payload, config.jwt.accessSecret, { expiresIn: config.jwt.accessExpiry, algorithm: 'HS256' });
 }
 
-function generateRefreshToken(userId) {
-  const token = jwt.sign({ userId }, config.jwt.refreshSecret, { expiresIn: config.jwt.refreshExpiry, algorithm: 'HS256' });
+// 元数据（IP / User-Agent）只用于"登录设备"展示，截断存储防止超长头写爆库表。
+function normalizeMeta(meta = {}) {
+  return {
+    ip: String(meta.ip || '').slice(0, 64),
+    userAgent: String(meta.userAgent || '').slice(0, 255)
+  };
+}
+
+// refresh token 的确定性摘要：bcrypt 会截断 72 字节以外的输入，同一用户同一秒签发的
+// 多个会话令牌前 72 字节相同，单靠 bcrypt 无法区分具体会话。SHA-256 用于精确匹配。
+function hashRefreshToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function generateRefreshToken(userId, meta = {}) {
+  // jti：同一用户同一秒内多次登录时 JWT 其余声明完全相同，加入随机标识确保每个会话令牌唯一，
+  // 否则列表/撤销时无法区分"当前会话"。
+  const token = jwt.sign({ userId, jti: crypto.randomBytes(9).toString('hex') }, config.jwt.refreshSecret, { expiresIn: config.jwt.refreshExpiry, algorithm: 'HS256' });
   const hash = bcrypt.hashSync(token, 10);
+  const sha256 = hashRefreshToken(token);
   const prefix = token.slice(0, 24);
   const expiresAt = new Date(Date.now() + config.jwt.refreshExpiryMs).toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
-  db.prepare('INSERT INTO refresh_tokens (user_id, token_hash, token_prefix, expires_at) VALUES (?, ?, ?, ?)').run(userId, hash, prefix, expiresAt);
+  const { ip, userAgent } = normalizeMeta(meta);
+  db.prepare(`INSERT INTO refresh_tokens (user_id, token_hash, token_sha256, token_prefix, ip, user_agent, last_seen_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`).run(userId, hash, sha256, prefix, ip, userAgent, expiresAt);
   return token;
 }
 
@@ -46,4 +66,4 @@ function verifyTwoFactorChallenge(token) {
   return payload;
 }
 
-module.exports = { generateAccessToken, generateRefreshToken, getTokenVersion, generateTwoFactorChallenge, verifyTwoFactorChallenge };
+module.exports = { generateAccessToken, generateRefreshToken, getTokenVersion, generateTwoFactorChallenge, verifyTwoFactorChallenge, hashRefreshToken };

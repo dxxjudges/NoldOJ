@@ -123,6 +123,12 @@
 - **独立编辑与右侧实时预览**：左侧配置作业基本信息、起止时间窗、及格分、可见性/公开/隐藏开关及逐题内容（选择、判断、填空、大题、关联题库编程题，可设单题最大提交次数），右侧实时预览完整作业说明与各题题干/选项（Markdown + KaTeX）。
 - **逐题提交与自动回填**：普通题逐题提交保存，编程题跳转提交后判题完成自动回填作业得分；支持教师待批改列表与逐题评语、作业排行榜、统计看板与 CSV 成绩导出。
 
+### 4.3 答题卡悬浮面板（试卷 / 比赛 / 作业通用，`frontend/js/answer-sheet.js`）
+- **题目完成情况示意**：右侧常驻「答题卡」以题号网格展示逐题状态——绿=已做/已通过、黄=评测中或待批改、红=已提交未通过、灰=未做；试卷页随选择/填空/大题输入与编程题评测状态实时刷新，作业页按提交次数与待批改状态着色，比赛页取本人（含组队）排行榜条目按 AC/未通过着色，未解锁题置灰不可点。
+- **一键跳转定位**：点击题号平滑滚动到对应题目卡片（试卷、作业）；比赛页跳转对应题目详情并保留 `contest_id` 上下文，未解锁题给出提示。
+- **剩余时间常显**：时间行展示限时剩余（以服务端 `attempt_started_at` 锚定，并与考试窗口 `end_time` 取较小值）、考试/作业截止倒计时或比赛「距开始 / 距结束」，未设时间限制显示「不限时」，临近截止按黄/红分级提示，活动结束后显示「已结束 / 已截止」。
+- **折叠与移动端适配**：面板可收起为「📋 答题卡 已做 x/n」胶囊，窄屏（<1280px）默认收起避免遮挡作答区；三页共用同一组件，面板样式类已纳入 Tailwind 构建扫描，深浅色主题同步。
+
 ---
 
 ## 5. 题单、学习工具与个人成长
@@ -244,6 +250,10 @@
   - 支持 `--gitee` / `--github` / `--set-gitee` / `--set-github` 参数及 `NOLDOJ_UPDATE_SOURCE`、`NOLDOJ_GITEE_URL` 环境变量
   - 默认拉取 GitHub 失败且工作区干净时自动回退至 Gitee 镜像（`https://gitee.com/dxx114514/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
+- **登录设备与会话管理（`/pages/settings.html`）**：列出账号全部有效会话（IP、User-Agent、登录/最近活跃时间），支持单设备下线与一键下线其它设备；下线当前设备立即失效已签发 access token。
+- **个人数据导出与自助注销（`/pages/settings.html`）**：一键导出个人资料、提交、文章、讨论、收藏与成就 JSON（剔除密码/令牌摘要/TOTP 密钥）；自助注销需密码确认（启用 2FA 时另需动态码），禁止超管与最后一名管理员注销，注销为永久级联删除。
+- **监控告警与系统运维（`/pages/system.html`）**：按 `config/monitor.txt` 阈值周期巡检内存/磁盘/判题积压，越阈值写入 `system_alerts` 并通知管理员，恢复后自动关闭；同页管理 Webhook 订阅（HMAC-SHA256 签名、失败重试、投递历史）与按角色提交配额分级。
+- **前端国际化与 PWA**：`js/i18n.js` + `js/locales/{zh-CN,en-US}.json` 支持中英文界面切换（本地记忆）；提供 `manifest.webmanifest` 与 `service-worker.js`，首页与静态资源可离线打开，`/api/` 与 `/uploads/` 不缓存。
 - **数据库运维**：首次启动自动建库与老库自愈迁移；提供 `scripts/migrate-sqlite.js` 停服备份与 `PRAGMA integrity_check` 一致性校验脚本；初始 `admin` 口令首次启动随机生成并仅记录一次（测试环境支持 `NoldOJ_INIT_ADMIN_PASSWORD`）。
 - **自动备份（`/api/v1/backup`，管理面板「自动备份」）**：`VACUUM INTO` 生成数据库一致快照并将上传目录打包为 ZIP，支持按间隔小时数定时执行、按保留份数轮转清理、一键立即备份与删除指定备份；策略写入 `config/backup.txt`，全程零外部依赖，备份任务互斥防并发。
 - **界面体验与文档体系**：分类折叠顶栏菜单（训练 / 竞赛测评 / 社区数据 / 站务管理 / 扩展模组 / 个人菜单，移动端自动切换分组手风琴）、全站黑夜模式（一键切换、自动记忆、CodeMirror/KaTeX 联动适配）、全部 6 个独立编辑页（题目 / 比赛 / 作业 / 题单 / 公告 / 文章）与个人中心编辑态右侧预览独立滚动条、合规页面（隐私政策、服务条款与 EULA 最终用户许可协议）、Markdown 交互式语法演示页（`/pages/markdown-demo.html`）、交互式官网、支持中心、OpenAPI 3.0 规范与自动渲染文档站。
@@ -253,7 +263,7 @@
 
 ---
 
-## 附录 A：核心前端页面一览（共 65 页）
+## 附录 A：核心前端页面一览（共 66 页）
 
 | 分类 | 页面路径 | 功能说明 |
 | --- | --- | --- |
@@ -263,9 +273,9 @@
 | **试卷与作业** | `/pages/exams.html`、`exam.html`、`exam-edit.html`、`exam-grading.html`、`exam-leaderboard.html`、`homeworks.html`、`homework.html`、`homework-edit.html` | 试卷作答（含 AI 考后总结）/独立编辑（含 AI 独立设置）/批改/排行榜、作业列表/作答/独立编辑页（右侧实时预览） |
 | **题单与成长** | `/pages/problem-sets.html`、`problem-set.html`、`problem-set-edit.html`、`knowledge-graph.html`、`learning-paths.html`、`notebook.html`、`favorites.html`、`dashboard.html`、`rating.html`、`achievements.html`、`wordcloud.html`、`profile.html` | 题单浏览与独立编辑页（右侧实时预览）、知识点共现图谱与打标管理、学习路径编排与个人完成进度、错题本、收藏、个人看板、Rating 榜、成就、词云、个人主页（双栏编辑+右侧实时预览） |
 | **社区与内容** | `/pages/feed.html`、`articles.html`、`article.html`、`article-edit.html`、`discussion.html`、`discussion-edit.html`、`announcements.html`、`announcement.html`、`announcement-edit.html`、`messages.html`、`notifications.html`、`upload.html`、`markdown-demo.html` | 关注动态流（聚合被关注用户的文章与讨论、关注列表管理）、文章（含勘误与举报）/讨论（含举报）/公告浏览与独立编辑页（右侧实时预览）、私信、通知中心、图床上传（兼容页，入口已整合至设置中心）、Markdown 演示 |
-| **后台与运维** | `/pages/admin.html`、`moderation.html`、`languages.html`、`classes.html`、`status.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（分类折叠侧栏 + 统一“用户管理”表格卡片风格，覆盖题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/邀请码/Mod 与 Mixin/模组商店/自动备份/批量重判）、内容审核中心（举报队列与勘误队列）、语言管理（版本展示 + 本机工具链重检 + 评测机语言交集）、班级管理、系统状态、查重报告与对比 |
+| **后台与运维** | `/pages/admin.html`、`moderation.html`、`languages.html`、`classes.html`、`status.html`、`system.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（分类折叠侧栏 + 统一“用户管理”表格卡片风格，覆盖题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/邀请码/Mod 与 Mixin/模组商店/自动备份/批量重判）、内容审核中心（举报队列与勘误队列）、语言管理（版本展示 + 本机工具链重检 + 评测机语言交集）、班级管理、系统状态、系统运维（监控告警/Webhook/配额分级）、查重报告与对比 |
 
-## 附录 B：后端 API 模块一览（前缀 `/api/v1`，共 42 组挂载）
+## 附录 B：后端 API 模块一览（前缀 `/api/v1`，共 44 组挂载）
 
 | 路由前缀 | 职责 | 路由前缀 | 职责 |
 | --- | --- | --- | --- |
@@ -284,3 +294,4 @@
 | `/invite-codes` | 注册邀请码生成、启停、删除与注册开关 | `/backup` | 自动备份策略、立即备份、备份列表与删除 |
 | `/knowledge-points` | 知识点 CRUD、题目打标、同题共现图谱 | `/learning-paths` | 学习路径 CRUD、有序题目编排、个人完成进度 |
 | `/reports` | 内容举报提交、审核队列（附目标摘要与跳转）、通过/驳回与通知 | `/feed` | 关注/取关、关注与粉丝列表、关注动态聚合流 |
+| `/webhooks` | Webhook 订阅 CRUD、事件白名单、HMAC-SHA256 签名投递、测试投递与投递历史 | `/quotas` | 按角色配置提交配额（次数/窗口），超限 429 并带 Retry-After |

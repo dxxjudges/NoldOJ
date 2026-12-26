@@ -8,12 +8,13 @@ const { requireAuth } = require('../middleware/auth');
 const { createRateLimit } = require('../middleware/ratelimit');
 const { generateCode, sendVerificationEmail, sendPasswordResetEmail, saveCode, verifyCode } = require('../services/email');
 const { generateCaptcha, verifyCaptcha } = require('../services/captcha');
-const { generateAccessToken, generateRefreshToken, generateTwoFactorChallenge, verifyTwoFactorChallenge } = require('../utils/tokens');
+const { generateAccessToken, generateRefreshToken, generateTwoFactorChallenge, verifyTwoFactorChallenge, hashRefreshToken } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
 const { sanitizeText } = require('../utils/securityHelpers');
 const { resolveUserAccess } = require('../utils/permissions');
 const { generateSecret, buildOtpauthUrl, verifyTotp, generateRecoveryCodes, hashRecoveryCode, verifyRecoveryCode, countRecoveryCodes } = require('../utils/totp');
 const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
+const { dispatch: dispatchWebhook } = require('../services/webhooks');
 
 const { sendNotFound } = require('../utils/apiErrors');
 
@@ -69,6 +70,11 @@ function requireCaptcha(req, res, next) {
     }
   }
   next();
+}
+
+// 会话元数据：用于"登录设备"展示（IP / User-Agent）
+function sessionMeta(req) {
+  return { ip: req.ip, userAgent: req.headers['user-agent'] || '' };
 }
 
 // 设置 refresh_token httpOnly cookie（login/register/refresh 共用）
@@ -210,7 +216,7 @@ router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
     });
   }
   const accessToken = generateAccessToken(user.id, { amr: ['pwd'] });
-  const refreshToken = generateRefreshToken(user.id);
+  const refreshToken = generateRefreshToken(user.id, sessionMeta(req));
 
   setRefreshCookie(res, refreshToken);
 
@@ -279,7 +285,7 @@ router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha,
   const safeNickname = sanitizeText(nickname || username, 50) || username;
   let registered;
   try {
-    registered = authRepo.registerUser(username, hash, safeNickname, email || '', emailVerified, config.register.inviteRequired ? invite_code : null);
+    registered = authRepo.registerUser(username, hash, safeNickname, email || '', emailVerified, config.register.inviteRequired ? invite_code : null, sessionMeta(req));
   } catch (err) {
     if (err.code === 'ERR_INVITE_INVALID') {
       return res.status(400).json({ code: 1, reason: 'ERR_INVITE_INVALID', message: '邀请码无效、已禁用或已被用完。' });
@@ -294,6 +300,8 @@ router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha,
 
   const regAccess = resolveUserAccess({ id: newId, role: 'user', role_id: null });
   await ojEventBus.post(CORE_EVENTS.USER_AFTER_REGISTER, { userId: newId, username, nickname: safeNickname });
+  // 第 5 期第 29 项：注册事件对外投递（不阻塞注册响应）
+  dispatchWebhook('user.registered', { user_id: newId, username, nickname: safeNickname });
   res.status(201).json({
     access_token: accessToken,
     user: {
@@ -336,9 +344,11 @@ router.post('/refresh', refreshRateLimit, (req, res) => {
       }
     }
     const tokens = authRepo.listActiveRefreshTokens(payload.userId, refreshToken.slice(0, 24));
+    const incomingHash = hashRefreshToken(refreshToken);
     let validToken = null;
     for (const t of tokens) {
-      if (bcrypt.compareSync(refreshToken, t.token_hash)) {
+      // 新行用 SHA-256 精确匹配；老行（token_sha256 为空）回退 bcrypt
+      if (t.token_sha256 ? t.token_sha256 === incomingHash : bcrypt.compareSync(refreshToken, t.token_hash)) {
         validToken = t;
         break;
       }
@@ -366,8 +376,9 @@ router.post('/logout', (req, res) => {
       // 删除当前 refresh token，并递增会话版本：已签发的 access token（含已通过 2FA 的会话）
       // 立即失效，而不是再存活最长 15 分钟。
       const tokens = authRepo.listRefreshTokenHashes(payload.userId);
+      const incomingHash = hashRefreshToken(refreshToken);
       for (const t of tokens) {
-        if (bcrypt.compareSync(refreshToken, t.token_hash)) {
+        if (t.token_sha256 ? t.token_sha256 === incomingHash : bcrypt.compareSync(refreshToken, t.token_hash)) {
           authRepo.deleteRefreshToken(t.id);
           break;
         }
@@ -499,7 +510,7 @@ router.post('/2fa/verify', twoFactorVerifyRateLimit, async (req, res) => {
     authRepo.updateRecoveryCodes(user.id, remaining);
   }
   const accessToken = generateAccessToken(user.id, { amr: ['pwd', 'totp'] });
-  const refreshToken = generateRefreshToken(user.id);
+  const refreshToken = generateRefreshToken(user.id, sessionMeta(req));
   setRefreshCookie(res, refreshToken);
   await ojEventBus.post(CORE_EVENTS.USER_AFTER_LOGIN, { userId: user.id, username: user.username, role: user.role });
   res.json(buildLoginPayload(user, accessToken));

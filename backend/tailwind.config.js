@@ -7,6 +7,7 @@ module.exports = {
   content: [
     '../frontend/pages/**/*.html',
     '../frontend/js/api.js',
+    '../frontend/js/answer-sheet.js',
     '../frontend/js/admin.js',
     '../frontend/js/markdown.js',
     '../frontend/js/problem-ide.js',

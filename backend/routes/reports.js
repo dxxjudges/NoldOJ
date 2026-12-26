@@ -55,6 +55,13 @@ router.post('/', requireAuth, reportRateLimit, (req, res) => {
     return res.status(400).json({ code: 1, reason: 'ERR_DUPLICATE', message: '你已举报过该内容，请等待处理。' });
   }
   const result = communityRepo.insertReport(targetType, targetId, req.user.id, reason, detail);
+  // 第 5 期第 29 项：举报事件对外投递（便于外部审核系统对接）
+  require('../services/webhooks').dispatch('content.reported', {
+    report_id: Number(result.lastInsertRowid),
+    target_type: targetType,
+    target_id: targetId,
+    reason
+  });
   res.status(201).json({ id: Number(result.lastInsertRowid), status: 'pending', message: '举报已提交，感谢你的反馈。' });
 });
 
