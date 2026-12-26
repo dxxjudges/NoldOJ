@@ -13,7 +13,7 @@
 
 跨平台开源在线评测系统（支持 Windows / Linux / Android Termux），内置 CliJudge 沙箱核心、题目界面可拖拽分栏侧边 IDE、细粒度权限管理（4 套内置预设 + 自定义角色 + 单人覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、权限隔离的 GitHub / Gitee 内置模组商店，以及多语言代码评测、自定义计分脚本、比赛/试卷/作业、文章系统、Rating 与成就、AI 代码安全审查/提示/测试数据生成、私人令牌（PAT）、黑夜模式、SVG 图形验证码、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
 
-官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ Gitee 镜像：https://gitee.com/dxx114514/NoldOJ ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
+官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
 
 ## 功能特性
 
@@ -276,7 +276,7 @@ pkg install nodejs clang python git
 ./start.sh
 ```
 
-国内镜像：`git clone https://gitee.com/dxx114514/NoldOJ.git`
+国内镜像：`git clone https://gitcode.com/dxxjudges/NoldOJ.git`
 
 **首次启动时自动迁移 problems/ 目录**：
 - 若根目录存在 `problems/` 且 `backend/data/problems/` 不存在，启动脚本会自动将其移动到 `backend/data/problems/`
@@ -548,7 +548,7 @@ NoldOJ/
 - **题目界面侧边 IDE**：题目详情页新增可拖拽调整宽度的分栏侧边 IDE 工作台，支持多源文件、按题按语言本地自动保存草稿、CodeMirror 语法高亮（离线自动降级为等宽文本框）、样例一键载入自测与「一键测全部样例」自动比对期望输出、快捷键（`Ctrl+Enter` 运行 / `Ctrl+Shift+Enter` 提交）以及侧边栏直接提交评测并实时回显各测试点状态
 - **独立编辑页与右侧实时预览**：新增 `problem-edit.html`、`contest-edit.html`、`announcement-edit.html` 并升级 `homework-edit.html`、`problem-set-edit.html`、`article-edit.html`，创建/编辑均跳转至独立页面并在右侧提供实时 Markdown + KaTeX 预览框
 - **全量功能列表站点**：新增 `docs/functions/functions.md` 与 `docs/functions/index.html`（仿照 `docs/api/index.html` 自动渲染并配套侧边目录），并在官网、支持中心、API 文档与 README 中加入超链接入口
-- **Gitee 仓库支持**：内置模组商店原生支持 GitHub 与 Gitee 仓库主页 / `.git` / `tree` / `blob` / `raw` 链接解析，404 时自动在 `main` / `master` 分支间回退适配并修正相对包下载地址；独立更新脚本 `update.bat` / `update.sh` 支持 `--gitee` / `--set-gitee` 镜像更新及 GitHub 失败自动回退 Gitee 镜像
+- **Gitee 仓库支持**：内置模组商店原生支持 GitHub 与 Gitee 仓库主页 / `.git` / `tree` / `blob` / `raw` 链接解析，404 时自动在 `main` / `master` 分支间回退适配并修正相对包下载地址；独立更新脚本 `update.bat` / `update.sh` 支持 `--gitcode` / `--set-gitcode` 镜像更新、自动将旧 Gitee 源迁移为 GitCode，及 GitHub 失败自动回退 GitCode 镜像（`--gitee` / `--set-gitee` 保留为兼容别名）
 - **内置模组商店（权限隔离）**：新增细粒度权限 `mod.store`（仅授权用户可见与调用），默认直连新建官方商店仓库 `dxxjudges/noldoj-mod-store` 的 `registry.json`，支持搜索筛选、版本更新检测、防 SSRF 与 SHA-256 完整性校验后一键热安装，管理员（`mod.manage`）可自定义/启停/重置 GitHub / Gitee 商店源
 - **测试**：新增 `permissions.test.js`、`mods.test.js`、`mod-store.test.js`、`problem-ide.test.js`、`edit-pages-and-docs.test.js` 及跨平台沙箱用例，`npm test` 394 项全通过
 

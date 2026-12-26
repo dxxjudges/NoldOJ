@@ -5,27 +5,37 @@ setlocal enabledelayedexpansion
 title NoldOJ Updater
 
 set "GITHUB_URL=https://github.com/dxxjudges/NoldOJ.git"
-set "GITEE_URL=https://gitee.com/dxx114514/NoldOJ.git"
-if defined NOLDOJ_GITEE_URL set "GITEE_URL=%NOLDOJ_GITEE_URL%"
+set "GITCODE_URL=https://gitcode.com/dxxjudges/NoldOJ.git"
+if defined NOLDOJ_GITCODE_URL set "GITCODE_URL=%NOLDOJ_GITCODE_URL%"
 
 set "UPDATE_SOURCE="
 if defined NOLDOJ_UPDATE_SOURCE set "UPDATE_SOURCE=%NOLDOJ_UPDATE_SOURCE%"
 set "SET_REMOTE="
 
 for %%a in (%*) do (
-    if /i "%%~a"=="--gitee" set "UPDATE_SOURCE=gitee"
+    if /i "%%~a"=="--gitcode" set "UPDATE_SOURCE=gitcode"
     if /i "%%~a"=="--github" set "UPDATE_SOURCE=github"
-    if /i "%%~a"=="--set-gitee" (
-        set "UPDATE_SOURCE=gitee"
-        set "SET_REMOTE=gitee"
+    if /i "%%~a"=="--set-gitcode" (
+        set "UPDATE_SOURCE=gitcode"
+        set "SET_REMOTE=gitcode"
     )
     if /i "%%~a"=="--set-github" (
         set "UPDATE_SOURCE=github"
         set "SET_REMOTE=github"
     )
+    if /i "%%~a"=="--gitee" (
+        echo [..] --gitee is deprecated, using the GitCode mirror instead.
+        set "UPDATE_SOURCE=gitcode"
+    )
+    if /i "%%~a"=="--set-gitee" (
+        echo [..] --set-gitee is deprecated, using the GitCode mirror instead.
+        set "UPDATE_SOURCE=gitcode"
+        set "SET_REMOTE=gitcode"
+    )
     if /i "%%~a"=="--help" goto :show_help
     if /i "%%~a"=="-h" goto :show_help
 )
+if /i "!UPDATE_SOURCE!"=="gitee" set "UPDATE_SOURCE=gitcode"
 
 echo ==========================================
 echo       NoldOJ - Standalone Updater
@@ -45,7 +55,7 @@ if not exist ".git" (
     echo [ERROR] Current directory is not a Git repository.
     echo         Please download the latest release manually from:
     echo         GitHub: https://github.com/dxxjudges/NoldOJ/releases
-    echo         Gitee : https://gitee.com/dxx114514/NoldOJ
+    echo         GitCode: https://gitcode.com/dxxjudges/NoldOJ
     pause
     exit /b 1
 )
@@ -57,6 +67,19 @@ if "!CUR_BRANCH!"=="" set "CUR_BRANCH=main"
 echo [..] Current branch: !CUR_BRANCH! (!CUR_COMMIT!)
 if not "!ORIGIN_URL!"=="" echo [..] Current origin: !ORIGIN_URL!
 
+REM == 旧 Gitee 镜像源自动迁移到 GitCode（只匹配旧镜像地址，GitHub/自定义源不受影响）==
+if not "!ORIGIN_URL!"=="" (
+    echo !ORIGIN_URL! | findstr /i "gitee.com" >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo !ORIGIN_URL! | findstr /i "dxx114514/NoldOJ" >nul 2>&1
+        if !errorlevel! equ 0 (
+            echo [..] Old Gitee mirror detected, switching origin to GitCode: !GITCODE_URL!
+            git remote set-url origin "!GITCODE_URL!"
+            set "ORIGIN_URL=!GITCODE_URL!"
+        )
+    )
+)
+
 set "IS_DIRTY=0"
 git status --porcelain | findstr /r "." >nul 2>&1
 if !errorlevel! equ 0 (
@@ -64,10 +87,10 @@ if !errorlevel! equ 0 (
     echo [!!] Local uncommitted changes detected. Fast-forward pull may fail if files conflict.
 )
 
-if /i "!SET_REMOTE!"=="gitee" (
-    echo [..] Switching origin remote to Gitee mirror: !GITEE_URL!
-    git remote set-url origin "!GITEE_URL!"
-    set "ORIGIN_URL=!GITEE_URL!"
+if /i "!SET_REMOTE!"=="gitcode" (
+    echo [..] Switching origin remote to GitCode mirror: !GITCODE_URL!
+    git remote set-url origin "!GITCODE_URL!"
+    set "ORIGIN_URL=!GITCODE_URL!"
 )
 if /i "!SET_REMOTE!"=="github" (
     echo [..] Switching origin remote to GitHub: !GITHUB_URL!
@@ -75,9 +98,9 @@ if /i "!SET_REMOTE!"=="github" (
     set "ORIGIN_URL=!GITHUB_URL!"
 )
 
-if /i "!UPDATE_SOURCE!"=="gitee" (
-    echo [..] Pulling latest changes from Gitee mirror ^(!GITEE_URL! !CUR_BRANCH!^)...
-    git pull --ff-only "!GITEE_URL!" "!CUR_BRANCH!"
+if /i "!UPDATE_SOURCE!"=="gitcode" (
+    echo [..] Pulling latest changes from GitCode mirror ^(!GITCODE_URL! !CUR_BRANCH!^)...
+    git pull --ff-only "!GITCODE_URL!" "!CUR_BRANCH!"
     if !errorlevel! neq 0 goto :pull_failed
     goto :pull_ok
 )
@@ -96,15 +119,15 @@ if !errorlevel! equ 0 goto :pull_ok
 if "!IS_DIRTY!"=="0" (
     echo !ORIGIN_URL! | findstr /i "github.com/dxxjudges/NoldOJ" >nul 2>&1
     if !errorlevel! equ 0 (
-        echo [!!] GitHub pull failed. Retrying via Gitee mirror ^(!GITEE_URL!^)...
-        git pull --ff-only "!GITEE_URL!" "!CUR_BRANCH!"
+        echo [!!] GitHub pull failed. Retrying via GitCode mirror ^(!GITCODE_URL!^)...
+        git pull --ff-only "!GITCODE_URL!" "!CUR_BRANCH!"
         if !errorlevel! equ 0 goto :pull_ok
     )
 )
 
 :pull_failed
 echo [FAIL] git pull failed. Please check network connectivity or resolve local changes manually.
-echo        Tip: try "update.bat --gitee" to pull via Gitee mirror.
+echo        Tip: try "update.bat --gitcode" to pull via the GitCode mirror.
 pause
 exit /b 1
 
@@ -142,14 +165,16 @@ exit /b 0
 echo Usage: update.bat [options]
 echo.
 echo Options:
-echo   ^(none^)        Pull from current origin ^(auto-fallback to Gitee if GitHub fails^)
-echo   --gitee       Pull directly from Gitee mirror ^(!GITEE_URL!^)
+echo   ^(none^)        Pull from current origin ^(auto-fallback to GitCode if GitHub fails^)
+echo   --gitcode     Pull directly from GitCode mirror ^(!GITCODE_URL!^)
 echo   --github      Pull directly from GitHub ^(!GITHUB_URL!^)
-echo   --set-gitee   Switch origin remote to Gitee mirror and pull
+echo   --set-gitcode Switch origin remote to GitCode mirror and pull
 echo   --set-github  Switch origin remote to GitHub and pull
+echo   --gitee       Deprecated alias of --gitcode
+echo   --set-gitee   Deprecated alias of --set-gitcode
 echo   -h, --help    Show this help message
 echo.
 echo Environment variables:
-echo   NOLDOJ_UPDATE_SOURCE=gitee^|github
-echo   NOLDOJ_GITEE_URL=https://gitee.com/owner/NoldOJ.git
+echo   NOLDOJ_UPDATE_SOURCE=gitcode^|github
+echo   NOLDOJ_GITCODE_URL=https://gitcode.com/owner/NoldOJ.git
 exit /b 0

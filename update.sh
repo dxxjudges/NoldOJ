@@ -1,12 +1,12 @@
 #!/usr/bin/env sh
-# update.sh —— NoldOJ 独立更新脚本（Linux / Android Termux，支持 GitHub 与 Gitee 镜像源）
+# update.sh —— NoldOJ 独立更新脚本（Linux / Android Termux，支持 GitHub 与 GitCode 镜像源）
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
 GITHUB_URL="https://github.com/dxxjudges/NoldOJ.git"
-GITEE_URL="${NOLDOJ_GITEE_URL:-https://gitee.com/dxx114514/NoldOJ.git}"
+GITCODE_URL="${NOLDOJ_GITCODE_URL:-https://gitcode.com/dxxjudges/NoldOJ.git}"
 UPDATE_SOURCE="${NOLDOJ_UPDATE_SOURCE:-}"
 SET_REMOTE=""
 
@@ -15,34 +15,45 @@ show_help() {
 Usage: ./update.sh [options]
 
 Options:
-  (none)        Pull from current origin (auto-fallback to Gitee if GitHub fails)
-  --gitee       Pull directly from Gitee mirror ($GITEE_URL)
+  (none)        Pull from current origin (auto-fallback to GitCode if GitHub fails)
+  --gitcode     Pull directly from GitCode mirror ($GITCODE_URL)
   --github      Pull directly from GitHub ($GITHUB_URL)
-  --set-gitee   Switch origin remote to Gitee mirror and pull
+  --set-gitcode Switch origin remote to GitCode mirror and pull
   --set-github  Switch origin remote to GitHub and pull
+  --gitee       Deprecated alias of --gitcode
+  --set-gitee   Deprecated alias of --set-gitcode
   -h, --help    Show this help message
 
 Environment variables:
-  NOLDOJ_UPDATE_SOURCE=gitee|github
-  NOLDOJ_GITEE_URL=https://gitee.com/owner/NoldOJ.git
+  NOLDOJ_UPDATE_SOURCE=gitcode|github
+  NOLDOJ_GITCODE_URL=https://gitcode.com/owner/NoldOJ.git
 EOF
 }
 
 for arg in "$@"; do
   case "$arg" in
-    --gitee)
-      UPDATE_SOURCE="gitee"
+    --gitcode)
+      UPDATE_SOURCE="gitcode"
       ;;
     --github)
       UPDATE_SOURCE="github"
       ;;
-    --set-gitee)
-      UPDATE_SOURCE="gitee"
-      SET_REMOTE="gitee"
+    --set-gitcode)
+      UPDATE_SOURCE="gitcode"
+      SET_REMOTE="gitcode"
       ;;
     --set-github)
       UPDATE_SOURCE="github"
       SET_REMOTE="github"
+      ;;
+    --gitee)
+      echo "[..] --gitee is deprecated, using the GitCode mirror instead."
+      UPDATE_SOURCE="gitcode"
+      ;;
+    --set-gitee)
+      echo "[..] --set-gitee is deprecated, using the GitCode mirror instead."
+      UPDATE_SOURCE="gitcode"
+      SET_REMOTE="gitcode"
       ;;
     -h|--help)
       show_help
@@ -55,6 +66,9 @@ for arg in "$@"; do
       ;;
   esac
 done
+if [ "$UPDATE_SOURCE" = "gitee" ]; then
+  UPDATE_SOURCE="gitcode"
+fi
 
 echo "=========================================="
 echo "      NoldOJ - Standalone Updater"
@@ -72,7 +86,7 @@ if [ ! -d ".git" ]; then
   echo "[ERROR] Current directory is not a Git repository."
   echo "        Download releases at:"
   echo "        GitHub: https://github.com/dxxjudges/NoldOJ/releases"
-  echo "        Gitee : https://gitee.com/dxx114514/NoldOJ"
+  echo "        GitCode: https://gitcode.com/dxxjudges/NoldOJ"
   exit 1
 fi
 
@@ -84,25 +98,34 @@ if [ -n "$ORIGIN_URL" ]; then
   echo "[..] Current origin: $ORIGIN_URL"
 fi
 
+# 旧 Gitee 镜像源自动迁移到 GitCode（只匹配旧镜像地址，GitHub/自定义源不受影响）
+case "$ORIGIN_URL" in
+  *gitee.com/dxx114514/NoldOJ*|*gitee.com:dxx114514/NoldOJ*)
+    echo "[..] Old Gitee mirror detected, switching origin to GitCode: $GITCODE_URL"
+    git remote set-url origin "$GITCODE_URL"
+    ORIGIN_URL="$GITCODE_URL"
+    ;;
+esac
+
 IS_DIRTY=0
 if [ -n "$(git status --porcelain 2>/dev/null || true)" ]; then
   IS_DIRTY=1
   echo "[!!] Local uncommitted changes detected. Fast-forward pull may fail if files conflict."
 fi
 
-if [ "$SET_REMOTE" = "gitee" ]; then
-  echo "[..] Switching origin remote to Gitee mirror: $GITEE_URL"
-  git remote set-url origin "$GITEE_URL"
-  ORIGIN_URL="$GITEE_URL"
+if [ "$SET_REMOTE" = "gitcode" ]; then
+  echo "[..] Switching origin remote to GitCode mirror: $GITCODE_URL"
+  git remote set-url origin "$GITCODE_URL"
+  ORIGIN_URL="$GITCODE_URL"
 elif [ "$SET_REMOTE" = "github" ]; then
   echo "[..] Switching origin remote to GitHub: $GITHUB_URL"
   git remote set-url origin "$GITHUB_URL"
   ORIGIN_URL="$GITHUB_URL"
 fi
 
-if [ "$UPDATE_SOURCE" = "gitee" ]; then
-  echo "[..] Pulling latest changes from Gitee mirror ($GITEE_URL $CUR_BRANCH)..."
-  git pull --ff-only "$GITEE_URL" "$CUR_BRANCH"
+if [ "$UPDATE_SOURCE" = "gitcode" ]; then
+  echo "[..] Pulling latest changes from GitCode mirror ($GITCODE_URL $CUR_BRANCH)..."
+  git pull --ff-only "$GITCODE_URL" "$CUR_BRANCH"
 elif [ "$UPDATE_SOURCE" = "github" ]; then
   echo "[..] Pulling latest changes from GitHub ($GITHUB_URL $CUR_BRANCH)..."
   git pull --ff-only "$GITHUB_URL" "$CUR_BRANCH"
@@ -112,15 +135,15 @@ else
     case "$ORIGIN_URL" in
       *github.com/dxxjudges/NoldOJ*|*github.com:dxxjudges/NoldOJ*)
         if [ "$IS_DIRTY" -eq 0 ]; then
-          echo "[!!] GitHub pull failed. Retrying via Gitee mirror ($GITEE_URL)..."
-          git pull --ff-only "$GITEE_URL" "$CUR_BRANCH"
+          echo "[!!] GitHub pull failed. Retrying via GitCode mirror ($GITCODE_URL)..."
+          git pull --ff-only "$GITCODE_URL" "$CUR_BRANCH"
         else
-          echo "[FAIL] git pull failed. Please resolve local changes or run: ./update.sh --gitee"
+          echo "[FAIL] git pull failed. Please resolve local changes or run: ./update.sh --gitcode"
           exit 1
         fi
         ;;
       *)
-        echo "[FAIL] git pull failed. Tip: run './update.sh --gitee' to pull via Gitee mirror."
+        echo "[FAIL] git pull failed. Tip: run './update.sh --gitcode' to pull via the GitCode mirror."
         exit 1
         ;;
     esac
