@@ -57,7 +57,7 @@ module.exports = function init(mod) {
   return zip.toBuffer();
 }
 
-describe('内置模组商店（GitHub / Gitee 源 + mod.store 权限隔离）', () => {
+describe('内置模组商店（GitHub / Gitee / GitCode 源 + mod.store 权限隔离）', () => {
   let appServer;
   let apiBase;
   let mockStoreServer;
@@ -236,7 +236,7 @@ describe('内置模组商店（GitHub / Gitee 源 + mod.store 权限隔离）', 
     try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch { /* ignore */ }
   });
 
-  it('store 为系统保留命名空间，且 GitHub / Gitee URL 规范化、分支回退与 SSRF 防护生效', () => {
+  it('store 为系统保留命名空间，且 GitHub / Gitee / GitCode URL 规范化、分支回退与 SSRF 防护生效', () => {
     assert.equal(validateModId('store').ok, false);
     assert.equal(
       modStore.normalizeStoreSourceUrl('https://github.com/dxxjudges/noldoj-mod-store'),
@@ -277,7 +277,49 @@ describe('内置模组商店（GitHub / Gitee 源 + mod.store 权限隔离）', 
       'https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'
     );
 
+    // GitCode 仓库主页 / .git / tree / blob / raw 规范化
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitcode.com/dxxjudges/noldoj-mod-store'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitcode.com/dxxjudges/noldoj-mod-store.git'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://www.gitcode.com/dxxjudges/noldoj-mod-store/tree/master'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/tree/dev/sub'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/dev/sub/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/blob/master/registry.json'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.normalizeStoreSourceUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'
+    );
+
     // 平台识别与 main <-> master 自动回退
+    assert.equal(modStore.detectStoreProvider('https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'), 'gitcode');
+    assert.equal(modStore.detectStoreProvider('https://raw.gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'), 'gitcode');
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'
+    );
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'),
+      'https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'
+    );
+    assert.equal(
+      modStore.getBranchFallbackUrl('https://raw.gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'),
+      'https://raw.gitcode.com/dxxjudges/noldoj-mod-store/raw/master/registry.json'
+    );
+
+    // 其余平台识别、main <-> master 自动回退与 SSRF 防护
     assert.equal(modStore.detectStoreProvider('https://gitee.com/dxx114514/noldoj-mod-store/raw/main/registry.json'), 'gitee');
     assert.equal(modStore.detectStoreProvider('https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'), 'github');
     assert.equal(modStore.detectStoreProvider('https://mods.example.edu/registry.json'), 'custom');
@@ -301,6 +343,7 @@ describe('内置模组商店（GitHub / Gitee 源 + mod.store 权限隔离）', 
     assert.throws(() => modStore.validateStoreUrl('https://10.0.0.5/registry.json'), /本地或内网/);
     assert.doesNotThrow(() => modStore.validateStoreUrl('https://raw.githubusercontent.com/dxxjudges/noldoj-mod-store/main/registry.json'));
     assert.doesNotThrow(() => modStore.validateStoreUrl('https://gitee.com/dxx114514/noldoj-mod-store/raw/master/registry.json'));
+    assert.doesNotThrow(() => modStore.validateStoreUrl('https://gitcode.com/dxxjudges/noldoj-mod-store/raw/main/registry.json'));
   });
 
   it('默认已初始化官方 GitHub 商店源，且严格按 mod.store 权限隔离（无权限返回 401/403）', async () => {

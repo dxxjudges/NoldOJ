@@ -1,4 +1,4 @@
-// mods/modStore.js —— 内置模组商店服务（基于 GitHub / Gitee 商店源仓库 registry.json）
+// mods/modStore.js —— 内置模组商店服务（基于 GitHub / Gitee / GitCode 商店源仓库 registry.json）
 // 安全设计：
 //   1. 所有商店接口均由路由层严格要求 mod.store 权限（仅授权用户可见与可操作）。
 //   2. 商店源地址与下载地址强制校验 HTTPS + 阻断私网/回环/元数据地址（防 SSRF），并逐跳校验重定向。
@@ -36,11 +36,12 @@ function getDefaultStoreUrl() {
   }
 }
 
-// 识别商店源平台类型（github / gitee / custom）
+// 识别商店源平台类型（github / gitee / gitcode / custom）
 function detectStoreProvider(rawUrl) {
   try {
     const host = new URL(String(rawUrl || '').trim()).hostname.toLowerCase();
     if (host === 'gitee.com' || host === 'www.gitee.com') return 'gitee';
+    if (host === 'gitcode.com' || host === 'www.gitcode.com' || host === 'raw.gitcode.com') return 'gitcode';
     if (host === 'github.com' || host === 'www.github.com' || host === 'raw.githubusercontent.com') return 'github';
     return 'custom';
   } catch {
@@ -48,7 +49,7 @@ function detectStoreProvider(rawUrl) {
   }
 }
 
-// 支持将 GitHub 与 Gitee 仓库主页 / .git / tree / blob / raw URL 自动规范化为可直拉的 registry.json 地址
+// 支持将 GitHub / Gitee / GitCode 仓库主页 / .git / tree / blob / raw URL 自动规范化为可直拉的 registry.json 地址
 function normalizeStoreSourceUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
   if (!s) throw new Error('商店源地址不能为空。');
@@ -104,6 +105,27 @@ function normalizeStoreSourceUrl(rawUrl) {
     }
   }
 
+  if (host === 'gitcode.com' || host === 'www.gitcode.com') {
+    if (segs.length >= 2) {
+      const owner = segs[0];
+      const repo = segs[1].replace(/\.git$/i, '');
+      if (segs.length === 2) {
+        return `https://gitcode.com/${owner}/${repo}/raw/main/registry.json`;
+      }
+      if (segs.length >= 4 && segs[2] === 'tree') {
+        const branch = segs[3];
+        const sub = segs.slice(4).join('/');
+        const suffix = sub ? `${sub.replace(/\/+$/, '')}/registry.json` : 'registry.json';
+        return `https://gitcode.com/${owner}/${repo}/raw/${branch}/${suffix}`;
+      }
+      if (segs.length >= 5 && (segs[2] === 'blob' || segs[2] === 'raw')) {
+        const branch = segs[3];
+        const filePath = segs.slice(4).join('/');
+        return `https://gitcode.com/${owner}/${repo}/raw/${branch}/${filePath}`;
+      }
+    }
+  }
+
   return u.toString();
 }
 
@@ -126,10 +148,12 @@ function getBranchFallbackUrl(urlStr) {
     }
   }
 
-  // gitee.com/<owner>/<repo>/raw/<branch>/... （以及测试模式下本地模拟 /<owner>/<repo>/raw/<branch>/...）
+  // gitee.com / gitcode.com / raw.gitcode.com 的 /<owner>/<repo>/raw/<branch>/... 形式
+  // （以及测试模式下本地模拟 /<owner>/<repo>/raw/<branch>/...）
   const isGitee = host === 'gitee.com' || host === 'www.gitee.com';
+  const isGitCode = host === 'gitcode.com' || host === 'www.gitcode.com' || host === 'raw.gitcode.com';
   const isLocalMock = allowLocalStore() && (host === '127.0.0.1' || host === 'localhost');
-  if ((isGitee || isLocalMock) && segs.length >= 5 && segs[2] === 'raw') {
+  if ((isGitee || isGitCode || isLocalMock) && segs.length >= 5 && segs[2] === 'raw') {
     const branch = segs[3];
     if (branch === 'main' || branch === 'master') {
       const alt = branch === 'main' ? 'master' : 'main';
