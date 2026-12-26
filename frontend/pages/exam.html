@@ -11,6 +11,7 @@
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/answer-sheet.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" integrity="sha384-zaeBlB/vwYsDRSlFajnDd7OydJ0cWk+c2OWybl3eSUf6hW2EbhlCsQPqKr3gkznT" crossorigin="anonymous">
@@ -46,6 +47,9 @@
     let programSubmitted = {};     // question_id -> 本次页面内已提交的 submission id
     let langInfoMap = {};          // 语言名 -> { display_name, extension }
     let examTimers = [];           // 编程题状态轮询计时器
+    let programStatus = {};        // question_id -> 最近一次评测状态（答题卡着色用）
+    let sheetLocked = false;       // 试卷时间窗已结束：答题卡题号置灰
+    let sheetTimer = null;         // 答题卡「距结束」倒计时（仅未设 time_limit 时启用）
 
     const langModeMap = { c: 'text/x-csrc', cpp: 'text/x-c++src', python3: 'text/x-python', java: 'text/x-java', javascript: 'javascript' };
     const NON_TERMINAL = new Set(['pending', 'pending_review', 'running', 'compiling', 'judging', 'pending_rejudge']);
@@ -110,6 +114,7 @@
         if (!isNaN(s) && !isNaN(en)) winState = Date.now() < s ? 'not_started' : (Date.now() > en ? 'ended' : 'running');
       }
       const locked = winState === 'ended' && !staffView;
+      sheetLocked = locked;
       const survey = e.is_survey === 1;
       const canAiSummary = !!me && (hasAnyPerm(['exam.manage', 'exam.grade']) || ['teacher', 'admin', 'su'].includes(me.role));
       const examEndRaw = e.end_time ? String(e.end_time).trim() : '';
@@ -283,19 +288,90 @@
       }
 
       renderMathDefaults(document.getElementById('content'));
+      refreshAnswerSheet();
+      startSheetEndTimer(e);
     }
 
     function updateTimer() {
       const el = document.getElementById('timer');
-      if (!el) return;
-      const min = Math.floor(timeLeft / 60);
-      const sec = timeLeft % 60;
-      el.textContent = `⏱️ 剩余时间: ${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-      if (timeLeft < 300) el.classList.add('text-red-500');
+      const text = AnswerSheet.formatDuration(timeLeft);
+      if (el) {
+        el.textContent = `⏱️ 剩余时间: ${text}`;
+        if (timeLeft < 300) el.classList.add('text-red-500');
+      }
+      AnswerSheet.setTime(text, timeLeft <= 60 ? 'danger' : timeLeft <= 300 ? 'warn' : 'normal');
+    }
+
+    // ── 答题卡（右侧悬浮面板，答案/评测状态/剩余时间联动）──
+    function answerSheetStatusOf(q) {
+      if (q.question_type === 'program') {
+        const sub = programStatus[q.id] || (q.program && q.program.my_submission && q.program.my_submission.status) || null;
+        if (!sub) return 'undone';
+        if (sub === 'accepted') return 'done';
+        return NON_TERMINAL.has(sub) ? 'partial' : 'wrong';
+      }
+      const val = answers[q.id];
+      return val !== undefined && String(val).trim() !== '' ? 'done' : 'undone';
+    }
+
+    function computeSheetTime(e, locked) {
+      const tone = (left) => left <= 60 ? 'danger' : left <= 300 ? 'warn' : 'normal';
+      if (locked) return { label: '剩余时间', text: '已结束', tone: 'danger' };
+      const startMs = e.start_time ? Date.parse(e.start_time) : NaN;
+      if (Number.isFinite(startMs) && Date.now() < startMs) {
+        return { label: '距开始', text: AnswerSheet.formatDuration((startMs - Date.now()) / 1000), tone: 'normal' };
+      }
+      if (e.time_limit > 0) {
+        return { label: '剩余时间', text: AnswerSheet.formatDuration(timeLeft), tone: tone(timeLeft) };
+      }
+      const endMs = e.end_time ? Date.parse(e.end_time) : NaN;
+      if (Number.isFinite(endMs)) {
+        const left = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
+        return left > 0
+          ? { label: '距结束', text: AnswerSheet.formatDuration(left), tone: tone(left) }
+          : { label: '距结束', text: '已结束', tone: 'danger' };
+      }
+      return { label: '剩余时间', text: '不限时', tone: 'muted' };
+    }
+
+    function refreshAnswerSheet() {
+      if (!currentExam || !Array.isArray(currentExam.questions)) return;
+      const e = currentExam;
+      const qs = e.questions;
+      if (qs.length === 0) { AnswerSheet.destroy(); return; }
+      const items = qs.map((q, i) => {
+        const status = answerSheetStatusOf(q);
+        const hint = `第 ${i + 1} 题 · ${status === 'done' ? '已作答' : status === 'partial' ? '评测中' : status === 'wrong' ? '未通过' : '未作答'}`;
+        return { key: q.id, label: String(i + 1), status, hint };
+      });
+      const done = items.filter(it => it.status !== 'undone').length;
+      AnswerSheet.render({
+        title: e.is_survey === 1 ? '问卷进度' : '答题卡',
+        items,
+        summary: `已做 ${done}/${items.length}`,
+        time: computeSheetTime(e, sheetLocked),
+        onSelect: (qid) => {
+          const card = document.getElementById('q-' + qid);
+          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    // 无 time_limit 时按试卷结束时间倒计时（有 time_limit 时由 updateTimer 每秒刷新）
+    function startSheetEndTimer(e) {
+      if (sheetTimer) { clearInterval(sheetTimer); sheetTimer = null; }
+      if (!e || !e.end_time || e.time_limit > 0 || sheetLocked) return;
+      if (!Number.isFinite(Date.parse(e.end_time))) return;
+      sheetTimer = setInterval(() => {
+        const t = computeSheetTime(e, sheetLocked);
+        AnswerSheet.setTime(t.text, t.tone, t.label);
+        if (t.text === '已结束') { clearInterval(sheetTimer); sheetTimer = null; }
+      }, 1000);
     }
 
     function setAnswer(qid, value) {
       answers[qid] = value;
+      refreshAnswerSheet();
     }
 
     function programQuestions() {
@@ -361,9 +437,11 @@
           exam_id: parseInt(eid)
         });
         programSubmitted[qid] = data.submission_id;
+        programStatus[qid] = 'pending';
         const stat = document.getElementById('pstat-' + qid);
         if (stat) stat.innerHTML = statusBadge('pending');
         if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = '已提交'; }
+        refreshAnswerSheet();
         pollProgramSubmission(qid, data.submission_id);
       } catch (err) {
         showToast(err.message || '提交失败', 'error');
@@ -378,6 +456,8 @@
           const s = await apiCall('GET', `/submissions/${sid}`);
           const stat = document.getElementById('pstat-' + qid);
           if (stat) stat.innerHTML = statusBadge(s.status);
+          programStatus[qid] = s.status;
+          refreshAnswerSheet();
           if (NON_TERMINAL.has(s.status)) {
             done = false;
             examTimers.push(setTimeout(tick, 2000));

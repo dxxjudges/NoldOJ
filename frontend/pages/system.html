@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>系统运维 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100">
+  <div id="nav"></div>
+  <div class="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <div class="flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">系统运维</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">监控告警、Webhook 订阅与按角色的提交配额管理。</p>
+      </div>
+    </div>
+
+    <!-- 第 27 项：监控告警 -->
+    <section id="alertsCard" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">监控告警</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">阈值来自 <code>config/monitor.txt</code>（缺省内置：内存 90% / 磁盘剩余 500MB / 判题积压 100）。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="alertsSummary" class="px-2.5 py-1 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">加载中...</span>
+          <button type="button" onclick="loadAlerts()" class="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">刷新</button>
+          <button id="alertCheckBtn" type="button" onclick="runAlertCheck()" class="hidden px-3 py-1.5 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700">立即巡检</button>
+        </div>
+      </div>
+      <div id="alertsList" class="space-y-2 text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+    </section>
+
+    <!-- 第 29 项：Webhook 订阅 -->
+    <section id="webhooksCard" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Webhook 订阅</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">事件发生时以 JSON POST 投递，请求头 <code>X-NoldOJ-Signature</code> 为 <code>sha256=HMAC(secret, body)</code>，失败自动重试 1 次。</p>
+        </div>
+        <button type="button" onclick="toggleHookForm()" class="px-3 py-1.5 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700">新建订阅</button>
+      </div>
+      <form id="hookForm" class="hidden space-y-3 p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700" onsubmit="return createHook(event)">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">回调 URL</label>
+            <input id="hookUrl" required placeholder="https://example.com/noldoj-webhook" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">说明（可选）</label>
+            <input id="hookDesc" maxlength="200" placeholder="例如：同步到教学平台" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+          </div>
+        </div>
+        <div>
+          <span class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">订阅事件</span>
+          <div id="hookEvents" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-700 dark:text-gray-300"></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="toggleHookForm()" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm rounded-xl">取消</button>
+          <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700">创建</button>
+        </div>
+      </form>
+      <div id="hooksList" class="space-y-2 text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+    </section>
+
+    <!-- 第 29 项：配额分级 -->
+    <section id="quotaCard" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">提交配额分级</h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">按角色限制提交频率（0 表示不限）；与全站 IP 限流叠加生效。</p>
+      </div>
+      <div id="quotaList" class="space-y-2 text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+    </section>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('system-ops');
+
+    if (!getUser()) {
+      window.location.href = '/pages/login.html';
+    }
+
+    const canStatus = hasPerm('system.status');
+    const canSettings = hasPerm('system.settings');
+    const canQuota = hasPerm('user.manage_limits');
+
+    if (canStatus) {
+      document.getElementById('alertsCard').classList.remove('hidden');
+      if (canSettings) document.getElementById('alertCheckBtn').classList.remove('hidden');
+      loadAlerts();
+    }
+    if (canSettings) {
+      document.getElementById('webhooksCard').classList.remove('hidden');
+      initHookEvents();
+      loadHooks();
+    }
+    if (canQuota) {
+      document.getElementById('quotaCard').classList.remove('hidden');
+      loadQuotas();
+    }
+
+    let hookEventDefs = [];
+
+    function formatTime(v) {
+      if (!v) return '-';
+      const d = new Date(String(v).replace(' ', 'T') + (String(v).includes('Z') ? '' : 'Z'));
+      return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString();
+    }
+
+    async function loadAlerts() {
+      const box = document.getElementById('alertsList');
+      try {
+        const data = await apiCall('GET', '/system/alerts?limit=100');
+        document.getElementById('alertsSummary').textContent = `未恢复告警：${data.open_count} 条`;
+        if (!data.alerts.length) {
+          box.innerHTML = '<p class="text-gray-400">暂无告警记录。</p>';
+          return;
+        }
+        box.innerHTML = data.alerts.map(a => {
+          const open = a.status === 'open';
+          const levelCls = a.level === 'critical'
+            ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+            : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300';
+          return `
+            <div class="flex items-start justify-between gap-3 p-3 rounded-xl ${open ? 'bg-white dark:bg-gray-900/60' : 'bg-gray-50 dark:bg-gray-900/30'} border border-gray-200 dark:border-gray-700">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 text-xs rounded-full ${levelCls}">${escapeHtml(a.level)}</span>
+                  <span class="font-medium text-gray-800 dark:text-gray-200">${escapeHtml(a.title)}</span>
+                  <span class="text-xs ${open ? 'text-red-500' : 'text-emerald-500'}">${open ? '未恢复' : '已恢复'}</span>
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 break-all">${escapeHtml(a.message)}</p>
+                <p class="text-xs text-gray-400 mt-1">开始：${escapeHtml(formatTime(a.created_at))}${a.resolved_at ? ` · 恢复：${escapeHtml(formatTime(a.resolved_at))}` : ''}</p>
+              </div>
+              ${open && canSettings ? `<button type="button" onclick="resolveAlert(${Number(a.id)})" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-100 whitespace-nowrap">标记恢复</button>` : ''}
+            </div>`;
+        }).join('');
+      } catch (e) {
+        box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(e.message || '未知错误')}</p>`;
+      }
+    }
+
+    async function runAlertCheck() {
+      try {
+        const r = await apiCall('POST', '/system/alerts/check', {});
+        showToast(`巡检完成：新增 ${r.created_alerts.length} 条告警`, 'success');
+        loadAlerts();
+      } catch (e) {
+        showToast(e.message || '巡检失败', 'error');
+      }
+    }
+
+    async function resolveAlert(id) {
+      try {
+        await apiCall('POST', `/system/alerts/${id}/resolve`, {});
+        loadAlerts();
+      } catch (e) {
+        showToast(e.message || '操作失败', 'error');
+      }
+    }
+
+    function initHookEvents() {
+      apiCall('GET', '/webhooks').then(data => {
+        hookEventDefs = data.events || [];
+        document.getElementById('hookEvents').innerHTML = hookEventDefs.map(e => `
+          <label class="flex items-center gap-2">
+            <input type="checkbox" name="hookEvent" value="${escapeHtml(e.key)}" class="mt-0.5">
+            <span>${escapeHtml(e.label)} <code class="text-xs text-gray-400">${escapeHtml(e.key)}</code></span>
+          </label>`).join('');
+      }).catch(() => {});
+    }
+
+    function toggleHookForm() {
+      document.getElementById('hookForm').classList.toggle('hidden');
+    }
+
+    async function createHook(event) {
+      event.preventDefault();
+      const events = Array.from(document.querySelectorAll('input[name="hookEvent"]:checked')).map(i => i.value);
+      if (!events.length) return showToast('请至少订阅一个事件', 'warning');
+      try {
+        const hook = await apiCall('POST', '/webhooks', {
+          url: document.getElementById('hookUrl').value.trim(),
+          description: document.getElementById('hookDesc').value.trim(),
+          events
+        });
+        showToast(`订阅已创建，签名密钥：${hook.secret}`, 'success');
+        document.getElementById('hookForm').reset();
+        toggleHookForm();
+        loadHooks();
+      } catch (e) {
+        showToast(e.message || '创建失败', 'error');
+      }
+      return false;
+    }
+
+    async function loadHooks() {
+      const box = document.getElementById('hooksList');
+      try {
+        const data = await apiCall('GET', '/webhooks');
+        if (!data.webhooks.length) {
+          box.innerHTML = '<p class="text-gray-400">暂无 Webhook 订阅。</p>';
+          return;
+        }
+        box.innerHTML = data.webhooks.map(h => `
+          <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 space-y-2">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <p class="font-medium text-gray-800 dark:text-gray-200 break-all">${escapeHtml(h.url)}</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">事件：${escapeHtml((h.events || []).join(', ') || '无')}${h.description ? ` · ${escapeHtml(h.description)}` : ''}</p>
+                <p class="text-xs text-gray-400 mt-1">最近投递：${escapeHtml(formatTime(h.last_delivery_at))} · 状态：${h.last_status == null ? '-' : escapeHtml(String(h.last_status))} · 连续失败：${Number(h.failure_count || 0)}</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 text-xs rounded-full ${h.enabled ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}">${h.enabled ? '启用' : '停用'}</span>
+                <button type="button" onclick="toggleHook(${Number(h.id)}, ${h.enabled ? 'false' : 'true'})" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200">${h.enabled ? '停用' : '启用'}</button>
+                <button type="button" onclick="testHook(${Number(h.id)})" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100">测试</button>
+                <button type="button" onclick="deleteHook(${Number(h.id)})" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100">删除</button>
+              </div>
+            </div>
+            <p class="text-xs text-gray-400 break-all">密钥：${escapeHtml(h.secret)}</p>
+          </div>`).join('');
+      } catch (e) {
+        box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(e.message || '未知错误')}</p>`;
+      }
+    }
+
+    async function toggleHook(id, enabled) {
+      try {
+        await apiCall('PUT', `/webhooks/${id}`, { enabled: enabled === true || enabled === 'true' });
+        loadHooks();
+      } catch (e) {
+        showToast(e.message || '操作失败', 'error');
+      }
+    }
+
+    async function testHook(id) {
+      try {
+        const r = await apiCall('POST', `/webhooks/${id}/test`, {});
+        showToast(r.ok ? `测试投递成功（HTTP ${r.status}）` : `测试投递失败：${r.error || 'HTTP ' + r.status}`, r.ok ? 'success' : 'error');
+      } catch (e) {
+        showToast(e.message || '测试失败', 'error');
+      }
+    }
+
+    async function deleteHook(id) {
+      if (!window.confirm('确认删除该 Webhook 订阅？')) return;
+      try {
+        await apiCall('DELETE', `/webhooks/${id}`);
+        loadHooks();
+      } catch (e) {
+        showToast(e.message || '删除失败', 'error');
+      }
+    }
+
+    async function loadQuotas() {
+      const box = document.getElementById('quotaList');
+      try {
+        const data = await apiCall('GET', '/quotas');
+        const tiers = data.tiers || [];
+        const rows = (data.roles || []).map(role => {
+          const tier = tiers.find(t => t.role_slug === role.slug) || {};
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 flex-wrap">
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">${escapeHtml(role.name)}</span>
+                <code class="text-xs text-gray-400 ml-2">${escapeHtml(role.slug)}</code>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap text-sm">
+                <input id="quotaMax-${escapeHtml(role.slug)}" type="number" min="0" max="100000" value="${Number(tier.submit_max || 0)}" class="w-24 px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-900 dark:text-white">
+                <span class="text-xs text-gray-500 dark:text-gray-400">次 /</span>
+                <input id="quotaWin-${escapeHtml(role.slug)}" type="number" min="10" max="86400" value="${Number(tier.submit_window_seconds || 60)}" class="w-24 px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-900 dark:text-white">
+                <span class="text-xs text-gray-500 dark:text-gray-400">秒</span>
+                <button type="button" onclick="saveQuota('${escapeHtml(role.slug)}')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">保存</button>
+                ${tier.role_slug ? `<button type="button" onclick="clearQuota('${escapeHtml(role.slug)}')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100">清除</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+        box.innerHTML = rows || '<p class="text-gray-400">暂无可配置角色。</p>';
+      } catch (e) {
+        box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(e.message || '未知错误')}</p>`;
+      }
+    }
+
+    async function saveQuota(slug) {
+      const submitMax = Number(document.getElementById(`quotaMax-${slug}`).value);
+      const windowSeconds = Number(document.getElementById(`quotaWin-${slug}`).value);
+      try {
+        await apiCall('PUT', `/quotas/${encodeURIComponent(slug)}`, {
+          submit_max: submitMax,
+          submit_window_seconds: windowSeconds
+        });
+        showToast('配额已保存', 'success');
+        loadQuotas();
+      } catch (e) {
+        showToast(e.message || '保存失败', 'error');
+      }
+    }
+
+    async function clearQuota(slug) {
+      try {
+        await apiCall('DELETE', `/quotas/${encodeURIComponent(slug)}`);
+        showToast('配额已清除（恢复不限）', 'success');
+        loadQuotas();
+      } catch (e) {
+        showToast(e.message || '操作失败', 'error');
+      }
+    }
+  </script>
+</body>
+</html>

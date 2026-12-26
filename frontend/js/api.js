@@ -367,6 +367,8 @@ function renderNav(activePage) {
     const canManageGroups = !!(user && hasPerm('group.manage', user));
     const canUseUpload = !!(user && hasPerm('upload.use', user));
     const canAccessAdmin = !!(user && hasAdminPanelAccess(user));
+    // 第 5 期：系统运维页（告警/Webhook/配额）入口，与后端权限口径一致
+    const canViewSystemOps = !!(user && (hasPerm('system.status', user) || hasPerm('user.manage_limits', user)));
     // 内容审核入口：任一类内容管理权限即可见（与后端 /reports 审核校验口径一致）
     const canModerateContent = !!(user && (hasPerm('article.manage_all', user)
       || hasPerm('discussion.manage_all', user) || hasPerm('discussion.moderate', user)));
@@ -420,6 +422,7 @@ function renderNav(activePage) {
     if (canModerateContent) manageItems.push({ key: 'moderation', href: '/pages/moderation.html', label: '内容审核' });
     if (canManageLanguages) manageItems.push({ key: 'languages', href: '/pages/languages.html', label: '语言管理' });
     if (canManageGroups) manageItems.push({ key: 'classes', href: '/pages/classes.html', label: '班级管理' });
+    if (canViewSystemOps) manageItems.push({ key: 'system-ops', href: '/pages/system.html', label: '系统运维' });
     if (manageItems.length > 0) {
       categories.push({ id: 'manage', label: '站务管理', items: manageItems });
     }
@@ -1491,5 +1494,12 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', showEulaGate);
 } else {
   showEulaGate();
+}
+
+// 第 5 期第 31 项：PWA Service Worker 注册（失败静默；仅 http/https 同源环境）
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+  });
 }
 

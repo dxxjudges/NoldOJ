@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/prose.css">
   <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
+  <script src="/js/answer-sheet.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
   <link rel="stylesheet" href="/js/katex/katex.min.css">
@@ -26,6 +27,8 @@
     const me = getUser();
     const isStaffUser = !!me && (hasAnyPerm(['contest.manage', 'contest.view_hidden']) || ['teacher', 'admin', 'su'].includes(me.role));
     const canEditContest = hasPerm('contest.manage');
+    let myEntry = null;   // 我在排行榜中的条目（含每题通过情况，用于答题卡）
+    let sheetTimer = null;
 
     async function loadContest() {
       if (!cid) { document.getElementById('content').innerHTML = '<p class="text-red-500">未指定比赛 ID</p>'; return; }
@@ -67,6 +70,9 @@
         let leaderboardHtml = '';
         try {
           const lb = await apiCall('GET', `/contests/${cid}/leaderboard`);
+          if (me && Array.isArray(lb.leaderboard)) {
+            myEntry = lb.leaderboard.find(u => u.user_id === me.id || (u.is_team && (u.members || []).some(m => m.user_id === me.id))) || null;
+          }
           if (lb.leaderboard.length > 0) {
             const frozenBanner = lb.frozen
               ? `<div class="bg-yellow-100 dark:bg-yellow-900/40 border-l-4 border-yellow-500 text-yellow-800 dark:text-yellow-200 px-4 py-3 rounded-xl mb-3 text-sm font-medium">🔒 排行榜已冻结，最终排名赛后公布</div>`
@@ -193,9 +199,72 @@
         `;
         const descBox = document.getElementById('contestDescBox');
         if (descBox && typeof renderMathDefaults === 'function') renderMathDefaults(descBox);
+        renderContestAnswerSheet(c);
+        startSheetTimer(c);
       } catch (err) {
         document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载比赛失败'}</p>`;
       }
+    }
+
+    // ── 答题卡（右侧悬浮面板：各题通过情况 + 距开始/结束时间）──
+    function computeSheetTime(c) {
+      const startMs = Date.parse(c.start_time);
+      const endMs = Date.parse(c.end_time);
+      const now = Date.now();
+      if (Number.isFinite(startMs) && now < startMs) {
+        return { label: '距开始', text: AnswerSheet.formatDuration((startMs - now) / 1000), tone: 'normal' };
+      }
+      if (Number.isFinite(endMs)) {
+        const left = Math.ceil((endMs - now) / 1000);
+        if (left <= 0) return { label: '距结束', text: '已结束', tone: 'danger' };
+        return { label: '距结束', text: AnswerSheet.formatDuration(left), tone: left <= 300 ? 'danger' : left <= 1800 ? 'warn' : 'normal' };
+      }
+      return { label: '剩余时间', text: '不限时', tone: 'muted' };
+    }
+
+    function renderContestAnswerSheet(c) {
+      const problems = c.problems || [];
+      if (problems.length === 0) { AnswerSheet.destroy(); return; }
+      const items = problems.map((p, i) => {
+        const cell = myEntry && myEntry.problems ? myEntry.problems[p.id] : null;
+        let status = 'undone';
+        let tail = '未提交';
+        if (cell) {
+          if (cell.status === 'accepted') { status = 'done'; tail = `已通过 ${cell.score} 分`; }
+          else { status = 'wrong'; tail = '已提交未通过'; }
+        }
+        if (p.locked) tail = '未解锁';
+        return {
+          key: p.id,
+          label: p.alias || String(i + 1),
+          status,
+          hint: `${p.alias || '#' + p.id} · ${tail}`,
+          disabled: !!p.locked
+        };
+      });
+      const solved = items.filter(it => it.status === 'done').length;
+      AnswerSheet.render({
+        title: '比赛进度',
+        items,
+        summary: `已过 ${solved}/${items.length}`,
+        time: computeSheetTime(c),
+        onSelect: (pid) => {
+          const p = problems.find(x => x.id === pid);
+          if (!p) return;
+          if (p.locked) { showToast('题目尚未解锁', 'error'); return; }
+          window.location.href = `/pages/problem.html?id=${p.id}&contest_id=${c.id}`;
+        }
+      });
+    }
+
+    function startSheetTimer(c) {
+      if (sheetTimer) { clearInterval(sheetTimer); sheetTimer = null; }
+      if (!c.start_time && !c.end_time) return;
+      sheetTimer = setInterval(() => {
+        const t = computeSheetTime(c);
+        AnswerSheet.setTime(t.text, t.tone, t.label);
+        if (t.text === '已结束') { clearInterval(sheetTimer); sheetTimer = null; }
+      }, 1000);
     }
 
     function switchContestTab(tab) {
