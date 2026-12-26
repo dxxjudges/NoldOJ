@@ -6,7 +6,8 @@ const { parsePageLimit } = require('../utils/pagination');
 const { hasPermission } = require('../utils/permissions');
 const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 const { buildUpdates } = require('../utils/db');
-const { buildUserProblemMap, mergeBest, acceptedTotals, compareByScore, buildStandings, standingsPayload } = require('../utils/standings');
+const { buildUserProblemMap, buildContestUserMap, mergeBest, contestTotals, compareContestEntries, buildStandings, standingsPayload } = require('../utils/standings');
+const contestTemplates = require('../utils/contestTemplates');
 const { sendCsv } = require('../utils/csv');
 const { createRateLimit } = require('../middleware/ratelimit');
 const crypto = require('crypto');
@@ -20,10 +21,19 @@ const { sendNotFound, sendForbidden } = require('../utils/apiErrors');
 
 const router = express.Router();
 
+// 比赛时间解析：兼容 API 写入的 ISO 串与 SQLite 的 'YYYY-MM-DD HH:MM:SS'（后者为 UTC，
+// 直接 new Date() 会被当成本地时间，导致封榜/放题时间整体偏移时区差）。
+function parseContestTime(t) {
+  if (!t) return NaN;
+  const str = String(t);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str)) return Date.parse(str.replace(' ', 'T') + 'Z');
+  return new Date(str).getTime();
+}
+
 // 比赛封榜状态：freeze_minutes>0 且已过冻结时刻且未手动解冻（结束后仍需手动解冻，与榜单行为一致）
 function resolveContestFreeze(contest, nowMs = Date.now()) {
-  const startMs = new Date(contest.start_time).getTime();
-  const endMs = new Date(contest.end_time).getTime();
+  const startMs = parseContestTime(contest.start_time);
+  const endMs = parseContestTime(contest.end_time);
   const durMin = (endMs - startMs) / 60000;
   if ((contest.freeze_minutes || 0) > 0 && !contest.unfrozen && contest.freeze_minutes < durMin) {
     const freezeAt = new Date(endMs - contest.freeze_minutes * 60000);
@@ -38,6 +48,49 @@ function toSqliteUtc(d) {
   const date = new Date(d);
   if (isNaN(date.getTime())) return null;
   return date.toISOString().replace('T', ' ').substring(0, 19);
+}
+
+// 渐进放题（第 6 项）：按题目顺序第 i 题在 start + i*间隔 分钟解锁。
+// 未解锁题目对普通参赛者只回占位（不提前泄露标题），staff 始终可见全部。
+function resolveProblemRelease(contest, problems, isStaff) {
+  const interval = Number(contest.release_interval_minutes) || 0;
+  const startMs = parseContestTime(contest.start_time);
+  if (contest.release_mode !== 'schedule' || interval <= 0 || !Number.isFinite(startMs)) {
+    return problems.map(p => ({ ...p, released_at: null, locked: false }));
+  }
+  const now = Date.now();
+  return problems.map((p, i) => {
+    const at = startMs + i * interval * 60000;
+    const locked = !isStaff && now < at;
+    return {
+      ...p,
+      title: locked ? '' : p.title,
+      released_at: new Date(at).toISOString(),
+      locked
+    };
+  });
+}
+
+// 赛制字段校验（第 6 项）：只接受枚举/边界内整数，避免写入让榜单算不出来的配置
+function parseScoringFields(body) {
+  const mode = body.scoring_mode === undefined || body.scoring_mode === null || body.scoring_mode === ''
+    ? 'acm' : String(body.scoring_mode);
+  if (!['acm', 'oi'].includes(mode)) return { error: 'scoring_mode 必须是 acm 或 oi。' };
+
+  const penalty = body.penalty_minutes === undefined || body.penalty_minutes === null || body.penalty_minutes === ''
+    ? 20 : Number(body.penalty_minutes);
+  if (!Number.isInteger(penalty) || penalty < 0 || penalty > 600) return { error: 'penalty_minutes 必须是 0~600 的整数。' };
+
+  const releaseMode = body.release_mode === undefined || body.release_mode === null || body.release_mode === ''
+    ? 'all' : String(body.release_mode);
+  if (!['all', 'schedule'].includes(releaseMode)) return { error: 'release_mode 必须是 all 或 schedule。' };
+
+  const interval = body.release_interval_minutes === undefined || body.release_interval_minutes === null || body.release_interval_minutes === ''
+    ? 0 : Number(body.release_interval_minutes);
+  if (!Number.isInteger(interval) || interval < 0 || interval > 1440) return { error: 'release_interval_minutes 必须是 0~1440 的整数。' };
+  if (releaseMode === 'schedule' && interval <= 0) return { error: '渐进放题需要设置大于 0 的放题间隔。' };
+
+  return { scoring_mode: mode, penalty_minutes: penalty, release_mode: releaseMode, release_interval_minutes: interval };
 }
 
 // 榜单计算（排行榜接口与 CSV 导出共用）：时间窗/封榜过滤 + 组队聚合 + 排序补齐名次
@@ -77,8 +130,22 @@ function computeContestStandings(contest) {
 
   const submissions = contestsRepo.getLeaderboardSubmissions(problemIds, timeFilter, params);
 
-  // 提交聚合行 → 每题最佳成绩映射（按用户分组）；选优/累计/排序/名次统一走 utils/standings
-  const userMap = buildUserProblemMap(submissions);
+  // 赛制：acm=解题数+罚时，oi=总分制（含部分分）。一期只影响榜单口径，不改评测计分。
+  const mode = contest.scoring_mode === 'oi' ? 'oi' : 'acm';
+  const penaltyMinutes = Number.isInteger(contest.penalty_minutes) ? contest.penalty_minutes : 20;
+  const startMs = parseContestTime(contest.start_time);
+
+  // 渐进放题：按 sort_order（同序按题目 ID）排序后，第 i 题在 start + i*间隔 分钟解锁；
+  // 解锁前的提交不计入榜单，题目列表侧同步标记为锁定。
+  const releaseAt = {};
+  const releaseInterval = Number(contest.release_interval_minutes) || 0;
+  if (contest.release_mode === 'schedule' && releaseInterval > 0 && Number.isFinite(startMs)) {
+    const ordered = [...contestProblems].sort((a, b) => ((a.sort_order || 0) - (b.sort_order || 0)) || (a.problem_id - b.problem_id));
+    ordered.forEach((p, i) => { releaseAt[p.problem_id] = startMs + i * releaseInterval * 60000; });
+  }
+
+  // 提交聚合行 → 每题成绩单元（含错误次数/首 AC 时刻/罚时）；选优/累计/排序/名次统一走 utils/standings
+  const userMap = buildContestUserMap(submissions, { startMs, penaltyMinutes, releaseAt });
 
   let entries;
   if (contest.team_mode) {
@@ -102,28 +169,43 @@ function computeContestStandings(contest) {
     entries = Object.values(teamMap)
       .filter(t => t.members.length > 0)
       .map(t => {
-        const totals = acceptedTotals(t.problems, problemIds);
+        const totals = contestTotals(t.problems, problemIds, mode);
         return {
           team_id: t.team_id, team_name: t.team_name, username: t.team_name, nickname: '',
           is_team: true, members: t.members,
-          total_score: totals.total_score, total_time: totals.total_time, problems: t.problems
+          total_score: totals.total_score, total_time: totals.total_time,
+          solved: totals.solved, penalty: totals.penalty, problems: t.problems
         };
       });
     for (const u of Object.values(userMap)) {
       if (userTeam[u.user_id]) continue;
-      const totals = acceptedTotals(u.problems, problemIds);
-      entries.push({ user_id: u.user_id, username: u.username, nickname: u.nickname, total_score: totals.total_score, total_time: totals.total_time, problems: u.problems });
+      const totals = contestTotals(u.problems, problemIds, mode);
+      entries.push({
+        user_id: u.user_id, username: u.username, nickname: u.nickname,
+        total_score: totals.total_score, total_time: totals.total_time,
+        solved: totals.solved, penalty: totals.penalty, problems: u.problems
+      });
     }
   } else {
     entries = Object.values(userMap).map(u => {
-      const totals = acceptedTotals(u.problems, problemIds);
-      return { user_id: u.user_id, username: u.username, nickname: u.nickname, total_score: totals.total_score, total_time: totals.total_time, problems: u.problems };
+      const totals = contestTotals(u.problems, problemIds, mode);
+      return {
+        user_id: u.user_id, username: u.username, nickname: u.nickname,
+        total_score: totals.total_score, total_time: totals.total_time,
+        solved: totals.solved, penalty: totals.penalty, problems: u.problems
+      };
     });
   }
 
-  // 排序：总分降序 → 同分用时升序，随后统一补齐 rank
-  const leaderboard = buildStandings(entries, (a, b) => compareByScore(a, b, (x, y) => x.total_time - y.total_time));
-  return { frozen, freezeAtIso, problemIds, leaderboard };
+  // 排序：ACM 解题数降序→罚时升序→用时升序；OI 总分降序→用时升序，随后统一补齐 rank
+  const leaderboard = buildStandings(entries, compareContestEntries(mode));
+  return {
+    frozen, freezeAtIso, problemIds, leaderboard,
+    scoring_mode: mode, penalty_minutes: penaltyMinutes,
+    release_mode: contest.release_mode === 'schedule' ? 'schedule' : 'all',
+    release_interval_minutes: releaseInterval,
+    release_at: releaseAt
+  };
 }
 
 // 实体可见性（用户组维度）：GET/PUT /:id/visibility
@@ -162,6 +244,11 @@ router.get('/', optionalAuth, (req, res) => {
   res.json({ total, page: pageNum, limit: limitNum, contests });
 });
 
+// 赛制模板清单（第 10 项）：公开只读，供创建/编辑比赛时一键套用
+router.get('/templates', (req, res) => {
+  res.json({ templates: contestTemplates.listTemplates() });
+});
+
 router.get('/:id', optionalAuth, (req, res) => {
   const contest = contestsRepo.getWithCreator(req.params.id);
   if (!contest) {
@@ -183,7 +270,7 @@ router.get('/:id', optionalAuth, (req, res) => {
   } else {
     // 未开始前不泄露题目列表（防止提前预习题目）
     const now = Date.now();
-    const started = !contest.start_time || new Date(contest.start_time).getTime() <= now;
+    const started = !contest.start_time || parseContestTime(contest.start_time) <= now;
     if (!started) {
       problems = [];
     } else {
@@ -191,7 +278,7 @@ router.get('/:id', optionalAuth, (req, res) => {
     }
   }
   const participantCount = contestsRepo.countParticipants(contest.id);
-  res.json({ ...contest, problems, participant_count: participantCount });
+  res.json({ ...contest, problems: resolveProblemRelease(contest, problems, staff), participant_count: participantCount });
 });
 
 router.post('/', requireAuth, requirePermission('contest.manage'), (req, res) => {
@@ -207,7 +294,21 @@ router.post('/', requireAuth, requirePermission('contest.manage'), (req, res) =>
   }
   const fm = Math.max(0, parseInt(freeze_minutes) || 0);
   const maxTeamSize = Math.min(10, Math.max(1, parseInt(max_team_size) || 3));
-  const result = contestsRepo.insert(title, description || '', start_time, end_time, is_virtual ? 1 : 0, fm, is_hidden ? 1 : 0, req.user.id, stats_public ? 1 : 0, team_mode ? 1 : 0, maxTeamSize);
+  // 赛制模板：显式字段优先，模板补齐空缺（如只传 template=icpc）
+  let scoringBody = req.body;
+  if (req.body && req.body.template) {
+    const merged = contestTemplates.mergeTemplateIntoBody(req.body.template, req.body);
+    if (merged.error) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: merged.error });
+    }
+    scoringBody = merged.body;
+  }
+  const scoring = parseScoringFields(scoringBody);
+  if (scoring.error) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: scoring.error });
+  }
+  const result = contestsRepo.insert(title, description || '', start_time, end_time, is_virtual ? 1 : 0, fm, is_hidden ? 1 : 0, req.user.id, stats_public ? 1 : 0, team_mode ? 1 : 0, maxTeamSize,
+    scoring.scoring_mode, scoring.penalty_minutes, scoring.release_mode, scoring.release_interval_minutes);
   const contest = contestsRepo.get(result.lastInsertRowid);
   ojEventBus.postSync(CORE_EVENTS.CONTEST_AFTER_CREATE, { contestId: contest.id, title: contest.title, userId: req.user.id });
   res.status(201).json(contest);
@@ -219,6 +320,16 @@ router.put('/:id', requireAuth, requirePermission('contest.manage'), (req, res) 
     return sendNotFound(res, 'Contest not found.');
   }
   const { title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public, team_mode, max_team_size } = req.body;
+  const scoring = parseScoringFields({
+    scoring_mode: req.body.scoring_mode === undefined ? contest.scoring_mode : req.body.scoring_mode,
+    penalty_minutes: req.body.penalty_minutes === undefined ? contest.penalty_minutes : req.body.penalty_minutes,
+    release_mode: req.body.release_mode === undefined ? contest.release_mode : req.body.release_mode,
+    release_interval_minutes: req.body.release_interval_minutes === undefined ? contest.release_interval_minutes : req.body.release_interval_minutes
+  });
+  if (scoring.error) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: scoring.error });
+  }
+  const scoringTouched = ['scoring_mode', 'penalty_minutes', 'release_mode', 'release_interval_minutes'].some(k => req.body[k] !== undefined);
   const u = buildUpdates([
     { key: 'title', value: title },
     { key: 'description', value: description },
@@ -229,7 +340,11 @@ router.put('/:id', requireAuth, requirePermission('contest.manage'), (req, res) 
     { key: 'is_hidden', value: is_hidden, transform: v => v ? 1 : 0 },
     { key: 'stats_public', value: stats_public, transform: v => v ? 1 : 0 },
     { key: 'team_mode', value: team_mode, transform: v => v ? 1 : 0 },
-    { key: 'max_team_size', value: max_team_size, transform: v => Math.min(10, Math.max(1, parseInt(v) || 3)) }
+    { key: 'max_team_size', value: max_team_size, transform: v => Math.min(10, Math.max(1, parseInt(v) || 3)) },
+    { key: 'scoring_mode', value: scoringTouched ? scoring.scoring_mode : undefined },
+    { key: 'penalty_minutes', value: scoringTouched ? scoring.penalty_minutes : undefined },
+    { key: 'release_mode', value: scoringTouched ? scoring.release_mode : undefined },
+    { key: 'release_interval_minutes', value: scoringTouched ? scoring.release_interval_minutes : undefined }
   ]);
 
   if (u.count === 0) {
@@ -248,6 +363,26 @@ router.put('/:id', requireAuth, requirePermission('contest.manage'), (req, res) 
   contestsRepo.update(contest.id, u);
   const updated = contestsRepo.get(contest.id);
   res.json(updated);
+});
+
+// 套用赛制模板到已有比赛（第 10 项）：一次性覆盖四个赛制字段
+router.post('/:id/apply-template', requireAuth, requirePermission('contest.manage'), (req, res) => {
+  const contest = contestsRepo.get(req.params.id);
+  if (!contest) {
+    return sendNotFound(res, 'Contest not found.');
+  }
+  const tpl = contestTemplates.getTemplate(req.body && req.body.template);
+  if (!tpl) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '未知的赛制模板。' });
+  }
+  const u = buildUpdates([
+    { key: 'scoring_mode', value: tpl.scoring_mode },
+    { key: 'penalty_minutes', value: tpl.penalty_minutes },
+    { key: 'release_mode', value: tpl.release_mode },
+    { key: 'release_interval_minutes', value: tpl.release_interval_minutes }
+  ]);
+  contestsRepo.update(contest.id, u);
+  res.json(contestsRepo.get(contest.id));
 });
 
 router.post('/:id/problems', requireAuth, requirePermission('contest.manage'), (req, res) => {
@@ -550,9 +685,146 @@ router.get('/:id/leaderboard', optionalAuth, (req, res) => {
   }
   if (contestsRepo.listProblemIds(contest.id).length === 0) return res.json(frozenState);
 
-  const { problemIds, leaderboard } = computeContestStandings(contest);
+  const { problemIds, leaderboard, scoring_mode, penalty_minutes, release_mode, release_interval_minutes, release_at } = computeContestStandings(contest);
 
-  res.json(standingsPayload({ leaderboard, problem_ids: problemIds, frozen, freeze_at: freezeAtIso }));
+  res.json({
+    ...standingsPayload({ leaderboard, problem_ids: problemIds, frozen, freeze_at: freezeAtIso }),
+    scoring_mode, penalty_minutes, release_mode, release_interval_minutes, release_at
+  });
+});
+
+// 第 8 项：比赛回放（事件流）。比赛结束后所有人可看；进行中仅 staff 可看已发生事件。
+router.get('/:id/replay', optionalAuth, (req, res) => {
+  const contest = contestsRepo.get(req.params.id);
+  if (!contest) {
+    return sendNotFound(res, 'Contest not found.');
+  }
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
+  if (contest.is_hidden && !staff) {
+    return sendNotFound(res, 'Contest not found.');
+  }
+  if (!canView(req, 'contest', contest.id)) {
+    return sendForbidden(res, visibilityDeniedMessage('contest'));
+  }
+  const startMs = parseContestTime(contest.start_time);
+  const endMs = parseContestTime(contest.end_time);
+  const ended = Number.isFinite(endMs) && endMs <= Date.now();
+  if (!ended && !staff) {
+    return sendForbidden(res, '比赛尚未结束，回放仅赛后开放。');
+  }
+  const startIso = toSqliteUtc(contest.start_time);
+  const endIso = toSqliteUtc(contest.end_time);
+  if (!startIso || !endIso) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '比赛时间配置无效，无法生成回放。' });
+  }
+
+  const problems = contestsRepo.listProblems(contest.id, '');
+  const aliasMap = new Map(problems.map(p => [p.id, p.alias || '']));
+  const titleMap = new Map(problems.map(p => [p.id, p.title || '']));
+  const rows = contestsRepo.listReplaySubmissions(problems.map(p => p.id), startIso, endIso);
+
+  const events = rows.map((r) => {
+    const atMs = parseContestTime(r.created_at);
+    return {
+      submission_id: r.id,
+      at: r.created_at,
+      elapsed_seconds: Number.isFinite(atMs) && Number.isFinite(startMs) ? Math.max(0, Math.round((atMs - startMs) / 1000)) : 0,
+      user_id: r.user_id,
+      username: r.username,
+      nickname: r.nickname,
+      problem_id: r.problem_id,
+      alias: aliasMap.get(r.problem_id) || '',
+      title: (titleMap.get(r.problem_id) || '').slice(0, 100),
+      status: r.status,
+      score: Number(r.score) || 0,
+      time_used: Number(r.time_used) || 0,
+      accepted: r.status === 'accepted'
+    };
+  });
+
+  res.json({
+    contest: {
+      id: contest.id,
+      title: contest.title,
+      start_time: contest.start_time,
+      end_time: contest.end_time,
+      scoring_mode: contest.scoring_mode === 'oi' ? 'oi' : 'acm',
+      penalty_minutes: Number(contest.penalty_minutes) || 20,
+      team_mode: !!contest.team_mode
+    },
+    ended,
+    total_events: events.length,
+    problems: problems.map(p => ({ problem_id: p.id, alias: p.alias || '', title: (p.title || '').slice(0, 100) })),
+    events
+  });
+});
+
+// 第 21 项：参赛证书（浏览器打印）。仅比赛结束后可生成；本人或 staff 可查。
+router.get('/:id/certificate/:uid', optionalAuth, (req, res) => {
+  const contest = contestsRepo.get(req.params.id);
+  if (!contest) {
+    return sendNotFound(res, 'Contest not found.');
+  }
+  const endMs = parseContestTime(contest.end_time);
+  if (!Number.isFinite(endMs) || endMs > Date.now()) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '比赛结束后才能生成参赛证书。' });
+  }
+  const staff = !!req.user && hasPermission(req.user, 'contest.view_hidden');
+  if (contest.is_hidden && !staff) {
+    return sendNotFound(res, 'Contest not found.');
+  }
+  if (!canView(req, 'contest', contest.id)) {
+    return sendForbidden(res, visibilityDeniedMessage('contest'));
+  }
+  const rawUid = String(req.params.uid);
+  if (rawUid === 'me' && !req.user) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Authentication required.' });
+  }
+  const uid = rawUid === 'me' ? req.user.id : parseInt(rawUid, 10);
+  if (!Number.isInteger(uid) || uid <= 0) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '用户 ID 无效。' });
+  }
+  if (!req.user || (req.user.id !== uid && !staff)) {
+    return sendForbidden(res, '只能查看本人证书（教师/管理员可查看他人）。');
+  }
+
+  const { leaderboard, scoring_mode } = computeContestStandings(contest);
+  let entry = leaderboard.find(e => e.user_id === uid) || null;
+  let member = null;
+  if (!entry) {
+    // 组队赛：队员成绩合并在队伍条目里
+    for (const e of leaderboard) {
+      if (!e.is_team || !Array.isArray(e.members)) continue;
+      const m = e.members.find(x => x.user_id === uid);
+      if (m) { entry = e; member = m; break; }
+    }
+  }
+  if (!entry) {
+    return sendNotFound(res, '该用户未参加本场比赛或没有有效提交。');
+  }
+  const userInfo = member || { user_id: uid, username: entry.username, nickname: entry.nickname };
+  res.json({
+    contest: {
+      id: contest.id,
+      title: contest.title,
+      start_time: contest.start_time,
+      end_time: contest.end_time,
+      scoring_mode
+    },
+    user: {
+      id: uid,
+      username: userInfo.username || '',
+      nickname: userInfo.nickname || ''
+    },
+    rank: entry.rank,
+    solved: entry.solved,
+    score: entry.total_score,
+    penalty: entry.penalty,
+    is_team: !!entry.is_team,
+    team_name: entry.is_team ? entry.team_name : null,
+    total_participants: leaderboard.length,
+    issued_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  });
 });
 
 // 排行榜 CSV 导出：教师可导出全员（默认），参赛者可导出自己在榜的一行（scope=mine）。
@@ -588,7 +860,10 @@ router.get('/:id/export.csv', optionalAuth, (req, res) => {
     }
   }
 
-  const header = ['排名', '用户/队伍', '类型', '成员', '总分', '总用时(ms)', ...problemIds.map(id => `题#${id}`)];
+  const mode = contest.scoring_mode === 'oi' ? 'oi' : 'acm';
+  const header = mode === 'acm'
+    ? ['排名', '用户/队伍', '类型', '成员', '解题数', '罚时(分钟)', '总用时(ms)', ...problemIds.map(id => `题#${id}`)]
+    : ['排名', '用户/队伍', '类型', '成员', '总分', '总用时(ms)', ...problemIds.map(id => `题#${id}`)];
   const csvRows = [
     header,
     ...entries.map(e => [
@@ -596,7 +871,7 @@ router.get('/:id/export.csv', optionalAuth, (req, res) => {
       e.is_team ? e.team_name : e.username,
       e.is_team ? '队伍' : '个人',
       e.is_team ? (e.members || []).map(m => m.nickname || m.username).join('、') : (e.nickname || ''),
-      e.total_score,
+      ...(mode === 'acm' ? [e.solved || 0, e.penalty || 0] : [e.total_score]),
       e.total_time,
       ...problemIds.map(pid => {
         const p = e.problems[pid];
@@ -770,12 +1045,14 @@ router.post('/:id/plagiarism-check', requireAuth, requirePermission('plagiarism.
   }
   const problems = contestsRepo.listProblemIds(req.params.id);
   const { createTask } = require('../services/plagiarism');
+  // 第 32 项：一键查重同样支持 token 归一化（忽略变量名差异）
+  const normalize = req.body && (req.body.normalize === true || req.body.normalize === 1 || req.body.normalize === 'true');
   const tasks = [];
   for (const p of problems) {
-    const taskId = createTask(p.problem_id, req.user.id);
+    const taskId = createTask(p.problem_id, req.user.id, { normalize });
     tasks.push({ problem_id: p.problem_id, task_id: taskId });
   }
-  res.status(202).json({ tasks, total: tasks.length, message: 'Plagiarism checks started for all contest problems.' });
+  res.status(202).json({ tasks, total: tasks.length, normalize: !!normalize, message: 'Plagiarism checks started for all contest problems.' });
 });
 
 // AI 比赛总结（仅比赛完全结束后可用，带工具调用与上下文压缩）
@@ -783,6 +1060,7 @@ router.post('/:id/ai-summary', requireAuth, requirePermission('contest.manage'),
   try {
     const { generateContestAiSummary } = require('../services/aiSummary');
     const result = await generateContestAiSummary(Number(req.params.id), {
+      userId: req.user.id,
       maxToolRounds: req.body && Number(req.body.max_tool_rounds) ? Math.min(12, Math.max(1, Number(req.body.max_tool_rounds))) : 8
     });
     return res.json(result);
@@ -790,10 +1068,11 @@ router.post('/:id/ai-summary', requireAuth, requirePermission('contest.manage'),
     const status = err && err.status ? err.status : 500;
     const reason = status === 404 ? 'ERR_NOT_FOUND'
       : status === 400 ? 'ERR_INVALID_STATE'
-        : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
-          : 'ERR_INTERNAL';
+        : status === 429 ? 'ERR_AI_QUOTA_EXCEEDED'
+          : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
+            : 'ERR_INTERNAL';
     return res.status(status).json({
-      code: status === 404 ? 3 : status === 400 ? 1 : 2,
+      code: status === 404 ? 3 : status === 400 || status === 503 ? 1 : status === 429 ? 4 : 2,
       reason,
       message: (err && err.message) || 'AI 总结生成失败。'
     });

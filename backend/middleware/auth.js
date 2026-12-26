@@ -8,7 +8,7 @@ const { isPatToken, verifyHash, parseScopes, parseResources, patResourceForPath,
 
 // JWT / 私人令牌统一鉴权中间件
 
-const USER_FIELDS = 'id, username, nickname, role, role_id, banned, force_logout_at, submit_lock_exempt';
+const USER_FIELDS = 'id, username, nickname, role, role_id, banned, force_logout_at, token_version, submit_lock_exempt';
 
 function authError(status, code, reason, message) {
   const err = new Error(message);
@@ -32,12 +32,22 @@ function getBannedMessage() {
 
 function resolveJwt(token) {
   const payload = jwt.verify(token, config.jwt.accessSecret, { algorithms: ['HS256'] });
+  // 两步验证挑战令牌（stage=2fa）只能用于 /auth/2fa/verify，不能当 access token 用
+  if (payload.stage) {
+    throw authError(401, 5, 'ERR_UNAUTHORIZED', 'Invalid token type.');
+  }
   const user = db.prepare(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`).get(payload.userId);
   if (!user) {
     throw authError(401, 5, 'ERR_UNAUTHORIZED', 'User not found.');
   }
   if (user.banned) {
     throw authError(403, 6, 'ERR_FORBIDDEN', getBannedMessage());
+  }
+  // 会话版本：强制登出/改密/关闭 2FA 后版本递增，旧 token 立即失效
+  const currentVersion = Number.isInteger(user.token_version) ? user.token_version : 0;
+  const tokenVersion = Number.isInteger(payload.ver) ? payload.ver : 0;
+  if (tokenVersion !== currentVersion) {
+    throw authError(401, 5, 'ERR_UNAUTHORIZED', 'You have been logged out.');
   }
   if (user.force_logout_at && payload.iat) {
     const forceTime = Math.floor(new Date(user.force_logout_at + 'Z').getTime() / 1000);
@@ -113,6 +123,8 @@ function requiredPatScope(req) {
   if (full === '/api/v1/users/me/tokens' || full.startsWith('/api/v1/users/me/tokens/')) return 'forbidden';
   if (full === '/api/v1/users/me/email' || full.startsWith('/api/v1/users/me/email/')) return 'forbidden';
   if (full === '/api/v1/auth/change-password') return 'forbidden';
+  // 两步验证的配置与挑战接口一律只允许登录会话，防止 PAT 提权或绕过二次验证
+  if (full === '/api/v1/auth/2fa' || full.startsWith('/api/v1/auth/2fa/')) return 'forbidden';
   if (full === '/api/v1/users/sudo-login') return 'forbidden';
   if (/^\/api\/v1\/users\/\d+\/reset-password$/.test(full)) return 'forbidden';
 

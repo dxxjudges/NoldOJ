@@ -6,6 +6,7 @@ const config = require('../config/config');
 const pkg = require('../package.json');
 const { getSandboxStatus } = require('../sandbox/executor');
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { getWorkerLanguageSummary } = require('./judgeWorker');
 
 const router = express.Router();
 
@@ -63,7 +64,8 @@ router.get('/status', requireAuth, requirePermission('system.status'), (req, res
       accepted: todayStats.today_ac,
       new_users: todayStats.today_users
     },
-    queue
+    queue,
+    workers: getWorkerLanguageSummary()
   });
 });
 

@@ -51,8 +51,13 @@ function loadAiConfig() {
     security: { ...defaults },
     hint: { ...defaults },
     testdata: { ...defaults },
-    summary: { ...defaults, maxContextTokens: 12000 }
+    summary: { ...defaults, maxContextTokens: 12000 },
+    generate: { ...defaults },
+    // 每日 AI 配额：daily 为默认上限（0=不限），perFeature 为单功能覆盖
+    quota: { daily: 50, perFeature: {} }
   };
+  // AI_QUOTA_<功能>= 覆盖项（0 表示该功能不限量）
+  const quotaKeys = { AI_QUOTA_HINT: 'hint', AI_QUOTA_TESTDATA: 'testdata', AI_QUOTA_GRADING: 'grading', AI_QUOTA_SUMMARY: 'summary', AI_QUOTA_GENERATE: 'generate' };
   try {
     const content = fs.readFileSync(aiPath, 'utf8');
     for (const line of content.split('\n')) {
@@ -82,6 +87,21 @@ function loadAiConfig() {
         const v = parseInt(t.split('=')[1], 10);
         if (v >= 1024) result.summary.maxContextTokens = v;
       }
+      // AI 出题
+      if (t.startsWith('GENERATE_ENABLED=')) result.generate.enabled = t.split('=')[1] === 'true';
+      if (t.startsWith('GENERATE_URL=')) result.generate.url = t.split('=').slice(1).join('=');
+      if (t.startsWith('GENERATE_MODEL=')) result.generate.model = t.split('=').slice(1).join('=');
+      if (t.startsWith('GENERATE_KEY=')) result.generate.key = t.split('=').slice(1).join('=');
+      // 每日配额：0 = 不限量
+      if (t.startsWith('AI_DAILY_QUOTA=')) {
+        const v = parseInt(t.split('=')[1], 10);
+        if (Number.isFinite(v) && v >= 0) result.quota.daily = v;
+      }
+      for (const [key, feature] of Object.entries(quotaKeys)) {
+        if (!t.startsWith(`${key}=`)) continue;
+        const v = parseInt(t.split('=')[1], 10);
+        if (Number.isFinite(v) && v >= 0) result.quota.perFeature[feature] = v;
+      }
     }
   } catch {
     // config/ai.txt 缺失或不可读时使用内置默认值
@@ -91,6 +111,7 @@ function loadAiConfig() {
     if (!result.hint[sec]) result.hint[sec] = result.security[sec];
     if (!result.testdata[sec]) result.testdata[sec] = result.security[sec];
     if (!result.summary[sec]) result.summary[sec] = result.security[sec];
+    if (!result.generate[sec]) result.generate[sec] = result.security[sec];
   }
   hardenConfigFileAcl(aiPath); // R9-13
   return result;
@@ -115,27 +136,30 @@ function loadCaptchaConfig() {
 }
 
 const captchaCfg = loadCaptchaConfig();
-const registerCfg = loadRegisterConfig();
 
-// ── 注册开关: config/register.txt 的 REGISTER_ENABLED=，默认开启；可由超管面板热切换(R12-3) ──
+// ── 注册开关: config/register.txt 的 REGISTER_ENABLED=，默认开启；可由超管面板热切换(R12-3)
+//    INVITE_REQUIRED=true 时，自行注册必须携带有效邀请码 ──
 const registerPath = path.join(__dirname, '..', '..', 'config', 'register.txt');
 function loadRegisterConfig() {
-  const result = { enabled: true };
+  const result = { enabled: true, inviteRequired: false };
   try {
     const content = fs.readFileSync(registerPath, 'utf8');
     for (const line of content.split('\n')) {
       const t = line.trim();
       if (t.startsWith('REGISTER_ENABLED=')) result.enabled = t.split('=').slice(1).join('=').trim() === 'true';
+      if (t.startsWith('INVITE_REQUIRED=')) result.inviteRequired = t.split('=').slice(1).join('=').trim() === 'true';
     }
   } catch {
     // config/register.txt 缺失或不可读时使用默认值
   }
   return result;
 }
+const registerCfg = loadRegisterConfig();
 function reloadRegisterConfig() {
   const cfg = loadRegisterConfig();
-  module.exports.register.enabled = cfg.enabled;
-  return cfg.enabled;
+  registerCfg.enabled = cfg.enabled;
+  registerCfg.inviteRequired = cfg.inviteRequired;
+  return cfg;
 }
 
 // ── 代码提交总开关: config/submission.txt 的 SUBMISSION_ENABLED=，默认开启；
@@ -371,7 +395,9 @@ module.exports = {
     security: ai.security,
     hint: ai.hint,
     testdata: ai.testdata,
-    summary: ai.summary
+    summary: ai.summary,
+    generate: ai.generate,
+    quota: ai.quota
   },
   captcha: {
     enabled: captchaCfg.enabled
@@ -380,6 +406,8 @@ module.exports = {
     // R12-3: 注册开关, 默认开放; registerPath/reloadRegisterConfig 供管理接口热切换
     get enabled() { return registerCfg.enabled; },
     set enabled(v) { registerCfg.enabled = !!v; },
+    get inviteRequired() { return registerCfg.inviteRequired; },
+    set inviteRequired(v) { registerCfg.inviteRequired = !!v; },
     reload: reloadRegisterConfig,
     path: registerPath
   },

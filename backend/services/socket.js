@@ -27,13 +27,22 @@ function initSocket(server) {
     }
     try {
       const payload = jwt.verify(token, config.jwt.accessSecret, { algorithms: ['HS256'] });
-      const user = db.prepare('SELECT id, username, nickname, role, banned, force_logout_at FROM users WHERE id = ?').get(payload.userId);
+      if (payload.stage) {
+        return next(new Error('Invalid token type'));
+      }
+      const user = db.prepare('SELECT id, username, nickname, role, banned, force_logout_at, token_version FROM users WHERE id = ?').get(payload.userId);
       if (!user) {
         return next(new Error('User not found'));
       }
       // 封禁 / 强制登出用户不允许建立 WebSocket 连接（与 requireAuth 行为一致）
       if (user.banned) {
         return next(new Error('Account has been banned'));
+      }
+      // 会话版本不一致说明已被强制登出/改密，旧 token 不可继续使用
+      const currentVersion = Number.isInteger(user.token_version) ? user.token_version : 0;
+      const tokenVersion = Number.isInteger(payload.ver) ? payload.ver : 0;
+      if (tokenVersion !== currentVersion) {
+        return next(new Error('You have been logged out'));
       }
       if (user.force_logout_at && payload.iat) {
         const forceTime = Math.floor(new Date(user.force_logout_at + 'Z').getTime() / 1000);

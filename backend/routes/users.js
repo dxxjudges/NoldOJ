@@ -38,7 +38,8 @@ router.put('/register-enabled', requireAuth, requirePermission('system.settings'
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'enabled 必须为布尔值。' });
   }
   try {
-    const content = '# 是否允许访客自行注册 (R12-3)\n# true = 开放注册 / false = 仅管理员创建账号\nREGISTER_ENABLED=' + (enabled ? 'true' : 'false') + '\n';
+    const content = '# 是否允许访客自行注册 (R12-3)\n# true = 开放注册 / false = 仅管理员创建账号\nREGISTER_ENABLED=' + (enabled ? 'true' : 'false') + '\n'
+      + '# 自行注册是否必须携带邀请码\nINVITE_REQUIRED=' + (config.register.inviteRequired ? 'true' : 'false') + '\n';
     fs.writeFileSync(config.register.path, content, 'utf8');
   } catch (err) {
     return res.status(500).json({ code: 2, reason: 'ERR_INTERNAL', message: '写入配置失败: ' + sanitizeLog(String(err.message || err)) });
@@ -114,6 +115,12 @@ router.get('/me', requireAuth, (req, res) => {
 router.get('/me/virtual-contests', requireAuth, (req, res) => {
   const { myVirtualContests } = require('./virtual-contests');
   myVirtualContests(req, res);
+});
+
+// 第 33 项：查询本人当日各 AI 功能的用量与剩余额度
+router.get('/me/ai-usage', requireAuth, (req, res) => {
+  const quota = require('../services/aiQuota');
+  res.json(quota.getUsage(req.user.id));
 });
 
 router.put('/me', requireAuth, (req, res) => {

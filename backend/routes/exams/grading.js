@@ -5,6 +5,7 @@ const repo = require('../../repositories/exams');
 
 const { sendNotFound } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
+const { sanitizeAiContext, truncateForAi } = require('../../utils/aiContext');
 
 const router = express.Router();
 
@@ -78,14 +79,26 @@ router.post('/:id/ai-grade/:sid', requireAuth, requirePermission('exam.grade'), 
   }
 
   const failedAnswerIds = [];
+  // 第 33 项：AI 批改按"每份主观题答案"扣减每日配额；配额耗尽的答案记为失败并提前收敛
+  const quota = require('../../services/aiQuota');
+  let quotaExhausted = false;
   for (const answer of pendingAnswers) {
+    const q = quota.reserve(req.user.id, 'grading');
+    if (!q.allowed) {
+      quotaExhausted = true;
+      failedAnswerIds.push(answer.id);
+      continue;
+    }
     try {
-      const prompt = answer.ai_grading_prompt ||
-        `你是一位严格的老师。请根据参考答案评判学生的回答。
+      // 学生作答先脱敏并截断；参考答案/题干属于教师可信内容，仅截断。
+      // ai_grading_prompt 可能内嵌学生原文，同样走脱敏与截断。
+      const prompt = answer.ai_grading_prompt
+        ? sanitizeAiContext(answer.ai_grading_prompt, { maxChars: 8000 })
+        : `你是一位严格的老师。请根据参考答案评判学生的回答。
 
-题目：${answer.question_title}
-参考答案：${answer.correct_answer || '无'}
-学生回答：${answer.answer}
+题目：${truncateForAi(answer.question_title, 600)}
+参考答案：${truncateForAi(answer.correct_answer || '无', 2000)}
+学生回答：${sanitizeAiContext(answer.answer, { maxChars: 6000 })}
 满分：${answer.max_score}分
 
 请给出评分（0-${answer.max_score}）和简短评语。
@@ -134,7 +147,8 @@ router.post('/:id/ai-grade/:sid', requireAuth, requirePermission('exam.grade'), 
   res.json({
     total_score: totalScore,
     status: allGraded ? 'graded' : 'grading',
-    failed_answers: failedAnswerIds.length
+    failed_answers: failedAnswerIds.length,
+    quota_exhausted: quotaExhausted
   });
 });
 

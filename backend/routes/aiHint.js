@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { problemVisibilityError } = require('../utils/visibility');
 const { visibilityDeniedMessage, canView } = require('./_visibility');
 const { sanitizeLog } = require('../utils/securityHelpers');
+const { sanitizeAiContext, truncateForAi } = require('../utils/aiContext');
 
 const { sendNotFound, sendForbidden } = require('../utils/apiErrors');
 const { logError } = require('../utils/logger');
@@ -99,22 +100,32 @@ router.post('/:id/hint', requireAuth, async (req, res) => {
     return res.status(503).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'AI 服务未启用，请先在 config/ai.txt 或该题目/比赛的 AI 设置中启用。' });
   }
 
+  // 每日配额（第 33 项）：真正发起调用前预留一次用量，超限直接 429
+  const quota = require('../services/aiQuota');
+  const q = quota.reserve(req.user.id, 'hint');
+  if (!q.allowed) {
+    return quota.sendExceeded(res, q);
+  }
+
   const sub = aiHintRepo.getLastSubmission(req.user.id, problemId);
-  const userMsg = `题目标题: ${problem.title}
-${problem.background ? `题目背景:\n${problem.background}\n\n` : ''}题目描述:
-${problem.description}
+  // 题面属于管理员可信内容，只截断不脱敏；选手代码先截断并脱敏，
+  // 避免代码里夹带的令牌/邮箱/服务器路径等敏感信息被发送给外部模型。
+  const safeCode = sanitizeAiContext(sub?.source_code || '', { maxChars: 6000 });
+  const userMsg = `题目标题: ${truncateForAi(problem.title, 300)}
+${problem.background ? `题目背景:\n${truncateForAi(problem.background, 2000)}\n\n` : ''}题目描述:
+${truncateForAi(problem.description, 6000)}
 
 输入格式:
-${problem.input_desc}
+${truncateForAi(problem.input_desc, 1500)}
 
 输出格式:
-${problem.output_desc}
+${truncateForAi(problem.output_desc, 1500)}
 
 数据范围/提示:
-${problem.hint}
+${truncateForAi(problem.hint, 1500)}
 
 我的代码 (${sub?.language || 'unknown'}):
-${(sub?.source_code || '').slice(0, 6000)}
+${safeCode}
 
 请给出下一步思路提示。`;
 

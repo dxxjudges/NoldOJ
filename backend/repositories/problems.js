@@ -166,7 +166,7 @@ function getLegacySampleFields(problemId) {
 
 // ── 题目写入 ─────────────────────────────────────────
 function insertProblem(p) {
-  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, io_mode, input_file, output_file, compare_mode, real_number_tolerance, float_abs_tolerance, float_rel_tolerance, spj_code, special_judge_exe, answer_file_extension, source_file_name, subtask_dependence, interactor_code, interactor_data, interactor_name, grader_files, generator_code, generator_exe, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO problems (id, title, description, background, input_desc, output_desc, hint, time_limit, memory_limit, problem_type, io_mode, input_file, output_file, compare_mode, real_number_tolerance, float_abs_tolerance, float_rel_tolerance, spj_code, special_judge_exe, answer_file_extension, source_file_name, subtask_dependence, interactor_code, interactor_data, interactor_name, grader_files, generator_code, generator_exe, allowed_languages, is_public, provider, created_by, sample_input, sample_output, subtask_mode, difficulty, is_hidden, compile_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     p.id,
     p.title,
     p.description,
@@ -203,7 +203,8 @@ function insertProblem(p) {
     p.sample_output,
     p.subtask_mode,
     p.difficulty,
-    p.is_hidden
+    p.is_hidden,
+    p.compile_options || '{}'
   );
 }
 

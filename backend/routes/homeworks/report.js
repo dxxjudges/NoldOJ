@@ -1,7 +1,7 @@
 // routes/homeworks/report.js —— 作业排行榜 / 统计 / CSV 导出
 // 口径：仅 role='user' 进入榜单；每人每题取最高分，总分 = 各题最高分之和；同分按最后提交早者靠前。
 const express = require('express');
-const { optionalAuth } = require('../../middleware/auth');
+const { optionalAuth, requireAuth, requireAnyPermission } = require('../../middleware/auth');
 const { sendCsv } = require('../../utils/csv');
 const repo = require('../../repositories/homeworks');
 const { guardHomework } = require('./crud');
@@ -197,6 +197,83 @@ router.get('/:id/export.csv', optionalAuth, (req, res) => {
     ]);
   });
   return sendCsv(res, `${homework.title}-我的作业成绩单.csv`, rows);
+});
+
+// 第 16 项：成绩预警（教师/管理员）
+// GET /api/v1/homeworks/:id/warnings?threshold=60 或 threshold=60%（缺省取作业及格分）
+// 口径：每人每题取最高分，总分 = 各题最高分之和（与作业排行榜一致）。
+const WEAK_RATIO = 0.6;
+
+function parseWarningThreshold(raw, totalScore, defaultScore) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { type: 'score', value: Number(defaultScore) || 0, score_threshold: Number(defaultScore) || 0 };
+  }
+  const text = String(raw).trim();
+  if (text.endsWith('%')) {
+    const pct = Number(text.slice(0, -1));
+    if (!Number.isFinite(pct) || pct < 0) return null;
+    return { type: 'percent', value: pct, score_threshold: Math.round(totalScore * pct) / 100 };
+  }
+  const score = Number(text);
+  if (!Number.isFinite(score) || score < 0) return null;
+  return { type: 'score', value: score, score_threshold: score };
+}
+
+router.get('/:id/warnings', requireAuth, requireAnyPermission('homework.grade', 'homework.manage'), (req, res) => {
+  const homework = repo.getHomeworkDetail(req.params.id);
+  if (!homework) {
+    return sendNotFound(res, 'Homework not found.');
+  }
+  const questions = repo.listQuestionsRaw(homework.id);
+  const questionMeta = new Map(questions.map(q => [q.id, q]));
+  const totals = rankedRows(homework.id);
+  const totalScore = Number(homework.total_score)
+    || questions.reduce((s, q) => s + (Number(q.score) || 0), 0);
+  const threshold = parseWarningThreshold(req.query.threshold, totalScore, homework.pass_score);
+  if (!threshold) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'threshold 必须是分数或百分比（如 60 或 60%）。' });
+  }
+
+  const bestByUser = new Map();
+  for (const row of repo.listBestByUserQuestion(homework.id)) {
+    if (!bestByUser.has(row.user_id)) bestByUser.set(row.user_id, []);
+    bestByUser.get(row.user_id).push(row);
+  }
+
+  const warnings = [];
+  for (const row of totals) {
+    const total = Number(row.total_score) || 0;
+    if (total >= threshold.score_threshold) continue;
+    const weak = (bestByUser.get(row.user_id) || [])
+      .map(b => {
+        const q = questionMeta.get(b.question_id) || {};
+        const max = Number(q.score) || 0;
+        const score = Number(b.best_score) || 0;
+        return { question_id: b.question_id, title: String(q.title || '').slice(0, 100), score, max_score: max, ratio: max > 0 ? score / max : 0 };
+      })
+      .filter(w => w.max_score > 0 && w.ratio < WEAK_RATIO)
+      .sort((x, y) => x.ratio - y.ratio)
+      .slice(0, 5)
+      .map(({ question_id, title, score, max_score }) => ({ question_id, title, score, max_score }));
+    warnings.push({
+      user_id: row.user_id,
+      username: row.username,
+      nickname: row.nickname,
+      total_score: total,
+      max_score: totalScore,
+      delta: Math.round((threshold.score_threshold - total) * 10) / 10,
+      weak_questions: weak
+    });
+  }
+  warnings.sort((a, b) => (b.delta - a.delta) || (a.user_id - b.user_id));
+
+  res.json({
+    homework: { id: homework.id, title: homework.title, total_score: totalScore, pass_score: Number(homework.pass_score) || 0 },
+    threshold,
+    total: totals.length,
+    warning_count: warnings.length,
+    warnings
+  });
 });
 
 module.exports = router;

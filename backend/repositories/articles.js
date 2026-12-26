@@ -45,4 +45,53 @@ function remove(id) {
   db.prepare('DELETE FROM articles WHERE id = ?').run(id);
 }
 
-module.exports = { countList, list, getWithAuthor, get, insert, update, deleteSolutions, remove };
+// ── 文章评论 / 点赞 ──
+function countComments(articleId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM article_comments WHERE article_id = ?').get(articleId).c;
+}
+
+function listComments(articleId, limit, offset) {
+  return db.prepare(`
+    SELECT c.id, c.article_id, c.user_id, c.parent_id, c.content, c.created_at,
+           u.username, u.nickname
+    FROM article_comments c LEFT JOIN users u ON u.id = c.user_id
+    WHERE c.article_id = ? ORDER BY c.id ASC LIMIT ? OFFSET ?
+  `).all(articleId, limit, offset);
+}
+
+function getComment(id) {
+  return db.prepare('SELECT * FROM article_comments WHERE id = ?').get(id);
+}
+
+function insertComment(articleId, userId, parentId, content) {
+  return db.prepare('INSERT INTO article_comments (article_id, user_id, parent_id, content) VALUES (?, ?, ?, ?)').run(articleId, userId, parentId, content);
+}
+
+function removeComment(id) {
+  db.prepare('DELETE FROM article_comments WHERE id = ?').run(id);
+}
+
+function countLikes(articleId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM article_likes WHERE article_id = ?').get(articleId).c;
+}
+
+function isLiked(articleId, userId) {
+  if (!userId) return false;
+  return !!db.prepare('SELECT 1 FROM article_likes WHERE article_id = ? AND user_id = ?').get(articleId, userId);
+}
+
+// 点赞开关：一条 INSERT OR IGNORE 判定是否已赞，已赞则删行（并发下以主键约束为准）
+function toggleLike(articleId, userId) {
+  const ins = db.prepare('INSERT OR IGNORE INTO article_likes (article_id, user_id) VALUES (?, ?)').run(articleId, userId);
+  if (ins.changes === 0) {
+    db.prepare('DELETE FROM article_likes WHERE article_id = ? AND user_id = ?').run(articleId, userId);
+    return false;
+  }
+  return true;
+}
+
+module.exports = {
+  countList, list, getWithAuthor, get, insert, update, deleteSolutions, remove,
+  countComments, listComments, getComment, insertComment, removeComment,
+  countLikes, isLiked, toggleLike
+};

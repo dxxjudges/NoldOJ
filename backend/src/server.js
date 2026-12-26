@@ -47,6 +47,23 @@ async function main() {
   await initDB();
   logInfo('DB', 'Database initialized.');
 
+  // 本地自动备份调度（VACUUM INTO + 上传目录 ZIP），配置见 config/backup.txt
+  require('../services/backup').startScheduler();
+
+  // 语言矩阵首次自动检测（本机探针）：仅在从未检测过时执行，延迟且不阻塞启动
+  require('../services/languageProbe').autoDetectOnStartup();
+
+  // 批量重判调度：恢复重启前未完成的批次（限速 1 条/秒，低优先级）
+  require('../services/rejudge').startWorker();
+
+  // FTS5 检索索引自愈：升级库/手工改库导致索引缺失时整体重建
+  try {
+    const { rebuilt } = require('../services/search').ensureIndex();
+    if (rebuilt) logInfo('SEARCH', 'FTS index rebuilt.');
+  } catch (e) {
+    logWarn('SEARCH', `FTS 索引初始化失败: ${sanitizeLog(String(e && e.message || e))}`);
+  }
+
   // 提前初始化内置 Mod 与 Mixin 引擎（NeoForge 风格分阶段加载），
   // 确保针对后端路由/服务的 code/bytes/method Mixin 在业务模块首次 require 前即已就位。
   const { modLoader } = require('../mods/modLoader');
@@ -96,7 +113,6 @@ async function main() {
         scriptSrc: [
           "'self'",
           (req, res) => `'nonce-${res.locals.cspNonce}'`,
-          "https://cdn.tailwindcss.com",
           "https://cdnjs.cloudflare.com",
           "https://cdn.jsdelivr.net"
         ],
@@ -263,12 +279,21 @@ async function main() {
   const examRoutes = require('../routes/exams');
   const homeworkRoutes = require('../routes/homeworks');
   const groupRoutes = require('../routes/groups');
+  const classRoutes = require('../routes/classes');
   const notificationRoutes = require('../routes/notifications');
   const notebookRoutes = require('../routes/notebook');
   const dailyRoutes = require('../routes/daily');
   const messageRoutes = require('../routes/messages');
   const permissionRoutes = require('../routes/permissions');
+  const inviteCodeRoutes = require('../routes/inviteCodes');
+  const backupRoutes = require('../routes/backup');
+  const rejudgeRoutes = require('../routes/rejudge');
+  const searchRoutes = require('../routes/search');
+  const knowledgePointRoutes = require('../routes/knowledgePoints');
+  const learningPathRoutes = require('../routes/learningPaths');
   const judgeWorkerRoutes = require('../routes/judgeWorker');
+  const reportRoutes = require('../routes/reports');
+  const feedRoutes = require('../routes/feed');
   const { router: modRoutes, createModFrontendMiddleware } = require('../routes/mods');
 
   // HTTP 响应字节流 Mixin 中间件（无 http:* mixin 时为 O(1) 零开销直通）
@@ -277,6 +302,7 @@ async function main() {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/problems', problemRoutes);
   app.use('/api/v1/submissions', submissionRoutes);
+  app.use('/api/v1/rejudge', rejudgeRoutes);
   app.use('/api/v1/ide', ideRoutes);
   // 令牌管理路由挂在更具体的路径上，且必须先于 /users 注册
   app.use('/api/v1/users/me/tokens', tokenRoutes);
@@ -301,12 +327,20 @@ async function main() {
   app.use('/api/v1/exams', examRoutes);
   app.use('/api/v1/homeworks', homeworkRoutes);
   app.use('/api/v1/groups', groupRoutes);
+  app.use('/api/v1/classes', classRoutes);
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/notebook', notebookRoutes);
   app.use('/api/v1/daily', dailyRoutes);
   app.use('/api/v1/messages', messageRoutes);
   app.use('/api/v1/permissions', permissionRoutes);
+  app.use('/api/v1/invite-codes', inviteCodeRoutes);
+  app.use('/api/v1/backup', backupRoutes);
+  app.use('/api/v1/search', searchRoutes);
+  app.use('/api/v1/knowledge-points', knowledgePointRoutes);
+  app.use('/api/v1/learning-paths', learningPathRoutes);
   app.use('/api/v1/judge-worker', judgeWorkerRoutes);
+  app.use('/api/v1/reports', reportRoutes);
+  app.use('/api/v1/feed', feedRoutes);
   app.use('/api/v1/mods', modRoutes);
   app.use('/mods', createModFrontendMiddleware(injectNonce));
 
@@ -333,12 +367,20 @@ async function main() {
     ['/api/v1/system', '系统状态'],
     ['/api/v1/ai-settings', 'AI 独立设置'],
     ['/api/v1/exams', '试卷'],
+    ['/api/v1/classes', '班级'],
     ['/api/v1/notifications', '通知中心'],
     ['/api/v1/notebook', '错题本'],
     ['/api/v1/daily', '每日一题'],
     ['/api/v1/messages', '私信'],
     ['/api/v1/permissions', '细化权限管理'],
+    ['/api/v1/invite-codes', '注册邀请码'],
+    ['/api/v1/backup', '自动备份'],
+    ['/api/v1/search', '全文检索'],
+    ['/api/v1/knowledge-points', '知识点图谱'],
+    ['/api/v1/learning-paths', '学习路径'],
     ['/api/v1/judge-worker', '远端评测机协议'],
+    ['/api/v1/reports', '内容举报'],
+    ['/api/v1/feed', '关注动态'],
     ['/api/v1/mods', '内置 Mod 系统'],
   ];
   logInfo('ROUTER', `Registered ${routeList.length} route groups:`);

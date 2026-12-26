@@ -122,4 +122,35 @@ describe('远端评测机协议', () => {
     assert.equal(ws.status, 200);
     assert.ok(ws.data.workers.some(w => w.worker_id === 'node-a' && w.online));
   });
+
+  it('语言上报：在线评测机语言取交集，版本一致才回填', async () => {
+    await call('POST', '/api/v1/judge-worker/heartbeat', TOKEN, {
+      worker_id: 'lang-a',
+      languages: [{ name: 'cpp', version: '13.2' }, { name: 'python3', version: '3.11' }]
+    });
+    await call('POST', '/api/v1/judge-worker/heartbeat', TOKEN, {
+      worker_id: 'lang-b',
+      languages: [{ name: 'cpp', version: '13.2' }, { name: 'java', version: '17' }]
+    });
+
+    let ws = await call('GET', '/api/v1/judge-worker/workers', TOKEN);
+    let summary = ws.data.languages_summary;
+    assert.equal(summary.common.length, 1, '只有 cpp 同时被两台评测机支持');
+    assert.equal(summary.common[0].name, 'cpp');
+    assert.equal(summary.common[0].version, '13.2');
+
+    // 版本不一致时交集项保留但 version 留空
+    await call('POST', '/api/v1/judge-worker/heartbeat', TOKEN, {
+      worker_id: 'lang-b',
+      languages: [{ name: 'cpp', version: '14.0' }, { name: 'java', version: '17' }]
+    });
+    ws = await call('GET', '/api/v1/judge-worker/workers', TOKEN);
+    summary = ws.data.languages_summary;
+    const cpp = summary.common.find(l => l.name === 'cpp');
+    assert.ok(cpp);
+    assert.equal(cpp.version, '');
+    assert.deepEqual(cpp.versions.sort(), ['13.2', '14.0']);
+    assert.ok(summary.online >= 2);
+    assert.ok(summary.reporting >= 2);
+  });
 });

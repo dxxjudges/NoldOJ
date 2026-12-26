@@ -4,7 +4,9 @@ const { requireAuth } = require('../middleware/auth');
 const { createRateLimit } = require('../middleware/ratelimit');
 const { sanitizeText } = require('../utils/securityHelpers');
 const { sendNotFound } = require('../utils/apiErrors');
+const { verifyTotp } = require('../utils/totp');
 const repo = require('../repositories/personalTokens');
+const authRepo = require('../repositories/auth');
 const {
   MAX_TOKENS_PER_USER,
   MAX_EXPIRES_DAYS,
@@ -53,6 +55,23 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', createLimit, (req, res) => {
+  // 渐进式 2FA 协作：已启用两步验证的账号，创建新令牌需额外提供一次 TOTP 验证码。
+  // 既有令牌不受影响（避免破坏已有的自动化脚本），需要时可通过强制登出吊销全部 PAT。
+  const me = authRepo.getUserById(req.user.id);
+  if (me && me.totp_enabled) {
+    const totpCode = String(req.body?.totp_code || '').replace(/\s+/g, '');
+    if (!totpCode) {
+      return res.status(403).json({
+        code: 6,
+        reason: 'ERR_TOTP_REQUIRED',
+        message: '账号已启用两步验证，创建访问令牌需提供动态验证码 totp_code。'
+      });
+    }
+    if (!verifyTotp(me.totp_secret, totpCode)) {
+      return res.status(403).json({ code: 6, reason: 'ERR_TOTP_INVALID', message: '动态验证码错误或已过期。' });
+    }
+  }
+
   const name = sanitizeText(String(req.body?.name ?? ''), 50).trim();
   if (!name) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '令牌名称不能为空。' });

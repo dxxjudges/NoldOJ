@@ -10,12 +10,20 @@ CREATE TABLE IF NOT EXISTS users (
   signature TEXT DEFAULT '',
   bio TEXT DEFAULT '',
   rating INTEGER DEFAULT 1500,
+  rating_deviation REAL DEFAULT 350,        -- Glicko-2 评分偏差（RD，默认新用户 350）
+  rating_volatility REAL DEFAULT 0.06,      -- Glicko-2 波动率（默认 0.06）
+  rating_updated_at TEXT DEFAULT '',        -- 最近一次 Rating 变化时间
   hide_rating INTEGER DEFAULT 0,
   hide_achievements INTEGER DEFAULT 0,
   hide_dashboard INTEGER DEFAULT 0,
   hide_favorites INTEGER DEFAULT 0,
   preferred_language TEXT DEFAULT '',
   force_logout_at TEXT DEFAULT '',
+  token_version INTEGER DEFAULT 0,          -- 会话版本：递增即令所有已签发 access token 失效
+  totp_secret TEXT DEFAULT '',              -- TOTP 密钥（base32），仅配置/启用两步验证时非空
+  totp_enabled INTEGER DEFAULT 0,           -- 是否已启用两步验证
+  totp_recovery_codes TEXT DEFAULT '',      -- 一次性恢复码的 SHA-256 摘要（JSON 数组）
+  totp_enabled_at TEXT DEFAULT '',          -- 两步验证启用时间
   submit_lock_exempt INTEGER DEFAULT 0,
   email_verified INTEGER DEFAULT 0,
   max_file_size INTEGER DEFAULT 0,
@@ -23,6 +31,20 @@ CREATE TABLE IF NOT EXISTS users (
   public_code INTEGER DEFAULT 1, -- AC 后是否公开自己的通过代码（0=私密）
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- 注册邀请码：max_uses=0 表示不限次数（仅受 expires_at/disabled 约束）
+CREATE TABLE IF NOT EXISTS invite_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT UNIQUE NOT NULL,
+  max_uses INTEGER NOT NULL DEFAULT 1,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT DEFAULT NULL,
+  disabled INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -60,6 +82,9 @@ CREATE TABLE IF NOT EXISTS languages (
   run_cmd TEXT NOT NULL,
   extension TEXT NOT NULL,
   is_enabled INTEGER DEFAULT 1,
+  version TEXT DEFAULT '',      -- 自动检测到的工具链版本（如 gcc 13.2.0）
+  auto INTEGER DEFAULT 1,       -- 1=由自动检测维护（可被重检覆盖/停用）；0=人工配置过，重检只补版本不覆盖命令
+  probed_at TEXT DEFAULT '',    -- 最近一次探针检测时间（空=从未检测）
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -94,6 +119,7 @@ CREATE TABLE IF NOT EXISTS problems (
   generator_code TEXT DEFAULT '',
   generator_exe TEXT DEFAULT '',
   allowed_languages TEXT DEFAULT '[]',
+  compile_options TEXT DEFAULT '{}', -- 编译选项白名单（按语言）：{"cpp":{"optimize":"O2","std":"c++20","static":false}}
   subtask_mode TEXT DEFAULT 'simple' CHECK(subtask_mode IN ('simple','advanced','group','all_or_nothing')),
   scoring_script TEXT DEFAULT '',
   sample_input TEXT DEFAULT '',
@@ -204,6 +230,10 @@ CREATE TABLE IF NOT EXISTS contests (
   is_hidden INTEGER DEFAULT 0,
   team_mode INTEGER DEFAULT 0,     -- 组队模式：1=按队伍聚合排行榜
   max_team_size INTEGER DEFAULT 3, -- 组队模式下每队最多人数
+  scoring_mode TEXT NOT NULL DEFAULT 'acm' CHECK(scoring_mode IN ('acm','oi')), -- acm=解题数+罚时 / oi=总分制
+  penalty_minutes INTEGER DEFAULT 20,        -- ACM 赛制下每次错误提交的罚时（分钟）
+  release_mode TEXT NOT NULL DEFAULT 'all' CHECK(release_mode IN ('all','schedule')), -- all=开场全放 / schedule=渐进放题
+  release_interval_minutes INTEGER DEFAULT 0, -- 渐进放题间隔：第 i 题在开场 i*间隔 分钟后解锁
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','groups')), -- public=全体可见 / groups=仅绑定组成员可见
   created_by INTEGER,
   created_at TEXT DEFAULT (datetime('now')),
@@ -307,6 +337,84 @@ CREATE TABLE IF NOT EXISTS articles (
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (author_id) REFERENCES users(id)
 );
+
+-- 文章评论：parent_id 为空即顶层评论，非空表示回复（仅一层，回复的回复归到同一父级）
+CREATE TABLE IF NOT EXISTS article_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  parent_id INTEGER DEFAULT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (parent_id) REFERENCES article_comments(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_article_comments_article ON article_comments(article_id, id);
+
+-- 文章点赞：一人一票，取消即删行
+CREATE TABLE IF NOT EXISTS article_likes (
+  article_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (article_id, user_id),
+  FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- ═══ 第 4 期第 18 项：文章勘误闭环 ═══
+-- 读者对文章提交勘误，作者或有「管理他人文章」权限者可采纳/驳回；采纳/驳回结果经通知中心回传提交者
+CREATE TABLE IF NOT EXISTS article_errata (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+  handler_id INTEGER DEFAULT NULL,
+  handle_note TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (handler_id) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_article_errata_article ON article_errata(article_id, id);
+CREATE INDEX IF NOT EXISTS idx_article_errata_user ON article_errata(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_article_errata_status ON article_errata(status, id);
+
+-- ═══ 第 4 期第 19 项：内容举报与审核 ═══
+-- target_type: article=文章 / comment=文章评论 / discussion=讨论 / reply=讨论回复
+-- 同一用户对同一目标只允许存在一条待处理举报（部分唯一索引），避免刷举报
+CREATE TABLE IF NOT EXISTS content_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target_type TEXT NOT NULL CHECK(target_type IN ('article','comment','discussion','reply')),
+  target_id INTEGER NOT NULL,
+  reporter_id INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  detail TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','resolved','rejected')),
+  handler_id INTEGER DEFAULT NULL,
+  handle_note TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (handler_id) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_content_reports_status ON content_reports(status, id);
+CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_content_reports_pending_uniq
+  ON content_reports(target_type, target_id, reporter_id) WHERE status = 'pending';
+
+-- ═══ 第 4 期第 20 项：关注关系（Feed 流） ═══
+CREATE TABLE IF NOT EXISTS user_follows (
+  follower_id INTEGER NOT NULL,
+  followee_id INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (follower_id, followee_id),
+  FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (followee_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_user_follows_followee ON user_follows(followee_id, follower_id);
 
 CREATE TABLE IF NOT EXISTS problem_solutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -464,6 +572,7 @@ CREATE TABLE IF NOT EXISTS plagiarism_tasks (
   created_by INTEGER,
   created_at TEXT DEFAULT (datetime('now')),
   finished_at TEXT,
+  normalize INTEGER NOT NULL DEFAULT 0, -- 第 32 项：1=忽略变量名/数字字面量差异（token 归一化）
   FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE
 );
 
@@ -479,6 +588,43 @@ CREATE TABLE IF NOT EXISTS plagiarism_pairs (
   FOREIGN KEY (task_id) REFERENCES plagiarism_tasks(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_plagiarism_pairs_task ON plagiarism_pairs(task_id);
+
+-- 批量重判：一期只改判定与得分展示，不联动 Rating；二期在批次结束后生成 Rating 变化量计划
+-- （rating_plan），需管理员显式确认后一次性写入，rating_applied_at 非空即表示该批次的
+-- Rating 回填已应用（幂等，不会重复叠加）。
+-- 审计口径：每条提交保留「旧判定 → 新判定」对照，外加创建时的榜单快照（解题数/得分）。
+CREATE TABLE IF NOT EXISTS rejudge_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL DEFAULT 'problem' CHECK(scope IN ('problem','contest','user')),
+  problem_id INTEGER,
+  contest_id INTEGER,
+  user_id INTEGER,
+  status TEXT NOT NULL DEFAULT 'running' CHECK(status IN ('running','done','cancelled')),
+  total INTEGER NOT NULL DEFAULT 0,
+  finished INTEGER NOT NULL DEFAULT 0,
+  snapshot TEXT DEFAULT '{}',
+  rating_plan TEXT DEFAULT NULL,
+  rating_applied_at TEXT DEFAULT NULL,
+  created_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  finished_at TEXT DEFAULT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rejudge_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch_id INTEGER NOT NULL,
+  submission_id INTEGER NOT NULL,
+  old_status TEXT NOT NULL DEFAULT '',
+  new_status TEXT NOT NULL DEFAULT '',
+  old_score REAL DEFAULT 0,
+  new_score REAL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','queued','done','failed')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  -- 幂等：同一批次内同一条提交只会被重判一次，重试/重启不会重复计入审计
+  UNIQUE(batch_id, submission_id),
+  FOREIGN KEY (batch_id) REFERENCES rejudge_batches(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_rejudge_items_batch ON rejudge_items(batch_id, state);
 
 -- 题目收藏（个人收藏夹）
 CREATE TABLE IF NOT EXISTS user_favorites (
@@ -750,6 +896,21 @@ CREATE TABLE IF NOT EXISTS resource_group_access (
 );
 CREATE INDEX IF NOT EXISTS idx_rga_resource ON resource_group_access(resource_type, resource_id);
 
+-- 班级（教学组织）：独立于用户组的一层结构，引用一个专属 group 承载成员。
+-- 班级成员即该 group 的成员，可直接复用到题目/比赛/试卷/作业的 groups 可见性与组队等既有能力。
+CREATE TABLE IF NOT EXISTS classes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  group_id INTEGER NOT NULL UNIQUE,
+  created_by INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_classes_group ON classes(group_id);
+
 -- 自动入组触发器：保证"以任何方式注册"都覆盖（注册接口、管理员建号、后台脚本、
 -- 测试直接 INSERT users），不依赖某一条注册代码路径的配合，避免漏发个人组/全体组。
 -- 用 OR IGNORE + 按唯一键回查组 id（而非 last_insert_rowid()）：users.id 可被复用
@@ -915,6 +1076,166 @@ CREATE TABLE IF NOT EXISTS ai_feature_settings (
   PRIMARY KEY (entity_type, entity_id, feature_key),
   FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- ═══════════════════════════════════════════════════════
+-- 学习路径（第 3 期第 14 项）：有序题目序列 + 个人完成进度
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS learning_paths (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  is_public INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS learning_path_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path_id INTEGER NOT NULL,
+  problem_id INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  note TEXT DEFAULT '',
+  UNIQUE (path_id, problem_id),
+  FOREIGN KEY (path_id) REFERENCES learning_paths(id) ON DELETE CASCADE,
+  FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_lpi_path ON learning_path_items(path_id, sort_order);
+
+-- ═══════════════════════════════════════════════════════
+-- 知识点图谱（第 3 期第 12 项）
+--   knowledge_points: 知识点自身，parent_id 支持树形归类
+--   problem_knowledge_points: 题目 ↔ 知识点 多对多，用于共现连边
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS knowledge_points (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT DEFAULT '',
+  parent_id INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (parent_id) REFERENCES knowledge_points(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS problem_knowledge_points (
+  problem_id INTEGER NOT NULL,
+  knowledge_point_id INTEGER NOT NULL,
+  PRIMARY KEY (problem_id, knowledge_point_id),
+  FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE,
+  FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_points(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_pkp_kp ON problem_knowledge_points(knowledge_point_id);
+
+-- ═══════════════════════════════════════════════════════
+-- AI 功能每日用量（第 3 期第 33 项：按 UTC 自然日统计，跨天自然清零）
+--   feature: hint / testdata / grading / summary / generate
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id INTEGER NOT NULL,
+  feature TEXT NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, feature, day),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_day ON ai_usage(day);
+
+-- ═══════════════════════════════════════════════════════
+-- 全文检索（FTS5 trigram，零外部依赖）
+--   search_docs 维护 业务表 → FTS rowid 的映射，便于按主键精确更新/删除
+--   kind: problem / article / submission(仅 accepted 且非考试提交)
+-- 内容可见性（题目组可见、文章发布状态、代码公开开关）一律在查询时过滤，
+-- 索引本身只负责候选集，不承担授权。
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS search_docs (
+  doc_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  ref_id INTEGER NOT NULL,
+  UNIQUE (kind, ref_id)
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+  title,
+  body,
+  tokenize = 'trigram'
+);
+
+-- 题目
+CREATE TRIGGER IF NOT EXISTS trg_fts_problem_ai AFTER INSERT ON problems
+BEGIN
+  INSERT OR IGNORE INTO search_docs (kind, ref_id) VALUES ('problem', NEW.id);
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='problem' AND ref_id=NEW.id);
+  INSERT INTO search_fts (rowid, title, body)
+    SELECT doc_id, NEW.title, COALESCE(NEW.description, '') FROM search_docs WHERE kind='problem' AND ref_id=NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_problem_au AFTER UPDATE OF title, description ON problems
+BEGIN
+  UPDATE search_fts SET title = NEW.title, body = COALESCE(NEW.description, '')
+    WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='problem' AND ref_id=NEW.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_problem_ad AFTER DELETE ON problems
+BEGIN
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='problem' AND ref_id=OLD.id);
+  DELETE FROM search_docs WHERE kind='problem' AND ref_id=OLD.id;
+END;
+
+-- 文章
+CREATE TRIGGER IF NOT EXISTS trg_fts_article_ai AFTER INSERT ON articles
+BEGIN
+  INSERT OR IGNORE INTO search_docs (kind, ref_id) VALUES ('article', NEW.id);
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='article' AND ref_id=NEW.id);
+  INSERT INTO search_fts (rowid, title, body)
+    SELECT doc_id, NEW.title, COALESCE(NEW.content, '') FROM search_docs WHERE kind='article' AND ref_id=NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_article_au AFTER UPDATE OF title, content ON articles
+BEGIN
+  UPDATE search_fts SET title = NEW.title, body = COALESCE(NEW.content, '')
+    WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='article' AND ref_id=NEW.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_article_ad AFTER DELETE ON articles
+BEGIN
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='article' AND ref_id=OLD.id);
+  DELETE FROM search_docs WHERE kind='article' AND ref_id=OLD.id;
+END;
+
+-- 公开 AC 代码：考试提交永不入索引（与 /submissions/:id/code 的保密口径一致）
+CREATE TRIGGER IF NOT EXISTS trg_fts_submission_ai AFTER INSERT ON submissions
+WHEN NEW.status = 'accepted' AND NEW.exam_id IS NULL
+BEGIN
+  INSERT OR IGNORE INTO search_docs (kind, ref_id) VALUES ('submission', NEW.id);
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='submission' AND ref_id=NEW.id);
+  INSERT INTO search_fts (rowid, title, body)
+    SELECT doc_id, NEW.language, COALESCE(NEW.source_code, '') FROM search_docs WHERE kind='submission' AND ref_id=NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_submission_au AFTER UPDATE OF status, source_code, language, exam_id ON submissions
+BEGIN
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='submission' AND ref_id=NEW.id);
+  DELETE FROM search_docs WHERE kind='submission' AND ref_id=NEW.id;
+  INSERT OR IGNORE INTO search_docs (kind, ref_id)
+    SELECT 'submission', NEW.id WHERE NEW.status = 'accepted' AND NEW.exam_id IS NULL;
+  INSERT INTO search_fts (rowid, title, body)
+    SELECT doc_id, NEW.language, COALESCE(NEW.source_code, '')
+      FROM search_docs WHERE kind='submission' AND ref_id=NEW.id
+        AND NEW.status = 'accepted' AND NEW.exam_id IS NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_fts_submission_ad AFTER DELETE ON submissions
+BEGIN
+  DELETE FROM search_fts WHERE rowid = (SELECT doc_id FROM search_docs WHERE kind='submission' AND ref_id=OLD.id);
+  DELETE FROM search_docs WHERE kind='submission' AND ref_id=OLD.id;
+END;
 
 
 
