@@ -13,7 +13,7 @@
 
 跨平台开源在线评测系统（支持 Windows / Linux / Android Termux），内置 CliJudge 沙箱核心、题目界面可拖拽分栏侧边 IDE、细粒度权限管理（4 套内置预设 + 自定义角色 + 单人覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、权限隔离的 GitHub / Gitee / GitCode 内置模组商店，以及多语言代码评测、自定义计分脚本、比赛/试卷/作业、文章系统、Rating 与成就、AI 代码安全审查/提示/测试数据生成、私人令牌（PAT）、黑夜模式、SVG 图形验证码、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
 
-官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
+官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ ｜ CLI 客户端：https://nojc.dxxj.de5.net ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
 
 ## 功能特性
 
@@ -223,6 +223,13 @@
 - **使用方式**：作为 Access Token 使用，`Authorization: Bearer noldoj_pat_...`
 - **限制**：不能用于令牌管理、修改密码、免密登录、重置他人密码等凭证类接口；创建接口限流 10 次/小时/用户
 - **自检**：`GET /api/v1/auth/tokeninfo` 返回当前凭据类型、对应用户、令牌 scope 与到期时间（免 scope 限制）
+
+### 命令行客户端（NoldOJ CLI）
+
+- **独立客户端**：跨平台命令行客户端 [`noldoj-cli`](https://github.com/dxxjudges/noldoj-cli)，支持 `npm install -g noldoj-cli` 或直接下载 Linux / macOS / Windows 预编译二进制
+- **多站点与私人令牌**：`noldoj site add` 配置站点地址与私人令牌，支持多站点切换与 `noldoj auth tokeninfo` 凭据自检
+- **终端工作流**：浏览题目、提交代码、查看评测结果、参加比赛，并支持类 `gh api` 的任意接口请求与 `--json` 机器可读输出，便于脚本化
+- **文档**：https://nojc.dxxj.de5.net
 
 ## 环境要求
 

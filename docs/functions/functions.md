@@ -250,6 +250,7 @@
   - 支持 `--gitcode` / `--github` / `--set-gitcode` / `--set-github` 参数及 `NOLDOJ_UPDATE_SOURCE`、`NOLDOJ_GITCODE_URL` 环境变量（`--gitee` / `--set-gitee` 保留为兼容别名，实际同样使用 GitCode 镜像）
   - 默认拉取 GitHub 失败且工作区干净时自动回退至 GitCode 镜像（`https://gitcode.com/dxxjudges/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
   - 若 `origin` 仍指向旧 Gitee 镜像（`gitee.com/dxx114514/NoldOJ`），更新脚本会自动将其切换为 GitCode，GitHub 与自定义源不受影响
+- **命令行客户端（NoldOJ CLI）**：独立仓库 `dxxjudges/noldoj-cli`，支持 `npm install -g noldoj-cli` 或下载 Linux / macOS / Windows 预编译二进制；可配置多站点与私人令牌，在终端浏览题目、提交代码、参加比赛，并像 `gh api` 一样请求站点任意接口（`--json` 便于脚本化），文档见 https://nojc.dxxj.de5.net。
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
 - **登录设备与会话管理（`/pages/settings.html`）**：列出账号全部有效会话（IP、User-Agent、登录/最近活跃时间），支持单设备下线与一键下线其它设备；下线当前设备立即失效已签发 access token。
 - **个人数据导出与自助注销（`/pages/settings.html`）**：一键导出个人资料、提交、文章、讨论、收藏与成就 JSON（剔除密码/令牌摘要/TOTP 密钥）；自助注销需密码确认（启用 2FA 时另需动态码），禁止超管与最后一名管理员注销，注销为永久级联删除。
