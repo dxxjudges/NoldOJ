@@ -2883,7 +2883,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
       } catch (err) { showToast(err.message || '卸载失败', 'error'); }
     }
 
-    // ── 内置模组商店（GitHub / Gitee 源，仅 mod.store 权限用户可见）──
+    // ── 内置模组商店（GitHub / Gitee / GitCode 源，仅 mod.store 权限用户可见）──
     let modStoreCatalogCache = { mods: [], sources: [], categories: [] };
 
     async function loadModStore(forceRefresh) {
@@ -3029,9 +3029,11 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         box.innerHTML = list.map(s => {
           const providerTag = s.provider === 'gitee'
             ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">Gitee</span>'
-            : (s.provider === 'github'
-              ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">GitHub</span>'
-              : '<span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">自定义</span>');
+            : (s.provider === 'gitcode'
+              ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300">GitCode</span>'
+              : (s.provider === 'github'
+                ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">GitHub</span>'
+                : '<span class="text-[11px] px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">自定义</span>'));
           return `
           <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
             <div class="min-w-0">
@@ -3058,7 +3060,7 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     async function addModStoreSource() {
       const name = (document.getElementById('storeSourceNameInput')?.value || '').trim();
       const url = (document.getElementById('storeSourceUrlInput')?.value || '').trim();
-      if (!name || !url) return showToast('请填写商店源名称与 GitHub / Gitee 地址', 'warning');
+      if (!name || !url) return showToast('请填写商店源名称与 GitHub / Gitee / GitCode 地址', 'warning');
       try {
         await apiCall('POST', '/mods/store/sources', { name, url });
         document.getElementById('storeSourceNameInput').value = '';
