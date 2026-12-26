@@ -6,8 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>文章 - NoldOJ</title>
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
@@ -47,6 +46,9 @@
                   <span>${new Date(a.created_at).toLocaleString()}</span>
                   ${a.provider ? `<span class="px-2 py-0.5 text-xs rounded-full bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">提供者: ${escapeHtml(a.provider)}</span>` : ''}
                   ${a.is_published ? '' : '<span class="px-2 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">未发布</span>'}
+                  <button id="likeBtn" onclick="toggleLikeArticle()" aria-pressed="${a.liked ? 'true' : 'false'}" class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs rounded-full border ${a.liked ? 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-600 dark:text-red-300' : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700'}">
+                    <span aria-hidden="true">${a.liked ? '♥' : '♡'}</span><span id="likeCount">${a.likes}</span>
+                  </button>
                 </div>
               </div>
               ${canEdit ? `
@@ -56,13 +58,39 @@
                   <button onclick="deleteArticle(${a.id})" class="px-4 py-1.5 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-sm rounded-lg hover:bg-red-200">删除</button>
                 </div>
               ` : `
-                <button onclick="copyArticleMarkdown(this)" class="px-4 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="复制为 Markdown">📋 复制 Markdown</button>
+                <div class="flex space-x-2">
+                  <button onclick="copyArticleMarkdown(this)" class="px-4 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="复制为 Markdown">📋 复制 Markdown</button>
+                  ${(user && !isAuthor) ? `<button onclick="reportContent('article', ${a.id}, '文章')" class="px-4 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition" title="举报这篇文章">举报</button>` : ''}
+                </div>
               `}
             </div>
             <div id="articleContent">${renderMarkdown(a.content)}</div>
           </div>
+
+          <div class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">勘误 <span id="errataCount" class="text-sm font-normal text-gray-500 dark:text-gray-400"></span></h2>
+              <button id="errataBtn" onclick="submitErrata()" class="hidden px-3 py-1.5 text-sm rounded-lg bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900/50 transition">提交勘误</button>
+            </div>
+            <p id="errataHint" class="text-xs text-gray-500 dark:text-gray-400 mb-3">发现文字、公式或代码有误？可提交勘误；被采纳后会对所有读者公开展示。</p>
+            <div id="errataList" class="space-y-2"></div>
+          </div>
+
+          <div class="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">评论 <span id="commentCount" class="text-sm font-normal text-gray-500 dark:text-gray-400"></span></h2>
+            <div id="commentForm" class="mb-4 hidden">
+              <textarea id="commentInput" rows="3" maxlength="2000" placeholder="写下你的评论..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white"></textarea>
+              <div class="flex justify-end mt-2">
+                <button onclick="submitComment()" id="commentSubmitBtn" class="px-4 py-1.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">发表评论</button>
+              </div>
+            </div>
+            <p id="commentLoginHint" class="hidden text-sm text-gray-500 dark:text-gray-400 mb-4"><a href="/pages/login.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">登录</a> 后参与评论</p>
+            <div id="commentList" class="space-y-3"></div>
+          </div>
         `;
         renderMathDefaults(document.getElementById('articleContent'));
+        loadComments();
+        loadErrata();
       } catch (err) {
         document.getElementById('content').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载失败'}</p>`;
       }
@@ -83,6 +111,183 @@
         btn.textContent = '✓ 已复制';
         setTimeout(() => btn.textContent = orig, 1500);
       });
+    }
+
+    async function toggleLikeArticle() {
+      if (!user) { window.location.href = '/pages/login.html'; return; }
+      try {
+        const res = await apiCall('POST', `/articles/${aid}/like`, {});
+        const btn = document.getElementById('likeBtn');
+        const count = document.getElementById('likeCount');
+        if (!btn) return;
+        count.textContent = res.likes;
+        btn.setAttribute('aria-pressed', String(res.liked));
+        btn.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 text-xs rounded-full border ' + (res.liked
+          ? 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-600 dark:text-red-300'
+          : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700');
+        btn.querySelector('span').textContent = res.liked ? '♥' : '♡';
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    function canDeleteComment(c) {
+      return !!user && (user.id === c.user_id || hasPerm('article.manage_all', user));
+    }
+
+    function commentHtml(c, replies) {
+      const isReply = !!c.parent_id;
+      return `
+        <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900 ${isReply ? 'ml-6' : ''}">
+          <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
+            <span>
+              <a href="/pages/profile.html?id=${c.user_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(c.nickname || c.username || '用户')}</a>
+              <span class="ml-2">${new Date(c.created_at).toLocaleString()}</span>
+            </span>
+            <span class="space-x-2">
+              ${isReply ? '' : `<button onclick="replyTo(${c.id})" class="hover:underline">回复</button>`}
+              ${(user && user.id !== c.user_id) ? `<button onclick="reportContent('comment', ${c.id}, '评论')" class="hover:underline">举报</button>` : ''}
+              ${canDeleteComment(c) ? `<button onclick="deleteComment(${c.id})" class="text-red-600 dark:text-red-400 hover:underline">删除</button>` : ''}
+            </span>
+          </div>
+          <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">${escapeHtml(c.content)}</p>
+          ${replies && replies.length ? `<div class="mt-2 space-y-2">${replies.map(r => commentHtml(r, null)).join('')}</div>` : ''}
+        </div>`;
+    }
+
+    async function loadComments() {
+      const list = document.getElementById('commentList');
+      if (!list) return;
+      const form = document.getElementById('commentForm');
+      const hint = document.getElementById('commentLoginHint');
+      if (user) form.classList.remove('hidden'); else hint.classList.remove('hidden');
+      try {
+        const data = await apiCall('GET', `/articles/${aid}/comments?limit=100`);
+        document.getElementById('commentCount').textContent = `(${data.total})`;
+        const comments = data.comments || [];
+        if (comments.length === 0) {
+          list.innerHTML = '<p class="text-sm text-gray-400 dark:text-gray-500">还没有评论，来说两句吧。</p>';
+          return;
+        }
+        const tops = comments.filter(c => !c.parent_id);
+        const replies = new Map();
+        comments.filter(c => c.parent_id).forEach(c => {
+          if (!replies.has(c.parent_id)) replies.set(c.parent_id, []);
+          replies.get(c.parent_id).push(c);
+        });
+        list.innerHTML = tops.map(c => commentHtml(c, replies.get(c.id) || [])).join('');
+      } catch (err) {
+        list.innerHTML = `<p class="text-sm text-red-500">${escapeHtml(err.message) || '评论加载失败'}</p>`;
+      }
+    }
+
+    async function submitComment(parentId) {
+      const input = document.getElementById('commentInput');
+      const content = input.value.trim();
+      if (!content) { showToast('请输入评论内容', 'error'); return; }
+      const btn = document.getElementById('commentSubmitBtn');
+      btn.disabled = true;
+      try {
+        await apiCall('POST', `/articles/${aid}/comments`, parentId ? { content, parent_id: parentId } : { content });
+        input.value = '';
+        await loadComments();
+      } catch (err) { showToast(err.message || '发表失败', 'error'); }
+      btn.disabled = false;
+    }
+
+    async function replyTo(parentId) {
+      if (!user) { window.location.href = '/pages/login.html'; return; }
+      const content = await showInputModal({ title: '回复评论', label: '回复内容', multiline: true, rows: 3 });
+      if (!content || !content.trim()) return;
+      try {
+        await apiCall('POST', `/articles/${aid}/comments`, { content: content.trim(), parent_id: parentId });
+        await loadComments();
+      } catch (err) { showToast(err.message || '回复失败', 'error'); }
+    }
+
+    async function deleteComment(id) {
+      if (!confirm('确定删除这条评论？')) return;
+      try {
+        await apiCall('DELETE', `/articles/comments/${id}`);
+        await loadComments();
+      } catch (err) { showToast(err.message || '删除失败', 'error'); }
+    }
+
+    // ── 第 18 项：文章勘误（提交 / 作者或管理员采纳驳回）──
+    function canHandleErrata() {
+      return !!user && !!currentArticle && (user.id === currentArticle.author_id || hasPerm('article.manage_all', user));
+    }
+
+    function errataStatusBadge(status) {
+      const map = {
+        pending: ['待处理', 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'],
+        accepted: ['已采纳', 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'],
+        rejected: ['已驳回', 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400']
+      };
+      const [text, cls] = map[status] || map.pending;
+      return `<span class="px-2 py-0.5 text-xs rounded-full ${cls}">${text}</span>`;
+    }
+
+    async function loadErrata() {
+      const list = document.getElementById('errataList');
+      if (!list) return;
+      const btn = document.getElementById('errataBtn');
+      if (btn && user) btn.classList.remove('hidden');
+      try {
+        const data = await apiCall('GET', `/articles/${aid}/errata`);
+        const errata = data.errata || [];
+        document.getElementById('errataCount').textContent = errata.length ? `(${errata.length})` : '';
+        if (errata.length === 0) {
+          list.innerHTML = '<p class="text-sm text-gray-400 dark:text-gray-500">暂无勘误记录。</p>';
+          return;
+        }
+        const handle = canHandleErrata();
+        list.innerHTML = errata.map(e => `
+          <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900">
+            <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
+              <span>
+                <a href="/pages/profile.html?id=${e.user_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(e.nickname || e.username || '用户')}</a>
+                <span class="ml-2">${new Date(e.created_at).toLocaleString()}</span>
+                ${errataStatusBadge(e.status)}
+              </span>
+              ${(handle && e.status === 'pending') ? `
+                <span class="space-x-2">
+                  <button onclick="acceptErrata(${e.id})" class="text-green-600 dark:text-green-400 hover:underline">采纳</button>
+                  <button onclick="rejectErrata(${e.id})" class="text-red-600 dark:text-red-400 hover:underline">驳回</button>
+                </span>` : ''}
+            </div>
+            <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">${escapeHtml(e.content)}</p>
+            ${e.handle_note ? `<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">处理备注：${escapeHtml(e.handle_note)}</p>` : ''}
+          </div>`).join('');
+      } catch (err) {
+        list.innerHTML = `<p class="text-sm text-red-500">${escapeHtml(err.message) || '勘误加载失败'}</p>`;
+      }
+    }
+
+    async function submitErrata() {
+      if (!user) { window.location.href = '/pages/login.html'; return; }
+      const content = await showInputModal({ title: '提交勘误', label: '勘误内容（指出错误位置与正确写法，最多 1000 字）', multiline: true, rows: 4 });
+      if (!content || !content.trim()) return;
+      try {
+        await apiCall('POST', `/articles/${aid}/errata`, { content: content.trim() });
+        showToast('勘误已提交，等待作者处理', 'success');
+        await loadErrata();
+      } catch (err) { showToast(err.message || '提交失败', 'error'); }
+    }
+
+    async function acceptErrata(id) {
+      if (!confirm('采纳这条勘误？提交者会收到通知。')) return;
+      try {
+        await apiCall('POST', `/articles/errata/${id}/accept`, {});
+        await loadErrata();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function rejectErrata(id) {
+      const note = await showInputModal({ title: '驳回勘误', label: '驳回说明（可选，会通知提交者）', multiline: true, rows: 2 });
+      if (note === null) return;
+      try {
+        await apiCall('POST', `/articles/errata/${id}/reject`, { note: (note || '').trim() });
+        await loadErrata();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
     }
 
     loadArticle();

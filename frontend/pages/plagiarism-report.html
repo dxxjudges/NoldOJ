@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>查重报告 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
@@ -60,8 +59,13 @@
           el.innerHTML = `
             <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-8 text-center">
               <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">题目 #${problemId} ${escapeHtml(title)}</h1>
-              <p class="text-gray-500 dark:text-gray-400 mb-6">暂无查重报告</p>
-              <button onclick="startCheck()" class="px-6 py-2.5 bg-purple-600 text-white rounded-xl font-semibold hover:bg-purple-700">立即发起查重</button>
+              <p class="text-gray-500 dark:text-gray-400 mb-4">暂无查重报告</p>
+              <label class="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 mb-4">
+                <input id="normalizeToggle" type="checkbox" class="rounded"> 忽略变量名与数字字面量差异（token 归一化）
+              </label>
+              <div>
+                <button onclick="startCheck()" class="px-6 py-2.5 bg-purple-600 text-white rounded-xl font-semibold hover:bg-purple-700">立即发起查重</button>
+              </div>
             </div>
           `;
         }
@@ -80,7 +84,9 @@
 
     async function startCheck() {
       try {
-        const res = await apiCall('POST', `/problems/${problemId}/plagiarism-check`);
+        const toggle = document.getElementById('normalizeToggle');
+        const normalize = !!(toggle && toggle.checked);
+        const res = await apiCall('POST', `/problems/${problemId}/plagiarism-check`, { normalize });
         window.location.href = `/pages/plagiarism-report.html?problem=${problemId}&task=${res.task_id}`;
       } catch (err) {
         showToast(err.message || '发起查重失败', 'error');

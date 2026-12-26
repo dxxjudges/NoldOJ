@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>比赛回放 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-8 space-y-4">
+    <div class="flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <h1 id="title" class="text-2xl font-bold text-gray-900 dark:text-white">比赛回放</h1>
+        <p id="subtitle" class="text-sm text-gray-500 dark:text-gray-400 mt-1">加载中...</p>
+      </div>
+      <a id="backLink" href="/pages/contests.html" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">← 返回比赛列表</a>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+      <div class="flex items-center gap-3 flex-wrap">
+        <button id="playBtn" onclick="togglePlay()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">▶ 播放</button>
+        <button onclick="setTime(0)" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-semibold">⏮ 回到开始</button>
+        <button onclick="setTime(durationSec)" class="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-semibold">⏭ 跳到结束</button>
+        <span id="clock" class="text-sm font-mono text-gray-600 dark:text-gray-300">00:00:00 / 00:00:00</span>
+        <select id="speed" class="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+          <option value="60">60×</option>
+          <option value="300" selected>300×</option>
+          <option value="900">900×</option>
+        </select>
+      </div>
+      <input id="slider" type="range" min="0" max="0" value="0" class="w-full" oninput="setTime(Number(this.value))" aria-label="回放进度">
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-x-auto">
+      <div id="standings" class="p-6 text-sm text-gray-400">加载中...</div>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('contests');
+    const contestId = new URLSearchParams(location.search).get('id');
+    let data = null;
+    let durationSec = 0;
+    let currentSec = 0;
+    let timer = null;
+    let playing = false;
+
+    function fmt(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = String(Math.floor(s / 3600)).padStart(2, '0');
+      const m = String(Math.floor(s % 3600 / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${h}:${m}:${ss}`;
+    }
+
+    // 按当前时刻累计成绩：ACM=题数+罚时，OI=各题最高分之和
+    function computeStandings(limitSec) {
+      const mode = data.contest.scoring_mode;
+      const penaltyMinutes = data.contest.penalty_minutes || 20;
+      const users = new Map();
+      const cells = new Map(); // `${uid}|${pid}` -> cell
+      for (const e of data.events) {
+        if (e.elapsed_seconds > limitSec) break;
+        if (!users.has(e.user_id)) {
+          users.set(e.user_id, { user_id: e.user_id, username: e.username, nickname: e.nickname, solved: 0, score: 0, penalty: 0, wrong: new Map(), acMin: new Map() });
+        }
+        const u = users.get(e.user_id);
+        const key = `${e.user_id}|${e.problem_id}`;
+        let cell = cells.get(key);
+        if (!cell) {
+          cell = { solved: false, score: 0, wrong: 0, acMin: 0 };
+          cells.set(key, cell);
+        }
+        if (e.accepted) {
+          if (!cell.solved) {
+            cell.solved = true;
+            cell.acMin = Math.floor(e.elapsed_seconds / 60);
+          }
+        } else {
+          cell.wrong += 1;
+        }
+        cell.score = Math.max(cell.score, Number(e.score) || 0);
+      }
+      const rows = [];
+      for (const u of users.values()) {
+        for (const [key, cell] of cells) {
+          const [uid, pid] = key.split('|').map(Number);
+          if (uid !== u.user_id) continue;
+          if (mode === 'oi') {
+            u.score += cell.score;
+          } else if (cell.solved) {
+            u.solved += 1;
+            u.penalty += cell.acMin + cell.wrong * penaltyMinutes;
+          }
+        }
+        rows.push(u);
+      }
+      rows.sort((a, b) => mode === 'oi'
+        ? (b.score - a.score) || (a.user_id - b.user_id)
+        : (b.solved - a.solved) || (a.penalty - b.penalty) || (a.user_id - b.user_id));
+      return rows;
+    }
+
+    function render() {
+      if (!data) return;
+      document.getElementById('clock').textContent = `${fmt(currentSec)} / ${fmt(durationSec)}`;
+      const slider = document.getElementById('slider');
+      slider.value = String(Math.floor(currentSec));
+      const rows = computeStandings(currentSec);
+      const mode = data.contest.scoring_mode;
+      const box = document.getElementById('standings');
+      if (rows.length === 0) {
+        box.innerHTML = '<p class="text-gray-400">当前时刻还没有提交。</p>';
+        return;
+      }
+      box.innerHTML = `
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+              <th class="py-2 pr-3">#</th>
+              <th class="py-2 pr-3">选手</th>
+              <th class="py-2 pr-3 text-center">${mode === 'oi' ? '总分' : '解题数'}</th>
+              <th class="py-2 text-center">${mode === 'oi' ? '—' : '罚时（分钟）'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r, i) => `
+              <tr class="border-b border-gray-50 dark:border-gray-700/50 last:border-0">
+                <td class="py-2 pr-3 text-gray-500 dark:text-gray-400">${i + 1}</td>
+                <td class="py-2 pr-3 text-gray-900 dark:text-white">${escapeHtml(r.nickname || r.username)}</td>
+                <td class="py-2 pr-3 text-center font-semibold text-gray-900 dark:text-white">${mode === 'oi' ? r.score : r.solved}</td>
+                <td class="py-2 text-center text-gray-600 dark:text-gray-300">${mode === 'oi' ? '—' : r.penalty}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        <p class="text-xs text-gray-400 mt-3">已播放 ${Math.min(currentSec, durationSec)} 秒内的 ${data.events.filter(e => e.elapsed_seconds <= currentSec).length} 条提交事件。</p>`;
+    }
+
+    function setTime(sec) {
+      currentSec = Math.max(0, Math.min(durationSec, sec));
+      render();
+    }
+
+    function togglePlay() {
+      playing = !playing;
+      document.getElementById('playBtn').textContent = playing ? '⏸ 暂停' : '▶ 播放';
+      if (timer) { clearInterval(timer); timer = null; }
+      if (!playing) return;
+      if (currentSec >= durationSec) currentSec = 0;
+      const speed = Number(document.getElementById('speed').value) || 300;
+      timer = setInterval(() => {
+        currentSec += speed / 10;
+        if (currentSec >= durationSec) {
+          currentSec = durationSec;
+          render();
+          togglePlay();
+          return;
+        }
+        render();
+      }, 100);
+    }
+
+    async function load() {
+      if (!contestId) {
+        document.getElementById('subtitle').textContent = '缺少比赛 ID';
+        return;
+      }
+      try {
+        data = await apiCall('GET', `/contests/${contestId}/replay`);
+        document.getElementById('title').textContent = `${data.contest.title} · 回放`;
+        document.getElementById('subtitle').textContent = `${data.contest.scoring_mode.toUpperCase()} 赛制 · 共 ${data.total_events} 条提交`;
+        document.getElementById('backLink').href = `/pages/contest.html?id=${contestId}`;
+        const startMs = Date.parse(String(data.contest.start_time).replace(' ', 'T'));
+        const endMs = Date.parse(String(data.contest.end_time).replace(' ', 'T'));
+        durationSec = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.round((endMs - startMs) / 1000)) : 0;
+        const slider = document.getElementById('slider');
+        slider.max = String(durationSec);
+        setTime(0);
+      } catch (err) {
+        document.getElementById('subtitle').textContent = err.message || '加载失败';
+        document.getElementById('standings').innerHTML = `<p class="text-red-500">${escapeHtml(err.message || '加载失败')}</p>`;
+      }
+    }
+
+    window.addEventListener('beforeunload', () => { if (timer) clearInterval(timer); });
+    load();
+  </script>
+</body>
+</html>

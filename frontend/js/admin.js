@@ -57,11 +57,14 @@
       users: 'users',
       groups: 'users',
       permissions: 'users',
+      invites: 'users',
       articles: 'media',
       announcements: 'media',
       files: 'media',
       mods: 'system',
       modstore: 'system',
+      backup: 'system',
+      rejudge: 'system',
     };
     const ADMIN_CAT_STORAGE_KEY = 'NoldOJ_admin_nav_collapsed';
     const ADMIN_TAB_ACTIVE_CLS = 'w-full text-left px-3 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white shadow-sm transition-colors';
@@ -134,7 +137,7 @@
     }
 
     function showTab(tab) {
-      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','mods','modstore'].forEach(t => {
+      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','invites','mods','modstore','backup','rejudge'].forEach(t => {
         const panel = document.getElementById(`panel-${t}`);
         if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
@@ -156,8 +159,11 @@
       if (tab === 'tags') loadAdminTags();
       if (tab === 'announcements') loadAdminAnnouncements();
       if (tab === 'permissions') loadPermissionsPanel();
+      if (tab === 'invites') { loadInviteCodes(); initInviteTools(); }
       if (tab === 'mods') loadAdminMods();
       if (tab === 'modstore') loadModStore(false);
+      if (tab === 'backup') loadBackupPanel();
+      if (tab === 'rejudge') loadRejudgePanel();
     }
     function showCreateContest() {
       window.location.href = '/pages/contest-edit.html?from=admin';
@@ -658,8 +664,57 @@
       updateGroupSelect();
     }
 
-    function updateGroupSelect() {
-      const sel = document.getElementById('tcGroup');
+    // 测试数据体检：答案唯一性 / 范围极值 / 非法数据 / checker 覆盖度（只读）
+    async function auditTestdata() {
+      const box = document.getElementById('testdataAuditBox');
+      const btn = document.getElementById('testdataAuditBtn');
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="text-sm text-gray-500 dark:text-gray-400">正在分析测试数据…</div>';
+      if (btn) btn.disabled = true;
+      try {
+        const r = await apiCall('GET', `/problems/${currentProblemId}/testdata/audit`);
+        const levelCls = {
+          error: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300',
+          warn: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
+          info: 'bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
+        };
+        const levelLabel = { error: '错误', warn: '警告', info: '提示' };
+        const issues = (r.issues || []).map(i => `
+          <div class="flex items-start gap-2 px-2 py-1.5 rounded-lg ${levelCls[i.level] || levelCls.info}">
+            <span class="text-xs font-semibold shrink-0">${levelLabel[i.level] || i.level}</span>
+            <span class="text-xs">${escapeHtml(i.message)}</span>
+          </div>`).join('') || '<div class="text-xs text-gray-500 dark:text-gray-400">未发现异常。</div>';
+        const checker = (r.checker.items || []).map(c => `
+          <li class="${c.ok ? 'text-green-600 dark:text-green-400' : (c.level === 'error' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400')}">${c.ok ? '✓' : '✗'} ${escapeHtml(c.message)}</li>`).join('');
+        box.innerHTML = `
+          <div class="flex items-center gap-2 flex-wrap mb-2 text-xs">
+            <span class="font-semibold text-gray-700 dark:text-gray-200">共 ${r.summary.cases} 个测试点（已分析 ${r.summary.analyzed}）</span>
+            <span class="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">错误 ${r.summary.errors}</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">警告 ${r.summary.warnings}</span>
+            <span class="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">提示 ${r.summary.infos}</span>
+          </div>
+          <div class="space-y-1.5 mb-3">${issues}</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-gray-600 dark:text-gray-300">
+            <div class="bg-white/60 dark:bg-gray-800/60 rounded-lg p-2">
+              <div class="font-semibold mb-1">数据范围 / 极值</div>
+              <div>输入字节：${r.ranges.input_bytes.min} ~ ${r.ranges.input_bytes.max}</div>
+              <div>输出字节：${r.ranges.output_bytes.min} ~ ${r.ranges.output_bytes.max}</div>
+              <div>数值区间：${r.ranges.numbers.min === null ? '无数字' : `${r.ranges.numbers.min} ~ ${r.ranges.numbers.max}`}</div>
+              ${r.ranges.largest.length ? `<div class="mt-1">最大用例：${r.ranges.largest.map(c => `#${c.id}(${c.input_bytes}B)`).join('、')}</div>` : ''}
+            </div>
+            <div class="bg-white/60 dark:bg-gray-800/60 rounded-lg p-2">
+              <div class="font-semibold mb-1">Checker 覆盖度（${escapeHtml(r.checker.compare_mode)}）</div>
+              <ul class="space-y-0.5">${checker}</ul>
+            </div>
+          </div>`;
+      } catch (err) {
+        box.innerHTML = `<div class="text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '分析失败'}</div>`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function updateGroupSelect() {      const sel = document.getElementById('tcGroup');
       sel.innerHTML = '<option value="">无分组</option>' +
         currentGroups.map(g => `<option value="${g.id}">${g.subtask_id} (#${g.id})</option>`).join('');
     }
@@ -704,6 +759,16 @@
       const timeLimit = document.getElementById('tcTimeLimit').value;
       const memLimit = document.getElementById('tcMemLimit').value;
       const group_id = document.getElementById('tcGroup').value || null;
+
+      // 单点限制与判题端硬上限一致：越界在本地就拦下，避免存进去后被静默钳制
+      if (timeLimit) {
+        const tl = parseInt(timeLimit, 10);
+        if (!Number.isInteger(tl) || tl < 1 || tl > 10000) { showToast('时间限制必须在 1~10000 ms 之间', 'error'); return; }
+      }
+      if (memLimit) {
+        const ml = parseInt(memLimit, 10);
+        if (!Number.isInteger(ml) || ml < 1 || ml > 1024) { showToast('内存限制必须在 1~1024 MB 之间', 'error'); return; }
+      }
 
       if (editingTcId) {
         await apiCall('PUT', `/problems/${currentProblemId}/testcases/${editingTcId}`, {
@@ -857,6 +922,363 @@
         const res = await apiCall('PUT', '/users/submission-enabled', { enabled: next });
         paintSubmissionToggle(res.enabled);
       } catch (err) { showToast(err.message || '操作失败', 'error'); refreshSubmissionToggle(); }
+    }
+
+    // ── 注册邀请码：生成 / 停用 / 删除 / 注册需邀请码开关 ──
+    let inviteToolsInited = false;
+    async function loadInviteCodes() {
+      const tbody = document.getElementById('adminInvites');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/invite-codes?page=1&limit=100');
+        const list = data.codes || [];
+        setAdminFooter('invitesFooter', `共 ${data.total ?? list.length} 个邀请码`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无邀请码</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(c => {
+          const expired = c.expires_at && new Date(c.expires_at.replace(' ', 'T') + 'Z') <= new Date();
+          const usedUp = c.max_uses > 0 && c.used_count >= c.max_uses;
+          const state = c.disabled ? '已停用' : expired ? '已过期' : usedUp ? '已用完' : '可用';
+          const stateCls = state === '可用' ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500';
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${c.id}</td>
+            <td class="px-4 py-3 text-sm font-mono">${escapeHtml(c.code)}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400">${c.used_count} / ${c.max_uses === 0 ? '∞' : c.max_uses}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${c.expires_at ? escapeHtml(c.expires_at) : '不限'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(c.note || '-')}</td>
+            <td class="px-4 py-3 text-center text-sm ${stateCls}">${state}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <button onclick="toggleInviteCode(${c.id}, ${c.disabled ? 0 : 1})" class="text-xs hover:underline text-gray-600 dark:text-gray-300">${c.disabled ? '启用' : '停用'}</button>
+              <button onclick="deleteInviteCode(${c.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
+    }
+    function initInviteTools() {
+      const currentUser = getUser();
+      const canCreate = hasPerm('user.create', currentUser);
+      const canSettings = hasPerm('system.settings', currentUser);
+      document.getElementById('generateInviteBtn').classList.toggle('hidden', !canCreate);
+      const wrap = document.getElementById('inviteRequiredWrap');
+      wrap.classList.toggle('hidden', !canSettings);
+      wrap.classList.toggle('inline-flex', canSettings);
+      if (!canSettings || inviteToolsInited) return;
+      inviteToolsInited = true;
+      refreshInviteRequired();
+    }
+    async function refreshInviteRequired() {
+      try {
+        const data = await apiCall('GET', '/invite-codes/settings');
+        paintInviteRequired(data.invite_required);
+      } catch { document.getElementById('inviteRequiredBtn').textContent = '?'; }
+    }
+    function paintInviteRequired(enabled) {
+      const btn = document.getElementById('inviteRequiredBtn');
+      btn.dataset.enabled = enabled ? '1' : '0';
+      btn.textContent = enabled ? '已开启' : '已关闭';
+      btn.className = 'font-semibold ' + (enabled ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-gray-400');
+    }
+    async function toggleInviteRequired() {
+      const btn = document.getElementById('inviteRequiredBtn');
+      const next = btn.dataset.enabled !== '1';
+      if (!confirm(next ? '开启后，自行注册必须填写有效邀请码。确定开启？' : '关闭后，任何人无需邀请码即可注册。确定关闭？')) return;
+      try {
+        const res = await apiCall('PUT', '/invite-codes/settings', { invite_required: next });
+        paintInviteRequired(res.invite_required);
+      } catch (err) { showToast(err.message || '操作失败', 'error'); refreshInviteRequired(); }
+    }
+    function showGenerateInvites() {
+      document.getElementById('generateInviteForm').classList.remove('hidden');
+      document.getElementById('inviteGeneratedResult').classList.add('hidden');
+    }
+    function hideGenerateInvites() { document.getElementById('generateInviteForm').classList.add('hidden'); }
+    async function generateInviteCodes() {
+      const btn = document.getElementById('generateInviteSubmitBtn');
+      btn.disabled = true;
+      try {
+        const data = await apiCall('POST', '/invite-codes', {
+          count: parseInt(document.getElementById('inviteCount').value, 10) || 1,
+          max_uses: parseInt(document.getElementById('inviteMaxUses').value, 10) || 0,
+          expires_at: document.getElementById('inviteExpires').value || null,
+          note: document.getElementById('inviteNote').value.trim()
+        });
+        const box = document.getElementById('inviteGeneratedResult');
+        box.textContent = `已生成 ${data.codes.length} 个：${data.codes.join('  ')}`;
+        box.classList.remove('hidden');
+        loadInviteCodes();
+      } catch (err) { showToast(err.message || '生成失败', 'error'); }
+      btn.disabled = false;
+    }
+    async function toggleInviteCode(id, disabled) {
+      try {
+        await apiCall('PUT', `/invite-codes/${id}`, { disabled: !!disabled });
+        loadInviteCodes();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+    async function deleteInviteCode(id) {
+      if (!confirm('确定删除该邀请码？已注册用户不受影响。')) return;
+      try {
+        await apiCall('DELETE', `/invite-codes/${id}`);
+        loadInviteCodes();
+      } catch (err) { showToast(err.message || '删除失败', 'error'); }
+    }
+
+    // ── 自动备份：设置 / 立即备份 / 列表 / 删除 ──
+    function formatBytes(n) {
+      if (!n) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let i = 0;
+      let v = n;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+    async function loadBackupPanel() {
+      const tbody = document.getElementById('backupList');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/backup');
+        paintBackupSettings(data.settings);
+        const list = data.backups || [];
+        setAdminFooter('backupFooter', `共 ${list.length} 份备份`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无备份</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(b => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${escapeHtml(b.stamp)}</td>
+            <td class="px-4 py-3 text-sm">${b.db ? escapeHtml(b.db.name) + ` <span class="text-xs text-gray-400">(${formatBytes(b.db.size)})</span>` : '-'}</td>
+            <td class="px-4 py-3 text-sm">${b.uploads ? escapeHtml(b.uploads.name) + ` <span class="text-xs text-gray-400">(${formatBytes(b.uploads.size)})</span>` : '<span class="text-xs text-gray-400">无</span>'}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">
+              <button onclick="deleteBackup('${escapeHtml(b.stamp)}')" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
+    }
+    function paintBackupSettings(s) {
+      if (!s) return;
+      const btn = document.getElementById('backupEnabledBtn');
+      btn.dataset.enabled = s.enabled ? '1' : '0';
+      btn.textContent = s.enabled ? '已开启' : '已关闭';
+      btn.className = 'font-semibold text-sm ' + (s.enabled ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-gray-400');
+      document.getElementById('backupInterval').value = s.intervalHours;
+      document.getElementById('backupKeep').value = s.keep;
+      document.getElementById('backupDirHint').textContent = `备份目录：${s.dir}`;
+    }
+    async function toggleBackupEnabled() {
+      const btn = document.getElementById('backupEnabledBtn');
+      const next = btn.dataset.enabled !== '1';
+      try {
+        const s = await apiCall('PUT', '/backup/settings', { enabled: next });
+        paintBackupSettings(s);
+        showToast(next ? '已开启自动备份' : '已关闭自动备份', 'success');
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+    async function saveBackupSettings() {
+      try {
+        const s = await apiCall('PUT', '/backup/settings', {
+          interval_hours: parseInt(document.getElementById('backupInterval').value, 10),
+          keep: parseInt(document.getElementById('backupKeep').value, 10)
+        });
+        paintBackupSettings(s);
+        showToast('设置已保存', 'success');
+      } catch (err) { showToast(err.message || '保存失败', 'error'); }
+    }
+    async function runBackupNow() {
+      const btn = document.getElementById('backupRunBtn');
+      btn.disabled = true; btn.textContent = '备份中...';
+      try {
+        const res = await apiCall('POST', '/backup/run', {});
+        showToast(`备份完成：${res.stamp}`, 'success');
+        loadBackupPanel();
+      } catch (err) { showToast(err.message || '备份失败', 'error'); }
+      btn.disabled = false; btn.textContent = '立即备份';
+    }
+    async function deleteBackup(stamp) {
+      if (!confirm(`确定删除备份 ${stamp}？该操作不可恢复。`)) return;
+      try {
+        await apiCall('DELETE', `/backup/${stamp}`);
+        loadBackupPanel();
+      } catch (err) { showToast(err.message || '删除失败', 'error'); }
+    }
+
+    // ── 批量重判（一期：判定与得分；二期：Rating 变化量人工确认后应用）──
+    const REJUDGE_SCOPE_LABEL = { problem: '题目', contest: '比赛', user: '用户' };
+    let rejudgePreviewCount = -1;
+
+    function syncRejudgeScope() {
+      const scope = document.getElementById('rejudgeScope').value;
+      document.getElementById('rejudgeTargetLabel').textContent = `${REJUDGE_SCOPE_LABEL[scope] || ''} ID`;
+      rejudgePreviewCount = -1;
+      document.getElementById('rejudgeCreateBtn').disabled = true;
+      document.getElementById('rejudgePreviewHint').textContent = '';
+    }
+
+    function rejudgeScopePayload() {
+      const scope = document.getElementById('rejudgeScope').value;
+      const id = parseInt(document.getElementById('rejudgeTargetId').value, 10);
+      if (!Number.isInteger(id) || id <= 0) throw new Error('请填写有效的目标 ID');
+      const payload = { scope };
+      if (scope === 'problem') payload.problem_id = id;
+      else if (scope === 'contest') payload.contest_id = id;
+      else payload.user_id = id;
+      return payload;
+    }
+
+    async function previewRejudgeBatch() {
+      const hint = document.getElementById('rejudgePreviewHint');
+      let payload;
+      try { payload = rejudgeScopePayload(); } catch (e) { return showToast(e.message, 'error'); }
+      try {
+        const res = await apiCall('POST', '/rejudge/preview', payload);
+        rejudgePreviewCount = res.count;
+        const limitHint = res.over_limit ? `，超过单批次上限 ${res.max_batch_size}，请缩小范围` : '';
+        hint.textContent = `将重判 ${res.count} 条提交${limitHint}。判定中的提交不会被纳入。`;
+        hint.className = 'mt-3 text-xs ' + (res.over_limit || res.count === 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-500 dark:text-gray-400');
+        document.getElementById('rejudgeCreateBtn').disabled = res.over_limit || res.count === 0;
+      } catch (err) { showToast(err.message || '预览失败', 'error'); }
+    }
+
+    async function createRejudgeBatch() {
+      if (rejudgePreviewCount <= 0) return showToast('请先预览影响范围', 'error');
+      if (!confirm(`确认对 ${rejudgePreviewCount} 条提交发起批量重判？\n创建后只更新判定与得分；由此产生的 Rating 变化量需在批次结束后人工确认后应用。`)) return;
+      let payload;
+      try { payload = rejudgeScopePayload(); } catch (e) { return showToast(e.message, 'error'); }
+      try {
+        await apiCall('POST', '/rejudge/batches', payload);
+        showToast('重判批次已创建', 'success');
+        rejudgePreviewCount = -1;
+        document.getElementById('rejudgeCreateBtn').disabled = true;
+        loadRejudgePanel();
+      } catch (err) { showToast(err.message || '创建失败', 'error'); }
+    }
+
+    async function loadRejudgePanel() {
+      const tbody = document.getElementById('rejudgeList');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/rejudge/batches');
+        const list = data.batches || [];
+        setAdminFooter('rejudgeFooter', `共 ${data.total ?? list.length} 个批次`);
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">暂无重判批次</td></tr>';
+          return;
+        }
+        const statusLabel = { running: '运行中', done: '已完成', cancelled: '已取消' };
+        const statusCls = { running: 'text-indigo-600 dark:text-indigo-400', done: 'text-green-600 dark:text-green-400', cancelled: 'text-gray-500 dark:text-gray-400' };
+        tbody.innerHTML = list.map(b => `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">#${b.id}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${REJUDGE_SCOPE_LABEL[b.scope] || b.scope} ${b.problem_id || b.contest_id || b.user_id}</td>
+            <td class="px-4 py-3 text-sm text-center">${b.finished}/${b.total}</td>
+            <td class="px-4 py-3 text-sm text-center ${statusCls[b.status] || ''}">${statusLabel[b.status] || b.status}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">
+              <button onclick="showRejudgeDiff(${b.id})" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">变化量</button>
+              <button onclick="showRejudgeRatingDiff(${b.id})" class="ml-2 text-purple-600 dark:text-purple-400 text-xs hover:underline">Rating</button>
+              ${b.status === 'running' ? `<button onclick="cancelRejudgeBatch(${b.id})" class="ml-2 text-red-600 dark:text-red-400 text-xs hover:underline">取消</button>` : ''}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</td></tr>`;
+      }
+    }
+
+    async function cancelRejudgeBatch(id) {
+      if (!confirm(`确定取消批次 #${id}？未投递的条目将不再执行。`)) return;
+      try {
+        await apiCall('POST', `/rejudge/batches/${id}/cancel`, {});
+        showToast('批次已取消', 'success');
+        loadRejudgePanel();
+      } catch (err) { showToast(err.message || '取消失败', 'error'); }
+    }
+
+    async function showRejudgeDiff(id) {
+      const box = document.getElementById('rejudgeDiffBox');
+      const body = document.getElementById('rejudgeDiffBody');
+      box.classList.remove('hidden');
+      body.innerHTML = '加载中…';
+      try {
+        const res = await apiCall('GET', `/rejudge/batches/${id}/diff`);
+        if (!res.rows || res.rows.length === 0) {
+          body.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">榜单没有变化。</p>';
+          return;
+        }
+        body.innerHTML = `
+          <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">快照时间（UTC）：${escapeHtml(res.snapshot_at || '-')}</p>
+          <table class="w-full text-sm">
+            <thead><tr class="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+              <th class="py-2 text-left">用户</th><th class="text-center">解题数</th><th class="text-center">得分</th><th class="text-center">名次变化</th>
+            </tr></thead>
+            <tbody>${res.rows.map(r => `
+              <tr class="border-b border-gray-50 dark:border-gray-700/50">
+                <td class="py-2">${escapeHtml(r.username)}</td>
+                <td class="text-center">${r.before.solved} → ${r.after.solved} <span class="${r.delta.solved >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}">(${r.delta.solved >= 0 ? '+' : ''}${r.delta.solved})</span></td>
+                <td class="text-center">${r.before.score} → ${r.after.score} <span class="${r.delta.score >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}">(${r.delta.score >= 0 ? '+' : ''}${r.delta.score})</span></td>
+                <td class="text-center">${r.delta.rank === null ? '-' : (r.delta.rank > 0 ? `↑${r.delta.rank}` : (r.delta.rank < 0 ? `↓${-r.delta.rank}` : '持平'))}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`;
+      } catch (err) {
+        body.innerHTML = `<p class="text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</p>`;
+      }
+    }
+
+    async function showRejudgeRatingDiff(id) {
+      const box = document.getElementById('rejudgeDiffBox');
+      const body = document.getElementById('rejudgeDiffBody');
+      box.classList.remove('hidden');
+      body.innerHTML = '加载中…';
+      try {
+        const res = await apiCall('GET', `/rejudge/batches/${id}/rating-diff`);
+        if (!res.rows || res.rows.length === 0) {
+          body.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">重判未造成 Rating 变化。</p>';
+          return;
+        }
+        const appliedNote = res.applied
+          ? `<p class="text-xs text-green-600 dark:text-green-400 mb-2">该批次的 Rating 回填已应用${res.applied_at ? `（${escapeHtml(res.applied_at)}）` : ''}。</p>`
+          : '';
+        const applyBtn = (!res.applied && res.status === 'done')
+          ? `<div class="mt-3"><button onclick="applyRejudgeRating(${id})" class="px-3 py-2 bg-purple-600 text-white rounded-xl text-sm font-semibold hover:bg-purple-700">应用 Rating 回填（${res.rows.length} 人）</button></div>`
+          : '';
+        body.innerHTML = `
+          ${appliedNote}
+          <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">推演时间（UTC）：${escapeHtml(res.snapshot_at || '-')}，仅展示重判造成的解题状态变化所对应的评分变动。</p>
+          <table class="w-full text-sm">
+            <thead><tr class="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+              <th class="py-2 text-left">用户</th><th class="text-center">旧 Rating</th><th class="text-center">新 Rating</th><th class="text-center">变化</th>
+            </tr></thead>
+            <tbody>${res.rows.map(r => `
+              <tr class="border-b border-gray-50 dark:border-gray-700/50">
+                <td class="py-2">${escapeHtml(r.username)}</td>
+                <td class="text-center">${r.before.rating}</td>
+                <td class="text-center">${r.after.rating}</td>
+                <td class="text-center ${r.delta.rating >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}">${r.delta.rating >= 0 ? '+' : ''}${r.delta.rating}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+          ${applyBtn}`;
+      } catch (err) {
+        body.innerHTML = `<p class="text-sm text-red-500 dark:text-red-400">${escapeHtml(err.message) || '加载失败'}</p>`;
+      }
+    }
+
+    async function applyRejudgeRating(id) {
+      if (!confirm(`确认应用批次 #${id} 的 Rating 回填？\n这将把推演出的新 Rating 一次性写入受影响用户，且不可重复应用。`)) return;
+      try {
+        const res = await apiCall('POST', `/rejudge/batches/${id}/apply-rating`, {});
+        showToast(`已应用 Rating 回填：${res.applied_count} 人`, 'success');
+        showRejudgeRatingDiff(id);
+      } catch (err) { showToast(err.message || '应用失败', 'error'); }
     }
 
     function showCreateUser() {
@@ -1398,6 +1820,14 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
         showToast('请至少填写一项', 'error');
         return;
       }
+      if (timeLimit) {
+        const tl = parseInt(timeLimit, 10);
+        if (!Number.isInteger(tl) || tl < 1 || tl > 10000) { showToast('时间限制必须在 1~10000 ms 之间', 'error'); return; }
+      }
+      if (memLimit) {
+        const ml = parseInt(memLimit, 10);
+        if (!Number.isInteger(ml) || ml < 1 || ml > 1024) { showToast('内存限制必须在 1~1024 MB 之间', 'error'); return; }
+      }
 
       try {
         await apiCall('PUT', `/problems/${currentProblemId}/batch-testcases`, {
@@ -1416,8 +1846,10 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     // 功能10：单题查重 - 发起后跳转到报告页轮询进度
     async function startPlagiarismCheck(problemId) {
       if (!confirm(`确定对题目 #${problemId} 发起代码查重？将比较所有用户的最新提交。`)) return;
+      // 第 32 项：可选忽略变量名差异（token 归一化）
+      const normalize = confirm('是否忽略变量名与数字字面量差异？\n确定 = 归一化比较（更易发现改名抄袭），取消 = 按原始 token 比较。');
       try {
-        const res = await apiCall('POST', `/problems/${problemId}/plagiarism-check`);
+        const res = await apiCall('POST', `/problems/${problemId}/plagiarism-check`, { normalize });
         window.location.href = `/pages/plagiarism-report.html?problem=${problemId}&task=${res.task_id}`;
       } catch (err) {
         showToast(err.message || '发起查重失败', 'error');
@@ -1510,8 +1942,9 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     // 功能10：比赛一键查重 - 对比赛所有题目发起查重
     async function startContestPlagiarismCheck(contestId) {
       if (!confirm(`确定对比赛 #${contestId} 的所有题目一键查重？将在后台异步执行。`)) return;
+      const normalize = confirm('是否忽略变量名与数字字面量差异？\n确定 = 归一化比较，取消 = 原始 token 比较。');
       try {
-        const res = await apiCall('POST', `/contests/${contestId}/plagiarism-check`);
+        const res = await apiCall('POST', `/contests/${contestId}/plagiarism-check`, { normalize });
         showToast(`已对 ${res.total} 道题目发起查重，可在题目管理点击"查重"查看各题进度。`, 'success');
       } catch (err) {
         showToast(err.message || '发起查重失败', 'error');

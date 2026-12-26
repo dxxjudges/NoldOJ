@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>内容审核 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">内容审核</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">处理用户举报与文章勘误</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="tabReports" onclick="switchTab('reports')" class="px-4 py-1.5 text-sm rounded-xl bg-indigo-600 text-white">举报队列</button>
+        <button id="tabErrata" onclick="switchTab('errata')" class="hidden px-4 py-1.5 text-sm rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200">勘误队列</button>
+      </div>
+    </div>
+
+    <div id="statusBar" class="mb-4 hidden">
+      <label for="statusFilter" class="text-sm text-gray-600 dark:text-gray-300 mr-2">状态</label>
+      <select id="statusFilter" onchange="reload()" class="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+        <option value="pending">待处理</option>
+        <option value="resolved">已处理</option>
+        <option value="rejected">已驳回</option>
+      </select>
+    </div>
+
+    <div id="panel" aria-live="polite" class="text-center py-10 text-gray-400 dark:text-gray-500">加载中...</div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('moderation');
+    const user = getUser();
+    const canModerateReports = !!user && (hasPerm('article.manage_all', user) || hasPerm('discussion.manage_all', user) || hasPerm('discussion.moderate', user));
+    const canModerateErrata = !!user && hasPerm('article.manage_all', user);
+    let tab = 'reports';
+
+    const TYPE_LABEL = { article: '文章', comment: '评论', discussion: '讨论', reply: '回复' };
+
+    function badge(text, cls) {
+      return `<span class="px-2 py-0.5 text-xs rounded-full ${cls}">${text}</span>`;
+    }
+
+    function emptyHtml(msg) {
+      return `<p class="text-sm text-gray-400 dark:text-gray-500 py-10 text-center">${msg}</p>`;
+    }
+
+    function switchTab(next) {
+      tab = next;
+      document.getElementById('tabReports').className = next === 'reports'
+        ? 'px-4 py-1.5 text-sm rounded-xl bg-indigo-600 text-white'
+        : 'px-4 py-1.5 text-sm rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200';
+      document.getElementById('tabErrata').className = next === 'errata'
+        ? 'px-4 py-1.5 text-sm rounded-xl bg-indigo-600 text-white'
+        : 'px-4 py-1.5 text-sm rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200';
+      document.getElementById('statusBar').classList.remove('hidden');
+      document.getElementById('statusFilter').value = 'pending';
+      reload();
+    }
+
+    function reload() {
+      if (tab === 'reports') loadReports(); else loadErrata();
+    }
+
+    async function loadReports() {
+      const panel = document.getElementById('panel');
+      const status = document.getElementById('statusFilter').value;
+      panel.innerHTML = '加载中...';
+      try {
+        const data = await apiCall('GET', `/reports?status=${encodeURIComponent(status)}&limit=50`);
+        if (!data.reports || data.reports.length === 0) {
+          panel.innerHTML = emptyHtml('当前没有该状态的举报。');
+          return;
+        }
+        panel.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400 mb-3">共 ${data.total} 条</p>` + data.reports.map(r => `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-4 mb-3 text-left">
+            <div class="flex items-center gap-2 flex-wrap text-xs text-gray-500 dark:text-gray-400 mb-2">
+              ${badge(TYPE_LABEL[r.target_type] || r.target_type, 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300')}
+              ${badge(r.status === 'pending' ? '待处理' : (r.status === 'resolved' ? '已处理' : '已驳回'),
+                r.status === 'pending' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'
+                  : (r.status === 'resolved' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                    : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'))}
+              <a href="/pages/profile.html?id=${r.reporter_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(r.nickname || r.username || '用户')}</a>
+              <span>·</span>
+              <span>${new Date(r.created_at).toLocaleString()}</span>
+            </div>
+            <p class="text-sm text-gray-800 dark:text-gray-200 break-words">举报理由：${escapeHtml(r.reason)}</p>
+            ${r.detail ? `<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 break-words">补充：${escapeHtml(r.detail)}</p>` : ''}
+            ${r.target ? `
+              <div class="mt-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-900 text-left">
+                <div class="text-xs text-gray-500 dark:text-gray-400 mb-1">被举报内容：${escapeHtml(r.target.title || '')}</div>
+                ${r.target.excerpt ? `<p class="text-sm text-gray-700 dark:text-gray-200 break-words">${escapeHtml(r.target.excerpt)}</p>` : ''}
+                ${r.link ? `<a href="${r.link}" class="inline-block mt-1 text-xs text-indigo-600 dark:text-indigo-400 hover:underline">查看原文 →</a>` : ''}
+              </div>` : '<p class="mt-2 text-xs text-red-500">目标内容已被删除</p>'}
+            ${r.handle_note ? `<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">处理备注：${escapeHtml(r.handle_note)}</p>` : ''}
+            ${r.status === 'pending' ? `
+              <div class="mt-3 flex gap-2 justify-end">
+                <button onclick="resolveReport(${r.id})" class="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700">确认违规</button>
+                <button onclick="rejectReport(${r.id})" class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">驳回举报</button>
+              </div>` : ''}
+          </div>`).join('');
+      } catch (err) {
+        panel.innerHTML = `<p class="text-sm text-red-500 py-10 text-center">${escapeHtml(err.message) || '加载失败'}</p>`;
+      }
+    }
+
+    async function loadErrata() {
+      const panel = document.getElementById('panel');
+      const status = document.getElementById('statusFilter').value;
+      panel.innerHTML = '加载中...';
+      try {
+        const data = await apiCall('GET', `/articles/errata/queue?status=${encodeURIComponent(status)}&limit=50`);
+        if (!data.errata || data.errata.length === 0) {
+          panel.innerHTML = emptyHtml('当前没有该状态的勘误。');
+          return;
+        }
+        panel.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400 mb-3">共 ${data.total} 条</p>` + data.errata.map(e => `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-4 mb-3 text-left">
+            <div class="flex items-center gap-2 flex-wrap text-xs text-gray-500 dark:text-gray-400 mb-2">
+              <a href="/pages/article.html?id=${e.article_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(e.article_title || '文章')}</a>
+              <span>·</span>
+              <a href="/pages/profile.html?id=${e.user_id}" class="hover:underline">${escapeHtml(e.nickname || e.username || '用户')}</a>
+              <span>·</span>
+              <span>${new Date(e.created_at).toLocaleString()}</span>
+            </div>
+            <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">${escapeHtml(e.content)}</p>
+            ${e.status === 'pending' ? `
+              <div class="mt-3 flex gap-2 justify-end">
+                <button onclick="acceptErrata(${e.id})" class="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700">采纳</button>
+                <button onclick="rejectErrata(${e.id})" class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">驳回</button>
+              </div>` : ''}
+          </div>`).join('');
+      } catch (err) {
+        panel.innerHTML = `<p class="text-sm text-red-500 py-10 text-center">${escapeHtml(err.message) || '加载失败（需要「管理他人文章」权限）'}</p>`;
+      }
+    }
+
+    async function resolveReport(id) {
+      const note = await showInputModal({ title: '确认违规', label: '处理说明（可选，会通知举报人）', multiline: true, rows: 2 });
+      if (note === null) return;
+      try {
+        await apiCall('POST', `/reports/${id}/resolve`, { note: (note || '').trim() });
+        showToast('已处理', 'success');
+        loadReports();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function rejectReport(id) {
+      const note = await showInputModal({ title: '驳回举报', label: '驳回说明（可选，会通知举报人）', multiline: true, rows: 2 });
+      if (note === null) return;
+      try {
+        await apiCall('POST', `/reports/${id}/reject`, { note: (note || '').trim() });
+        showToast('已驳回', 'success');
+        loadReports();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function acceptErrata(id) {
+      if (!confirm('采纳这条勘误？提交者会收到通知。')) return;
+      try {
+        await apiCall('POST', `/articles/errata/${id}/accept`, {});
+        showToast('已采纳', 'success');
+        loadErrata();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    async function rejectErrata(id) {
+      const note = await showInputModal({ title: '驳回勘误', label: '驳回说明（可选，会通知提交者）', multiline: true, rows: 2 });
+      if (note === null) return;
+      try {
+        await apiCall('POST', `/articles/errata/${id}/reject`, { note: (note || '').trim() });
+        showToast('已驳回', 'success');
+        loadErrata();
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    if (!canModerateReports) {
+      document.getElementById('panel').innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400 py-10 text-center">你没有内容审核权限。<a href="/pages/403A.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">查看说明</a></p>`;
+      document.getElementById('tabReports').disabled = true;
+    } else {
+      if (canModerateErrata) document.getElementById('tabErrata').classList.remove('hidden');
+      document.getElementById('statusBar').classList.remove('hidden');
+      loadReports();
+    }
+  </script>
+</body>
+</html>

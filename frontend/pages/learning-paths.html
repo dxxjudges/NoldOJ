@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学习路径 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">学习路径</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">按推荐顺序刷题，登录后自动统计本人完成进度。</p>
+      </div>
+      <button onclick="loadPaths()" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">刷新</button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="space-y-4">
+        <div id="createBox" class="hidden bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 space-y-2">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">新建路径</h2>
+          <input id="pathTitle" maxlength="120" placeholder="路径标题" class="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+          <input id="pathDesc" maxlength="2000" placeholder="简介（可选）" class="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+          <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <input id="pathPublic" type="checkbox" checked class="rounded"> 公开可见
+          </label>
+          <button onclick="createPath()" class="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">创建</button>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
+          <div class="px-4 py-3 border-b border-gray-100 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white">全部路径</div>
+          <div id="pathList" class="divide-y divide-gray-50 dark:divide-gray-700/50 text-sm">
+            <p class="p-4 text-gray-400">加载中...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-2">
+        <div id="detail" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
+          <p class="text-gray-400 text-sm">选择左侧路径查看详情。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('learning-paths');
+    const canEdit = hasPerm('problem.edit');
+    let paths = [];
+    let currentId = null;
+
+    function badge(text, cls) {
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-medium ${cls}">${escapeHtml(text)}</span>`;
+    }
+
+    function renderList() {
+      const box = document.getElementById('pathList');
+      if (paths.length === 0) {
+        box.innerHTML = '<p class="p-4 text-gray-400">还没有学习路径。</p>';
+        return;
+      }
+      box.innerHTML = paths.map(p => `
+        <button onclick="selectPath(${p.id})" class="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/50 ${p.id === currentId ? 'bg-indigo-50 dark:bg-indigo-900/20' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-gray-900 dark:text-white truncate">${escapeHtml(p.title)}</span>
+            ${p.is_public ? badge('公开', 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300') : badge('私有', 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300')}
+          </div>
+          <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">${Number(p.problem_count) || 0} 道题</div>
+        </button>`).join('');
+    }
+
+    function renderDetail(data) {
+      const box = document.getElementById('detail');
+      const items = data.items || [];
+      const progress = data.progress;
+      box.innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-2xl font-bold text-gray-900 dark:text-white">${escapeHtml(data.title)}</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-2 whitespace-pre-wrap">${escapeHtml(data.description || '暂无简介')}</p>
+          </div>
+          ${canEdit ? `<div class="flex gap-2">
+            <button onclick="togglePublic(${data.id}, ${data.is_public ? 0 : 1})" class="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-xs font-semibold">${data.is_public ? '设为私有' : '设为公开'}</button>
+            <button onclick="deletePath(${data.id})" class="px-3 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-600 rounded-lg text-xs font-semibold">删除路径</button>
+          </div>` : ''}
+        </div>
+
+        ${progress ? `
+        <div class="mt-4">
+          <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
+            <span>完成进度 ${progress.solved}/${progress.total}</span><span>${progress.percent}%</span>
+          </div>
+          <div class="w-full h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+            <div class="h-2 bg-indigo-600" style="width:${progress.percent}%"></div>
+          </div>
+        </div>` : '<p class="mt-4 text-xs text-gray-500 dark:text-gray-400">登录后可查看本人完成进度。</p>'}
+
+        <div class="mt-6 space-y-2">
+          ${items.length === 0 ? '<p class="text-sm text-gray-400">该路径还没有题目。</p>' : items.map((it, idx) => `
+            <div class="flex items-center gap-3 p-3 rounded-xl border border-gray-100 dark:border-gray-700">
+              <span class="w-7 h-7 flex items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300">${idx + 1}</span>
+              <div class="flex-1 min-w-0">
+                <a href="/pages/problem.html?id=${it.problem_id}" class="font-medium text-gray-900 dark:text-white hover:text-indigo-600 truncate block">${escapeHtml(it.title)}</a>
+                ${it.note ? `<p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(it.note)}</p>` : ''}
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-gray-500 dark:text-gray-400">难度 ${Number(it.difficulty) || 0}</span>
+                <span class="text-gray-500 dark:text-gray-400">${Number(it.ac_users) || 0} 人通过</span>
+                ${it.solved === 1 ? badge('已通过', 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300') : ''}
+              </div>
+            </div>`).join('')}
+        </div>
+
+        ${canEdit ? `
+        <div class="mt-6 pt-4 border-t border-gray-100 dark:border-gray-700 space-y-2">
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">编辑题目顺序</h3>
+          <p class="text-xs text-gray-500 dark:text-gray-400">每行填写「题目ID」，可选「题目ID 备注」；保存时整体替换并按行顺序排序。</p>
+          <textarea id="itemsEditor" rows="5" class="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm font-mono text-gray-900 dark:text-white">${items.map(it => it.problem_id + (it.note ? ' ' + it.note : '')).join('\n')}</textarea>
+          <button onclick="saveItems(${data.id})" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">保存题目序列</button>
+        </div>` : ''}
+      `;
+    }
+
+    function loadPaths() {
+      apiCall('GET', '/learning-paths').then(data => {
+        paths = (data && data.paths) || [];
+        renderList();
+        const wanted = Number(location.hash.replace('#', ''));
+        const target = paths.find(p => p.id === wanted) || paths.find(p => p.id === currentId) || paths[0];
+        if (target) selectPath(target.id);
+        else document.getElementById('detail').innerHTML = '<p class="text-gray-400 text-sm">暂无学习路径。</p>';
+      }).catch(err => {
+        document.getElementById('pathList').innerHTML = `<p class="p-4 text-red-500">加载失败: ${escapeHtml(err.message)}</p>`;
+      });
+    }
+
+    function selectPath(id) {
+      currentId = id;
+      history.replaceState(null, '', '#' + id);
+      renderList();
+      apiCall('GET', '/learning-paths/' + id).then(renderDetail).catch(err => {
+        document.getElementById('detail').innerHTML = `<p class="text-red-500 text-sm">加载失败: ${escapeHtml(err.message)}</p>`;
+      });
+    }
+
+    function createPath() {
+      const title = document.getElementById('pathTitle').value.trim();
+      if (!title) return showToast('请填写路径标题', 'error');
+      apiCall('POST', '/learning-paths', {
+        title,
+        description: document.getElementById('pathDesc').value.trim(),
+        is_public: document.getElementById('pathPublic').checked
+      }).then(p => {
+        document.getElementById('pathTitle').value = '';
+        document.getElementById('pathDesc').value = '';
+        showToast('路径已创建');
+        currentId = p.id;
+        loadPaths();
+      }).catch(err => showToast(err.message || '创建失败', 'error'));
+    }
+
+    function togglePublic(id, value) {
+      apiCall('PUT', '/learning-paths/' + id, { is_public: value }).then(() => {
+        showToast(value ? '已设为公开' : '已设为私有');
+        loadPaths();
+      }).catch(err => showToast(err.message || '操作失败', 'error'));
+    }
+
+    function deletePath(id) {
+      if (!confirm('删除后不可恢复，确认删除该学习路径？')) return;
+      apiCall('DELETE', '/learning-paths/' + id).then(() => {
+        showToast('路径已删除');
+        currentId = null;
+        loadPaths();
+      }).catch(err => showToast(err.message || '删除失败', 'error'));
+    }
+
+    function saveItems(id) {
+      const lines = document.getElementById('itemsEditor').value.split('\n').map(l => l.trim()).filter(Boolean);
+      const items = [];
+      for (const line of lines) {
+        const m = line.match(/^(\d+)\s*(.*)$/);
+        if (!m) return showToast(`无法识别的行：${line}`, 'error');
+        items.push({ problem_id: Number(m[1]), note: m[2] || '' });
+      }
+      apiCall('PUT', '/learning-paths/' + id + '/items', { items }).then(() => {
+        showToast('题目序列已保存');
+        selectPath(id);
+      }).catch(err => showToast(err.message || '保存失败', 'error'));
+    }
+
+    if (canEdit) document.getElementById('createBox').classList.remove('hidden');
+    loadPaths();
+  </script>
+</body>
+</html>

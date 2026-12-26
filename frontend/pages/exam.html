@@ -6,8 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>试卷 - NoldOJ</title>
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
@@ -28,12 +27,6 @@
     .dark .prog-editor { border-color: #374151; }
     .dark .prog-editor .CodeMirror { background: #282a36; color: #f8f8f2; }
     .CodeMirror { text-align: left !important; }
-  </style>
-  <style type="text/tailwindcss">
-    .question-card { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6; }
-    .option-label { @apply flex items-center gap-3 p-3 rounded-xl cursor-pointer transition border-2 border-gray-200 dark:border-gray-600 hover:border-indigo-400 dark:hover:border-indigo-500; }
-    .option-label.selected { @apply border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30; }
-    .option-label input { @apply w-4 h-4 text-indigo-600; }
   </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen">

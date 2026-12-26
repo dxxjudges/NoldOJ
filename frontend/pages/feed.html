@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>关注动态 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">关注动态</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">聚合你关注的用户发布的文章与讨论</p>
+      </div>
+      <div id="feedStats" class="text-sm text-gray-500 dark:text-gray-400"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div class="lg:col-span-2">
+        <div id="feedList" aria-live="polite" class="space-y-3 text-center py-8 text-gray-400 dark:text-gray-500">加载中...</div>
+        <div class="mt-4 text-center">
+          <button id="loadMoreBtn" onclick="loadFeed(false)" class="hidden px-4 py-2 text-sm rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition">加载更多</button>
+        </div>
+      </div>
+
+      <aside class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-gray-900 dark:text-white">我的关注</h2>
+          <span id="followingCount" class="text-xs text-gray-500 dark:text-gray-400"></span>
+        </div>
+        <div id="followingList" class="space-y-2"></div>
+        <p class="mt-4 text-xs text-gray-400 dark:text-gray-500">在用户资料页点击「+ 关注」即可添加关注。</p>
+      </aside>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('feed');
+    const user = getUser();
+    let page = 1;
+    const limit = 20;
+    let loaded = 0;
+
+    function typeBadge(type) {
+      return type === 'article'
+        ? '<span class="px-2 py-0.5 text-xs rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">文章</span>'
+        : '<span class="px-2 py-0.5 text-xs rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">讨论</span>';
+    }
+
+    function feedItemHtml(it) {
+      return `
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-4">
+          <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mb-1">
+            ${typeBadge(it.type)}
+            <a href="/pages/profile.html?id=${it.user_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(it.nickname || it.username || '用户')}</a>
+            <span>·</span>
+            <span>${new Date(it.created_at).toLocaleString()}</span>
+          </div>
+          <a href="${it.link}" class="block text-base font-semibold text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 break-words">${escapeHtml(it.title)}</a>
+          ${it.excerpt ? `<p class="mt-1 text-sm text-gray-600 dark:text-gray-300 break-words">${escapeHtml(it.excerpt)}</p>` : ''}
+        </div>`;
+    }
+
+    async function loadFeed(reset) {
+      const list = document.getElementById('feedList');
+      const btn = document.getElementById('loadMoreBtn');
+      if (reset) { page = 1; loaded = 0; list.innerHTML = '加载中...'; }
+      try {
+        const data = await apiCall('GET', `/feed?page=${page}&limit=${limit}`);
+        document.getElementById('feedStats').textContent = `动态 ${data.total} 条 · 关注 ${data.following_count} 人`;
+        const items = data.items || [];
+        loaded += items.length;
+        if (page === 1) {
+          list.innerHTML = items.length ? '' : '<p class="text-sm text-gray-400 dark:text-gray-500 py-8">关注的用户还没有发布内容。去<a href="/pages/articles.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">文章区</a>发现感兴趣的作者吧。</p>';
+        }
+        list.innerHTML += items.map(feedItemHtml).join('');
+        btn.classList.toggle('hidden', loaded >= data.total || items.length === 0);
+        page++;
+      } catch (err) {
+        list.innerHTML = `<p class="text-sm text-red-500 py-8">${escapeHtml(err.message) || '加载失败'}</p>`;
+        btn.classList.add('hidden');
+      }
+    }
+
+    async function loadFollowing() {
+      const box = document.getElementById('followingList');
+      try {
+        const data = await apiCall('GET', '/feed/following?limit=50');
+        document.getElementById('followingCount').textContent = `${data.total} 人`;
+        const users = data.users || [];
+        if (users.length === 0) {
+          box.innerHTML = '<p class="text-sm text-gray-400 dark:text-gray-500">还没有关注任何人。</p>';
+          return;
+        }
+        box.innerHTML = users.map(u => `
+          <div class="flex items-center justify-between gap-2">
+            <a href="/pages/profile.html?id=${u.id}" class="flex items-center gap-2 min-w-0">
+              <span class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-sm font-bold text-indigo-600 dark:text-indigo-400 shrink-0">${escapeHtml((u.nickname || u.username || 'U')[0].toUpperCase())}</span>
+              <span class="text-sm text-gray-700 dark:text-gray-200 truncate">${escapeHtml(u.nickname || u.username)}</span>
+            </a>
+            <button onclick="unfollow(${u.id})" class="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 shrink-0">取关</button>
+          </div>`).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-sm text-red-500">${escapeHtml(err.message) || '加载失败'}</p>`;
+      }
+    }
+
+    async function unfollow(id) {
+      if (!confirm('确定取消关注？')) return;
+      try {
+        await apiCall('POST', `/feed/follow/${id}`, {});
+        showToast('已取消关注', 'success');
+        loadFollowing();
+        loadFeed(true);
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    if (!user) {
+      document.getElementById('feedList').innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400 py-8"><a href="/pages/login.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">登录</a> 后查看关注动态。</p>';
+      document.getElementById('followingList').innerHTML = '<p class="text-sm text-gray-400 dark:text-gray-500">登录后可管理关注列表。</p>';
+    } else {
+      loadFeed(true);
+      loadFollowing();
+    }
+  </script>
+</body>
+</html>

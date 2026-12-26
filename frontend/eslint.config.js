@@ -16,14 +16,12 @@ module.exports = [
     //  - js/katex/**     KaTeX 发行包
     //  - js/xlsx*        SheetJS 发行包
     //  - js/codemirror*  CodeMirror 发行包（若存在）
-    //  - js/tailwind.js  Tailwind Play CDN 构建产物
     //  - js/wordcloud2.js 第三方 wordcloud2 库
     ignores: [
       '**/*.min.js',
       'js/katex/**',
       'js/xlsx*',
       'js/codemirror*',
-      'js/tailwind.js',
       'js/wordcloud2.js',
     ],
   },
