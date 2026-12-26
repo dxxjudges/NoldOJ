@@ -364,8 +364,12 @@ function renderNav(activePage) {
   try {
     const user = getUser();
     const canManageLanguages = !!(user && hasPerm('language.manage', user));
+    const canManageGroups = !!(user && hasPerm('group.manage', user));
     const canUseUpload = !!(user && hasPerm('upload.use', user));
     const canAccessAdmin = !!(user && hasAdminPanelAccess(user));
+    // 内容审核入口：任一类内容管理权限即可见（与后端 /reports 审核校验口径一致）
+    const canModerateContent = !!(user && (hasPerm('article.manage_all', user)
+      || hasPerm('discussion.manage_all', user) || hasPerm('discussion.moderate', user)));
     // aria-current: 只有当前页对应的导航项标记为 page，其余不输出属性（等价于非当前）
     const cur = (p) => (activePage === p ? ' aria-current="page"' : '');
 
@@ -382,8 +386,11 @@ function renderNav(activePage) {
         items: [
           { key: 'problems', href: '/pages/problems.html', label: '题库' },
           { key: 'problem-sets', href: '/pages/problem-sets.html', label: '题单' },
+          { key: 'knowledge-graph', href: '/pages/knowledge-graph.html', label: '知识点图谱' },
+          { key: 'learning-paths', href: '/pages/learning-paths.html', label: '学习路径' },
           { key: 'submissions', href: '/pages/submissions.html', label: '提交记录' },
           { key: 'ide', href: '/pages/ide.html', label: '在线编程' },
+          { key: 'search', href: '/pages/search.html', label: '搜索' },
         ],
       },
       {
@@ -399,6 +406,7 @@ function renderNav(activePage) {
         id: 'community',
         label: '社区数据',
         items: [
+          { key: 'feed', href: '/pages/feed.html', label: '关注动态' },
           { key: 'articles', href: '/pages/articles.html', label: '文章' },
           { key: 'announcements', href: '/pages/announcements.html', label: '公告' },
           { key: 'rating', href: '/pages/rating.html', label: '排行' },
@@ -409,7 +417,9 @@ function renderNav(activePage) {
 
     const manageItems = [];
     if (canAccessAdmin) manageItems.push({ key: 'admin', href: '/pages/admin.html', label: '管理面板' });
+    if (canModerateContent) manageItems.push({ key: 'moderation', href: '/pages/moderation.html', label: '内容审核' });
     if (canManageLanguages) manageItems.push({ key: 'languages', href: '/pages/languages.html', label: '语言管理' });
+    if (canManageGroups) manageItems.push({ key: 'classes', href: '/pages/classes.html', label: '班级管理' });
     if (manageItems.length > 0) {
       categories.push({ id: 'manage', label: '站务管理', items: manageItems });
     }
@@ -900,6 +910,31 @@ function showInputModal(options = {}) {
     field.focus();
     if (field.select) field.select();
   });
+}
+
+// ── 第 19 项：内容举报（文章 / 文章评论 / 讨论 / 讨论回复）──
+// 用法：await reportContent('article', 12, '文章')；未登录会跳转登录页。
+async function reportContent(targetType, targetId, targetLabel) {
+  if (!getUser()) { window.location.href = '/pages/login.html'; return; }
+  const reason = await showInputModal({
+    title: '举报内容',
+    label: `举报${targetLabel || '该内容'}（请简要说明违规原因）`,
+    multiline: true,
+    rows: 3,
+    placeholder: '例如：广告推广、人身攻击、泄露题解等',
+    okText: '提交举报'
+  });
+  if (!reason || !reason.trim()) return;
+  try {
+    await apiCall('POST', '/reports', {
+      target_type: targetType,
+      target_id: Number(targetId),
+      reason: reason.trim()
+    });
+    showToast('举报已提交，感谢你的反馈', 'success');
+  } catch (err) {
+    showToast(err.message || '举报失败', 'error');
+  }
 }
 
 function updateAnnouncementBadge() {

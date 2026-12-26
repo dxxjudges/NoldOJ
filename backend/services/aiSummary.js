@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../database/db');
 const config = require('../config/config');
+const { sanitizeAiContext } = require('../utils/aiContext');
 
 // ── 1. 严格结束校验 ──
 function parseEndTimeMs(endTime) {
@@ -449,8 +450,8 @@ function createContestTools(contestId) {
         score: row.score,
         time_used: row.time_used,
         memory_used: row.memory_used,
-        compile_output: truncateText(row.compile_output, 500),
-        source_code: truncateText(row.source_code, 2400),
+        compile_output: sanitizeAiContext(row.compile_output, { maxChars: 500 }),
+        source_code: sanitizeAiContext(row.source_code, { maxChars: 2400 }),
         test_case_results: details
       };
     },
@@ -671,8 +672,8 @@ function createExamTools(examId) {
             language: codeRow.language,
             status: codeRow.status,
             score: codeRow.score,
-            compile_output: truncateText(codeRow.compile_output, 400),
-            source_code: truncateText(codeRow.source_code, 2200)
+            compile_output: sanitizeAiContext(codeRow.compile_output, { maxChars: 400 }),
+            source_code: sanitizeAiContext(codeRow.source_code, { maxChars: 2200 })
           };
         }
       }
@@ -681,7 +682,7 @@ function createExamTools(examId) {
         question_id: qId,
         score: ans.score,
         max_score: ans.max_score,
-        answer_preview: truncateText(ans.answer, 1200),
+        answer_preview: sanitizeAiContext(ans.answer, { maxChars: 1200 }),
         ai_comment: truncateText(ans.ai_comment, 300),
         human_comment: truncateText(ans.human_comment, 300),
         code_submission: codeInfo
@@ -865,6 +866,20 @@ async function runAiSummaryWithTools({ kind, entityTitle, toolkit, cfg, maxToolR
   }
 }
 
+// 第 33 项：总结类 AI 调用的每日配额（传入 userId 时生效；测试内部调用可不传）
+function reserveSummaryQuota(userId) {
+  if (!userId) return;
+  const quota = require('./aiQuota');
+  const q = quota.reserve(userId, 'summary');
+  if (!q.allowed) {
+    const err = new Error(`今日 AI 总结用量已达上限（${q.limit} 次），请明日再试或联系管理员调整配额。`);
+    err.status = 429;
+    err.reason = 'ERR_AI_QUOTA_EXCEEDED';
+    err.quota = q;
+    throw err;
+  }
+}
+
 async function generateContestAiSummary(contestId, opts = {}) {
   const contest = db.prepare('SELECT * FROM contests WHERE id = ?').get(contestId);
   if (!contest) {
@@ -889,6 +904,7 @@ async function generateContestAiSummary(contestId, opts = {}) {
     err.status = 503;
     throw err;
   }
+  reserveSummaryQuota(opts.userId);
   const toolkit = createContestTools(contest.id);
   const result = await runAiSummaryWithTools({
     kind: 'contest',
@@ -926,6 +942,7 @@ async function generateExamAiSummary(examId, opts = {}) {
     err.status = 503;
     throw err;
   }
+  reserveSummaryQuota(opts.userId);
   const toolkit = createExamTools(exam.id);
   const result = await runAiSummaryWithTools({
     kind: 'exam',

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>搜索 - NoldOJ</title>
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-4xl mx-auto px-4 py-8">
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">全站搜索</h1>
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+      <input id="searchInput" type="search" aria-label="搜索关键词" placeholder="搜索题目、文章或公开 AC 代码..." class="flex-1 min-w-[16rem] px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none dark:bg-gray-800 dark:text-white" onkeydown="if(event.key==='Enter')submitSearch()">
+      <button onclick="submitSearch()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">搜索</button>
+    </div>
+    <div class="flex items-center gap-2 mb-6 flex-wrap" id="typeTabs">
+      <button data-type="all" onclick="setType('all')" class="px-3 py-1.5 rounded-xl text-sm font-medium">全部</button>
+      <button data-type="problem" onclick="setType('problem')" class="px-3 py-1.5 rounded-xl text-sm font-medium">题目</button>
+      <button data-type="article" onclick="setType('article')" class="px-3 py-1.5 rounded-xl text-sm font-medium">文章</button>
+      <button data-type="code" onclick="setType('code')" class="px-3 py-1.5 rounded-xl text-sm font-medium">AC 代码</button>
+    </div>
+    <div id="resultStatus" role="status" aria-live="polite" class="text-sm text-gray-500 dark:text-gray-400 mb-4"></div>
+    <div id="results" class="space-y-6"></div>
+  </div>
+
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('');
+    const params = new URLSearchParams(window.location.search);
+    let keyword = params.get('q') || '';
+    let type = ['all', 'problem', 'article', 'code'].includes(params.get('type')) ? params.get('type') : 'all';
+    const user = getUser();
+    const ACTIVE_CLS = 'bg-indigo-600 text-white';
+    const IDLE_CLS = 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700';
+
+    function paintTabs() {
+      document.querySelectorAll('#typeTabs button').forEach(btn => {
+        const active = btn.dataset.type === type;
+        btn.className = `px-3 py-1.5 rounded-xl text-sm font-medium ${active ? ACTIVE_CLS : IDLE_CLS}`;
+      });
+    }
+    function setType(t) {
+      type = t;
+      paintTabs();
+      runSearch();
+    }
+    function submitSearch() {
+      keyword = document.getElementById('searchInput').value.trim();
+      runSearch();
+    }
+    function card(href, title, snippet, meta) {
+      return `
+        <a href="${href}" class="block bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-4 hover:shadow-md transition">
+          <div class="flex items-center justify-between gap-3 flex-wrap">
+            <h2 class="text-base font-semibold text-gray-900 dark:text-white">${escapeHtml(title)}</h2>
+            ${meta ? `<span class="text-xs text-gray-500 dark:text-gray-400">${escapeHtml(meta)}</span>` : ''}
+          </div>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 break-words">${escapeHtml(snippet || '')}</p>
+        </a>`;
+    }
+    function section(title, count, html) {
+      return `<section><h3 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">${title} (${count})</h3><div class="space-y-3">${html}</div></section>`;
+    }
+
+    async function runSearch() {
+      const status = document.getElementById('resultStatus');
+      const box = document.getElementById('results');
+      if (!keyword) {
+        status.textContent = '';
+        box.innerHTML = '';
+        return;
+      }
+      const usp = new URLSearchParams({ q: keyword, type });
+      window.history.replaceState(null, '', `/pages/search.html?${usp.toString()}`);
+      status.textContent = '搜索中...';
+      box.innerHTML = '';
+      try {
+        const data = await apiCall('GET', `/search?${usp.toString()}`);
+        const parts = [];
+        let total = 0;
+        if (data.problems.length) {
+          total += data.problems.length;
+          parts.push(section('题目', data.problems.length, data.problems.map(p =>
+            card(`/pages/problem.html?id=${p.id}`, p.title, p.snippet, `#${p.id}`)).join('')));
+        }
+        if (data.articles.length) {
+          total += data.articles.length;
+          parts.push(section('文章', data.articles.length, data.articles.map(a =>
+            card(`/pages/article.html?id=${a.id}`, a.title, a.snippet, `#${a.id}`)).join('')));
+        }
+        if (data.codes.length) {
+          total += data.codes.length;
+          parts.push(section('AC 代码', data.codes.length, data.codes.map(c =>
+            card(`/pages/submission.html?id=${c.id}`, `${c.problem_title} · ${c.language}`,
+              c.snippet, `${c.nickname || c.username}`)).join('')));
+        }
+        status.textContent = total === 0 ? `没有找到与「${keyword}」相关的结果` : `共 ${total} 条结果`;
+        box.innerHTML = parts.join('');
+      } catch (err) {
+        status.textContent = err.message || '搜索失败';
+      }
+    }
+
+    document.getElementById('searchInput').value = keyword;
+    paintTabs();
+    if (keyword) runSearch();
+  </script>
+</body>
+</html>

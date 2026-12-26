@@ -6,8 +6,7 @@
   <title>个人资料 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
@@ -85,8 +84,33 @@
       if (actions) actions.classList.remove('hidden');
     }
 
-    function scheduleProfilePreview() {
-      clearTimeout(previewTimer);
+    // 第 20 项：关注关系（仅查看他人资料时出现关注按钮）
+    let followState = null;
+    function renderFollowBtn() {
+      const btn = document.getElementById('followBtn');
+      if (!btn || !followState) return;
+      btn.textContent = followState.following ? '已关注' : '+ 关注';
+      btn.className = followState.following
+        ? 'ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition'
+        : 'ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition';
+    }
+    async function loadFollowState() {
+      try {
+        followState = await apiCall('GET', `/feed/status?user_id=${encodeURIComponent(viewUserId)}`);
+        renderFollowBtn();
+      } catch { /* 关注状态加载失败不影响资料展示 */ }
+    }
+    async function toggleFollowUser() {
+      if (!currentUser) { window.location.href = '/pages/login.html'; return; }
+      try {
+        const res = await apiCall('POST', `/feed/follow/${encodeURIComponent(viewUserId)}`, {});
+        followState = Object.assign({}, followState, { following: res.following, followers: res.followers });
+        renderFollowBtn();
+        showToast(res.following ? '已关注' : '已取消关注', 'success');
+      } catch (err) { showToast(err.message || '操作失败', 'error'); }
+    }
+
+    function scheduleProfilePreview() {      clearTimeout(previewTimer);
       previewTimer = setTimeout(renderProfilePreview, 80);
     }
 
@@ -152,7 +176,9 @@
                   ${(isSelf || isPrivileged(currentUser) || !u.hide_rating) ? `<span class="px-2 py-0.5 text-xs rounded-full bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300">Rating: ${u.rating || 1500}</span>` : ''}
                 </div>
               </div>
-              ${(!isSelf && currentUser) ? `<a href="/pages/messages.html?user=${encodeURIComponent(u.username)}" class="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>发私信</a>` : ''}
+              ${(!isSelf && currentUser) ? `
+                <button id="followBtn" onclick="toggleFollowUser()" class="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition">+ 关注</button>
+                <a href="/pages/messages.html?user=${encodeURIComponent(u.username)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>发私信</a>` : ''}
             </div>
 
             ${(u.signature || '').trim() ? `<div class="mb-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-xl text-sm text-gray-600 dark:text-gray-300 italic border-l-4 border-indigo-300">"${escapeHtml(u.signature)}"</div>` : ''}
@@ -280,6 +306,7 @@
         const prefLangSel = document.getElementById('edPrefLang');
         if (prefLangSel && u.preferred_language) prefLangSel.value = u.preferred_language;
         if (isSelf) renderProfilePreview();
+        if (!isSelf && currentUser) loadFollowState();
       } catch (err) {
         document.getElementById('profile').innerHTML = `<p class="text-red-500 text-center">${escapeHtml(err.message) || '加载失败'}</p>`;
       }

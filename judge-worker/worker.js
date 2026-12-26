@@ -34,7 +34,8 @@ function loadConfig() {
     pollIntervalMs: Math.max(200, parseInt(process.env.JUDGE_POLL_INTERVAL_MS || '1000', 10) || 1000),
     heartbeatIntervalMs: Math.max(2000, parseInt(process.env.JUDGE_HEARTBEAT_INTERVAL_MS || '10000', 10) || 10000),
     tempDir: (process.env.SANDBOX_TEMP || '').trim() || path.join(os.tmpdir(), 'noldoj-worker'),
-    allowNoSandbox: process.env.NoldOJ_ALLOW_NO_SANDBOX === '1'
+    allowNoSandbox: process.env.NoldOJ_ALLOW_NO_SANDBOX === '1',
+    extraLanguages: (process.env.JUDGE_EXTRA_LANGUAGES || '').split(',').map(s => s.trim()).filter(Boolean)
   };
 
   const cfgPath = path.join(__dirname, 'config.txt');
@@ -54,6 +55,7 @@ function loadConfig() {
       else if (k === 'JUDGE_HEARTBEAT_INTERVAL_MS' && parseInt(v, 10) >= 2000) cfg.heartbeatIntervalMs = parseInt(v, 10);
       else if (k === 'SANDBOX_TEMP' && v) cfg.tempDir = v;
       else if (k === 'NoldOJ_ALLOW_NO_SANDBOX') cfg.allowNoSandbox = v === '1';
+      else if (k === 'JUDGE_EXTRA_LANGUAGES') cfg.extraLanguages = v.split(',').map(s => s.trim()).filter(Boolean);
     }
   }
   return cfg;
@@ -63,6 +65,49 @@ const config = loadConfig();
 const isWindows = process.platform === 'win32';
 const activeJobs = new Set();
 let stopping = false;
+// 本机可用语言（名称 + 版本），启动时探测一次，随心跳上报给后端做交集
+let workerLanguages = [];
+
+// 内置语言探针：只用版本命令判断工具链是否存在（编译/运行模板由后端下发，无需在此定义）。
+// 支持通过 JUDGE_EXTRA_LANGUAGES 追加后端管理员自定义的语言名（名称即可，版本留空）。
+const LANG_PROBES = [
+  { name: 'c', cmd: ['gcc', '--version'] },
+  { name: 'cpp', cmd: ['g++', '--version'] },
+  { name: 'python3', cmd: isWindows ? ['python', '--version'] : ['python3', '--version'] },
+  { name: 'java', cmd: ['javac', '--version'] },
+  { name: 'javascript', cmd: ['node', '--version'] }
+];
+
+function parseVersion(output) {
+  const m = String(output || '').match(/\d+(?:\.\d+){1,3}/);
+  return m ? m[0] : '';
+}
+
+// 探测本机语言：版本命令能执行即视为可用；ENOENT/超时/非零退出且无输出则跳过
+function detectLanguages() {
+  const found = [];
+  for (const probe of LANG_PROBES) {
+    try {
+      const r = spawnSync(probe.cmd[0], probe.cmd.slice(1), {
+        timeout: 8000,
+        encoding: 'utf8',
+        windowsHide: true
+      });
+      if (r.error || r.status === null) continue;
+      const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+      if (r.status !== 0 && !out.trim()) continue;
+      found.push({ name: probe.name, version: parseVersion(out) });
+    } catch {
+      // 单个工具链探测失败不影响其它语言
+    }
+  }
+  const extras = Array.isArray(config.extraLanguages) ? config.extraLanguages : [];
+  for (const name of extras) {
+    if (name && !found.some(l => l.name === name)) found.push({ name, version: '' });
+  }
+  return found;
+}
+
 
 function getKernelBinaryPath() {
   if (!judgeKernel || typeof judgeKernel.binaryPath !== 'function') return null;
@@ -426,6 +471,7 @@ async function sendHeartbeat() {
       active_jobs: activeJobs.size,
       max_threads: config.maxThreads,
       version: '3.0.0',
+      languages: workerLanguages,
       active_submission_ids: [...activeJobs]
     });
   } catch (err) {
@@ -445,6 +491,9 @@ async function main() {
   fs.mkdirSync(config.tempDir, { recursive: true });
   log('BOOT', `NoldOJ Judge Worker starting: id=${config.workerId}, backend=${config.backendUrl}, threads=${config.maxThreads}`);
   log('SANDBOX', getKernelBinaryPath() ? `dxx-judge-kernel ready: ${getKernelBinaryPath()}` : 'WARNING: dxx-judge-kernel not found');
+
+  workerLanguages = detectLanguages();
+  log('LANG', `Detected ${workerLanguages.length} language(s): ${workerLanguages.map(l => l.name + (l.version ? `@${l.version}` : '')).join(', ') || 'none'}`);
 
   await sendHeartbeat();
   const hbTimer = setInterval(sendHeartbeat, config.heartbeatIntervalMs);
@@ -485,4 +534,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { loadConfig, expandCmd, splitCmd };
+module.exports = { loadConfig, expandCmd, splitCmd, detectLanguages };

@@ -108,7 +108,7 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
 
 ### GET /auth/email-enabled — 查询邮箱功能是否启用
 
-无需认证。返回邮箱注册/验证功能是否开启。
+无需认证。返回邮箱注册/验证功能是否开启，同时返回 `invite_required`（自行注册是否必须携带邀请码）。
 
 ### POST /auth/login — 登录
 
@@ -139,6 +139,10 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
 
 同时在 Cookie 中设置 `refresh_token`（HttpOnly）。
 
+> 若账号已启用两步验证（2FA），密码校验通过后不会直接返回 `access_token`，而是返回
+> `{ "two_factor_required": true, "challenge_token": "..." }`；需再调用 `POST /auth/2fa/verify`
+> 提交动态验证码或恢复码换取正式会话（见「24. 两步验证」）。
+
 ---
 
 ### POST /auth/register — 注册
@@ -150,11 +154,12 @@ user（用户） < teacher（教师） < admin（管理员） < su（超级管�
 {
   "username": "newuser",
   "password": "123456",
-  "nickname": "新用户"
+  "nickname": "新用户",
+  "invite_code": "ABCDE-FGHJK"
 }
 ```
 
-**校验规则：** 用户名 3-32 字符不重复，密码至少 6 字符。
+**校验规则：** 用户名 3-32 字符不重复，密码至少 6 字符。开启 `INVITE_REQUIRED` 时 `invite_code` 必填且必须有效（未用完、未停用、未过期），邀请码在建号同一事务内原子消费。
 
 ---
 
@@ -757,7 +762,7 @@ PAT 调用需要 `account` scope。
 
 ### PUT /users/:id/rating — 修改 Rating
 
-需超级管理员权限。
+需超级管理员权限。`{ "rating": 1800 }`。手动覆盖 Rating 时，其 Glicko-2 评分偏差（RD）与波动率会一并重置为新用户水平（350 / 0.06），避免沿用陈旧置信度导致后续对局跳变。
 
 ### PUT /users/:id/hide-rating — 切换隐藏 Rating
 
@@ -965,6 +970,22 @@ PAT 调用需要 `account` scope。
 ### PUT /articles/:id — 编辑文章
 
 ### DELETE /articles/:id — 删除文章
+
+### GET /articles/:id/comments — 评论列表
+
+与文章详情同口径的可见性校验。返回 `{ total, page, limit, comments }`，`parent_id` 为空的是一层评论，非空的是回复。
+
+### POST /articles/:id/comments — 发表评论 / 回复
+
+需登录。`{ content, parent_id? }`，内容 1-2000 字；回复只保留一层，回复一条回复会归并到同一顶层评论。每 IP 每分钟 20 条。
+
+### DELETE /articles/comments/:cid — 删除评论
+
+评论作者本人或持有 `article.manage_all` 权限者可删除。
+
+### POST /articles/:id/like — 点赞 / 取消点赞
+
+需登录，开关语义。返回 `{ liked, likes }`；文章详情额外返回 `likes`、`liked`、`comment_count`。
 
 ---
 
@@ -1689,6 +1710,448 @@ PAT 调用需要 `account` scope。
 
 ---
 
+## 13. 注册邀请码 `/invite-codes`（仅超管 `user.create`）
+
+邀请码是建号凭证：开启后自行注册必须携带有效邀请码；管理员在后台创建的账号不受限制。
+
+### GET /invite-codes — 邀请码列表
+
+分页 + `keyword` 模糊匹配码值/备注，返回 `{ total, page, limit, codes }`。
+
+### POST /invite-codes — 批量生成
+
+`{ count(1-50), max_uses(0=不限), expires_at?, note? }`。只给 `YYYY-MM-DD` 时按当天 23:59:59（UTC）过期。码值形如 `ABCDE-FGHJK`（去除 I/O/0/1 易混字符）。
+
+### PUT /invite-codes/:id — 停用 / 启用
+
+`{ disabled: boolean }`。停用后立即无法用于注册，已注册用户不受影响。
+
+### DELETE /invite-codes/:id — 删除
+
+### GET /invite-codes/settings — 查询开关
+
+返回 `{ invite_required, register_enabled }`，需 `system.settings`。
+
+### PUT /invite-codes/settings — 切换注册邀请码
+
+`{ invite_required: boolean }`。与 `PUT /users/register-enabled` 写入同一 `config/register.txt`，两个键互不覆盖。
+
+> 注册接口 `POST /auth/register` 新增 `invite_code` 字段；公开配置 `GET /auth/email-enabled` 同时返回 `invite_required`，注册页据此条件渲染输入框。邀请码在「建号 + 首 token」同一事务内原子消费，并发抢完会整笔回滚，不会出现扣了码却没建号。
+
+---
+
+## 14. 自动备份 `/backup`（需 `system.settings`）
+
+### GET /backup — 设置与备份列表
+
+返回 `{ settings: { enabled, intervalHours, keep, dir }, backups: [{ stamp, db, uploads }] }`。
+
+### PUT /backup/settings — 修改策略
+
+`{ enabled?, interval_hours?(1-720), keep?(1-100) }`，写入 `config/backup.txt`。
+
+### POST /backup/run — 立即备份
+
+`VACUUM INTO` 生成数据库一致快照（无需停服），并将上传目录打包为 `uploads-<stamp>.zip`；完成后按保留份数清理最旧备份。正在执行时返回 409 `ERR_BACKUP_BUSY`。
+
+### DELETE /backup/:stamp — 删除备份
+
+`stamp` 形如 `20261225-143000`，删除该份 db 与 zip。
+
+> 定时策略：服务启动后按 `BACKUP_INTERVAL_HOURS` 检查，默认每 24 小时一份、保留 7 份；备份目录默认 `data/backups`，可用环境变量 `NoldOJ_BACKUP_DIR` 覆盖。
+
+---
+
+## 15. 全文检索 `/search`
+
+### GET /search — 全站搜索
+
+`?q=<关键词>&type=all|problem|article|code&page=&limit=(≤50)`。
+
+- 基于 SQLite FTS5 `trigram`，零外部依赖；2 字以内（如两字中文）自动回退 LIKE。
+- 题目：`is_public=1`、未隐藏、通过组可见性过滤；文章：仅已发布且未隐藏。
+- AC 代码：`status=accepted` 且非考试提交；作者开启 `public_code`、本人或持有 `submission.view_all` 才可见，且所属题目必须对当前用户可见；游客代码结果恒为空。
+- 返回 `{ q, page, limit, problems, articles, codes }`。
+
+---
+
+## 16. 语言矩阵自动检测 `/languages`
+
+### GET /languages — 语言列表
+
+公开返回 `id/name/display_name/extension/is_enabled/version`，**不返回 `compile_cmd/run_cmd`**；持 `language.manage` 的管理员额外拿到 `compile_cmd/run_cmd/auto/probed_at`。
+
+### POST /languages/detect — 本机工具链检测（需 `language.manage`）
+
+请求体 `{ "apply": false }`：
+
+- `apply=false`（默认）：只返回 `{ applied:false, plan, results }`，`plan` 为影响范围，前端二次确认后再提交。
+- `apply=true`：落库。`auto=1` 的行会被刷新版本与命令；`auto=0`（人工改过命令）只补版本，命令保持不变；本机未检出且 **无历史提交引用** 的自动语言会被删除，有引用则仅停用（`is_enabled=0`），历史提交的 `language` 文本快照不受影响。
+- 探针为 5 种内置语言（c / cpp / python3 / java / javascript），逐个编译并运行 hello world；限流每 IP 每分钟 3 次。
+
+### PUT /languages/:id — 修改语言
+
+修改 `name/display_name/compile_cmd/run_cmd/extension` 任一字段会把 `auto` 置 0（摘除自动维护），后续重检不再覆盖。
+
+---
+
+## 17. 编译选项（题目级白名单）
+
+题目对象新增 `compile_options`，形如：
+
+```json
+{ "cpp": { "optimize": "O0", "std": "c++20", "static": true }, "c": { "std": "c17" } }
+```
+
+- 只允许 `c` / `cpp`；`optimize` ∈ `O0/O1/O2/O3`，`std`：c 为 `c11/c17`、cpp 为 `c++17/c++20/c++23`，`static` 为布尔值。
+- 非枚举值、未知语言、非布尔 `static` 一律 `400 ERR_INVALID_ARGUMENT`（不接受任意编译参数）。
+- 判题时翻译为固定 argv 追加到编译命令末尾，覆盖语言默认命令里的同名 `-O`/`-std`；不改变评测语义与运行参数。`python3/java/javascript` 不生效。
+
+---
+
+## 18. 批量重判 `/rejudge`（需 `submission.rejudge`）
+
+一期边界：重判本身**只更新判定与得分展示，不即时改动 Rating**（不发放/扣除分数，也不抢占首 AC 标记）。二期在批次结束后生成 Rating 变化量计划，由管理员显式确认后一次性回填（见 `rating-diff` / `apply-rating`）。
+
+### POST /rejudge/preview — 预览影响范围
+
+`{ "scope": "problem|contest|user", "problem_id"?: 1, "contest_id"?: 1, "user_id"?: 1 }`，返回 `{ count, over_limit, max_batch_size, sample }`。判定中（pending/running/judging…）的提交不会被纳入；单批次上限 2000 条。
+
+### POST /rejudge/batches — 创建批次
+
+同参，返回 `{ batch_id, total, snapshot }`。`snapshot` 是创建时固化的榜单快照（按用户聚合的解题数/得分）。
+
+### GET /rejudge/batches — 批次列表（分页）
+
+### GET /rejudge/batches/:id — 批次详情
+
+返回 `{ batch, total, items }`；每条含 `old_status/new_status/old_score/new_score/state`（pending/queued/done/failed），构成新旧判定对照审计。
+
+### GET /rejudge/batches/:id/diff — 榜单变化量
+
+返回 `{ snapshot_at, rows, changed }`，`rows` 为相对快照有变化的用户（`before/after/delta`）。只展示，不写回任何分数。
+
+### GET /rejudge/batches/:id/rating-diff — Rating 变化量（二期，只读）
+
+返回 `{ snapshot_at, applied, applied_at, rows, changed }`。`rows` 为受“解题状态变化”影响的用户，含 `before/after`（`rating/deviation/volatility`）与 `delta.rating`、`events`（每题 `win` 与 `difficulty`）。判定口径：
+
+- 旧判定非 AC、新判定 AC → 该题由未解变已解（一场胜局）；
+- 旧判定 AC、新判定非 AC → 该题由已解变未解（一场负局）；
+- 同一 `(用户, 题目)` 只计一次；以“非本批次的 AC 提交”为基准，避免与其它提交重复计数。
+
+每次对局按 Glicko-2 由题目难度映射出的“题目 Rating”推演（难度 d：`1200 + d×80`，未设难度取中性 1500）。批次结束（`status=done`）时固化到 `rating_plan`，此处只读、不写库。
+
+### POST /rejudge/batches/:id/apply-rating — 应用 Rating 回填（二期，幂等）
+
+一次性把 `rating_plan` 推演的 `after` 写入受影响用户（事务原子）。仅 `status=done` 的批次可应用；已应用（`rating_applied_at` 非空）再次调用返回 `409 ERR_ALREADY_APPLIED`，不会重复叠加。返回 `{ applied_count, users }`。
+
+### POST /rejudge/batches/:id/cancel — 取消
+
+未投递条目置 `failed`；已投递的自然判完并回填。已结束批次返回 `409`。
+
+调度：全局每秒最多投递 1 条（低优先级，避免饿死正常队列）；`rejudge_items` 上 `UNIQUE(batch_id, submission_id)` 保证重试/重启不重复审计。
+
+---
+
+## 19. 测试数据体检 `/problems/:id/testdata/audit`（需 `problem.testdata`）
+
+`GET`，只读。返回：
+
+- `summary`：`cases/analyzed/skipped/total_bytes/errors/warnings/infos`；
+- `issues[]`：`{ level: error|warn|info, code, message, case_ids }`，覆盖空输出、NUL/控制字符、CRLF、行尾空格、文件不可读、同一输入多答案（`MULTI_ANSWER`）、重复测试点、空子任务、分值为 0/合计非 100 等；
+- `duplicates[]`：相同输入对应的测试点集合与不同输出个数；
+- `ranges`：输入/输出字节区间、数值区间、最大用例 Top5；
+- `checker`：`compare_mode` 与覆盖度检查项（浮点输出 vs 严格比对、SPJ/交互器未配置、行尾空白与比较方式是否匹配等）。
+
+单点超过 2MB 只统计大小不做内容分析；最多分析前 500 个测试点。
+
+---
+
+## 20. 比赛赛制（`/contests` 字段扩展）
+
+`contests` 新增：
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `scoring_mode` | `acm`（默认）/`oi` | acm=解题数+罚时；oi/ioi=总分制（含部分分） |
+| `penalty_minutes` | 0~600，默认 20 | ACM 赛制下每次错误提交的罚时（分钟） |
+| `release_mode` | `all`（默认）/`schedule` | 开场全放 / 按间隔渐进放题 |
+| `release_interval_minutes` | 0~1440 | 第 i 题在开场 i×间隔 分钟后解锁，`schedule` 时必须 >0 |
+
+- 榜单（`GET /contests/:id/leaderboard`）返回 `scoring_mode/penalty_minutes/release_mode/release_interval_minutes/release_at`，每行新增 `solved/penalty`；ACM 排序为 解题数↓→罚时↑→用时↑，OI 为 总分↓→用时↑。
+- 渐进放题：解锁前的提交不计入榜单；`GET /contests/:id` 的 `problems[]` 增加 `released_at/locked`，锁定题目对非 staff 返回空标题（不提前泄题）。
+- CSV 导出同源：ACM 输出「解题数/罚时」，OI 输出「总分」。
+
+---
+
+## 21. 多赛制模板 `/contests/templates`
+
+- `GET /contests/templates`（公开只读）返回内置模板：`icpc`（ACM 20 罚时）、`cf`（ACM 10 罚时）、`oi`（总分制）、`ioi`（总分制 + 30 分钟渐进放题）、`weekly`（ACM + 20 分钟渐进放题）。每项含 `id/name/description/scoring_mode/penalty_minutes/release_mode/release_interval_minutes`。
+- 创建比赛时传 `template` 即可一键套用赛制字段：`POST /contests { title, start_time, end_time, template: "ioi" }`。显式传入的 `scoring_mode/penalty_minutes/release_mode/release_interval_minutes` 优先于模板（模板只补空缺）。
+- 对已有比赛套用：`POST /contests/:id/apply-template { template: "icpc" }`（需 `contest.manage`）会覆盖上述四个赛制字段。
+
+---
+
+## 22. 班级 `/classes`（需 `group.manage`）
+
+班级是「用户组」之上的一层教学组织，每个班级引用一个专属 `group` 承载成员，因此班级成员可直接用于题目/比赛/试卷/作业的 groups 可见性与既有组队能力。
+
+- `GET /classes` → `{ total, classes }`，每项含 `id/name/description/group_id/group_name/member_count`。
+- `POST /classes { name, description? }` → 创建班级并自动生成专属 `kind=custom` 用户组；重名返回 `409`。
+- `GET /classes/:id` → `{ class, members }`，`members` 为组内用户（`id/username/nickname/role`）。
+- `PUT /classes/:id { name?, description? }` → 重命名/改说明（同步组名）；重名返回 `409`。
+- `DELETE /classes/:id` → 删除班级，同时清理成员关系、可见性绑定与专属用户组。
+- `POST /classes/:id/members { user_id | username }` → 添加成员（写穿到班级用户组）。
+- `DELETE /classes/:id/members/:uid` → 移除成员。
+
+---
+
+## 23. 评测机语言矩阵交集
+
+远端评测机（`REMOTE_JUDGE_ENABLED=true`）启动时探测本机工具链，并随心跳上报 `languages: [{ name, version }]`：
+- `POST /judge-worker/heartbeat` 新增可选字段 `languages`（数组，元素为 `{name, version}` 或 `name` 字符串）。后端按去重/限长存储。
+- `GET /judge-worker/workers` 新增 `languages_summary`：`{ online, reporting, common: [{ name, version, versions }], workers: [{ worker_id, platform, languages }] }`。`common` 是「全部在线且已上报语言的评测机」支持的语言交集；若各机版本不一致，该语言仍保留但 `version` 为空、`versions` 列出全部版本。
+- `GET /languages/workers`（需 `language.manage`）返回同一份交集汇总，供语言管理页展示。
+- `GET /system/status` 的 `workers` 字段同样包含该汇总。
+- 评测机可通过环境变量 / 配置文件 `JUDGE_EXTRA_LANGUAGES`（逗号分隔）声明后端自定义语言（版本留空）。
+
+---
+
+## 24. 两步验证 `/auth/2fa`（TOTP，RFC 6238）
+
+基于 Node 内置 `crypto` 自实现（HMAC-SHA1 / 6 位 / 30 秒步长 / 允许 ±1 个时间窗），零外部依赖。配置类接口仅允许登录会话（JWT），PAT 调用一律 403。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/auth/2fa/status` | 返回 `{ enabled, enabled_at, pending_secret, recovery_codes_remaining }` |
+| POST | `/auth/2fa/setup` | 生成 base32 密钥并置为「待确认」，返回 `{ secret, otpauth_url, issuer, account }`；已启用时返回 400 |
+| POST | `/auth/2fa/enable` | body `{ code }`，校验一次 TOTP 后启用；一次性返回 `recovery_codes`（10 个），库中只存 SHA-256 摘要 |
+| POST | `/auth/2fa/disable` | body `{ password? , code? }`，密码或当前动态验证码二选一确认；关闭后递增会话版本并删除全部 refresh_token 与 PAT，强制重新登录 |
+| POST | `/auth/2fa/verify` | 无需鉴权。body `{ challenge_token, code? , recovery_code? }`，用登录返回的挑战令牌换取正式会话（响应同登录成功），并设置 refresh_token Cookie |
+
+要点：
+- 登录二步校验：`POST /auth/login` 在密码正确且账号已启用 2FA 时返回 `two_factor_required: true` 与 5 分钟有效的 `challenge_token`；该令牌带 `stage=2fa` 标记，**不能**作为 access token 使用（鉴权中间件与 WebSocket 握手都会拒绝）。
+- 恢复码一次性使用：每次成功使用后从库中剔除，接口不回显剩余明文。
+- 与 PAT 的渐进协作：已启用的 2FA 只约束「登录」与「新建 PAT」——`POST /users/me/tokens` 需附加 `totp_code`（缺失 `ERR_TOTP_REQUIRED`，错误 `ERR_TOTP_INVALID`）。既有 PAT 不受影响，避免破坏已有自动化脚本；如需立即吊销全部 PAT，请使用管理员强制登出或修改密码。
+- 设置页「邮箱与密码」标签内提供 2FA 启用 / 恢复码展示 / 关闭的完整 UI。
+
+---
+
+## 25. 会话版本与强制登出联动（任务 23）
+
+`users.token_version` 是单调递增的会话版本，access token 的载荷包含 `ver` 声明。鉴权时版本不一致即视为已登出，比原有 `force_logout_at`（秒级时间戳）更彻底，避免同秒签发的令牌漏吊销。
+
+以下操作会递增 `token_version`，使**所有已签发 access token（包括已通过 2FA 的会话）立即失效**：
+
+| 触发 | 额外动作 |
+|---|---|
+| `POST /auth/logout` | 删除当前 refresh_token（其余会话需重新刷新） |
+| `POST /users/:id/force-logout`（管理员） | 删除该用户全部 refresh_token 与 PAT |
+| `POST /users/:id/ban` / 恶意代码自动封禁 | 同上，并置 `banned=1` |
+| 修改密码 / 重置密码 / 管理端重置密码 | 删除全部 refresh_token 与 PAT |
+| 关闭两步验证 | 删除全部 refresh_token 与 PAT，客户端需重新登录 |
+
+- 旧版本令牌（无 `ver` 声明）按 `ver=0` 处理，升级后存量会话保持兼容。
+- WebSocket 握手同样校验 `token_version`，强制登出后实时连接不再可用。
+
+---
+
+## 26. AI 上下文截断与脱敏（任务 13）
+
+所有把选手代码、评测详情、作答内容拼入 prompt 送往 LLM 的位置，统一经 `backend/utils/aiContext.js` 处理：
+
+- `truncateForAi(text, maxChars)`：超长内容保留头 65% + 尾部，插入「已截断 N 字符」标记，避免巨量输入污染上下文。
+- `redactSensitive(text)`：屏蔽 PEM 私钥、JWT、NoldOJ PAT、`Authorization: Bearer`、`password/token/api_key` 赋值、邮箱、中国大陆手机号、Windows/UNC/Unix 私有绝对路径与 IPv4。
+- `sanitizeAiContext(value, { maxChars, redact })`：统一入口，默认脱敏 + 截断；管理员可信的题面内容可传 `redact: false` 只截断。
+
+已接入：`POST /problems/:id/hint`（选手代码）、AI 批改试卷（学生作答）、比赛/试卷 AI 总结（选手代码与编译输出、作答预览）、AI 生成测试点（题面截断）。
+
+---
+
+## 27. AI 每日配额（任务 33）
+
+- `config/ai.txt` 支持 `AI_DAILY_QUOTA=<n>`（默认 50，`0` = 不限量）与单功能覆盖 `AI_QUOTA_HINT / AI_QUOTA_TESTDATA / AI_QUOTA_GRADING / AI_QUOTA_SUMMARY / AI_QUOTA_GENERATE`。
+- 统计粒度为「用户 × 功能 × UTC 自然日」，落在 `ai_usage` 表；被拒绝的请求不累加。
+- 接入点：AI 思路提示、AI 测试数据、AI 主观题批改（每份答案 1 次）、AI 赛后/考后总结、AI 出题。
+- 超限统一返回 HTTP 429：`{ code: 4, reason: "ERR_AI_QUOTA_EXCEEDED", feature, used, limit, remaining: 0 }`。
+
+查询本人当日用量：
+
+```
+GET /api/v1/users/me/ai-usage
+```
+
+响应：`{ day, features: [{ feature, label, used, limit, unlimited, remaining }] }`（`limit=0` 时 `unlimited=true`、`remaining=null`）。
+
+---
+
+## 28. 知识点图谱 `/knowledge-points`（任务 12）
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/knowledge-points` | 公开 | 知识点列表（含 `problem_count`） |
+| GET | `/knowledge-points/graph` | 公开 | `{ nodes:[{id,name,parent_id,count}], edges:[{source,target,weight}] }`，边为同题共现次数 |
+| POST | `/knowledge-points` | `problem.edit` | body `{ name, description?, parent_id? }`，重名 409 |
+| PUT | `/knowledge-points/:id` | `problem.edit` | 同上，`parent_id` 不可指向自身 |
+| DELETE | `/knowledge-points/:id` | `problem.edit` | 同时解除题目关联 |
+
+题目打标：
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/problems/:id/knowledge-points` | 可见性同题目详情 | 返回该题知识点 |
+| PUT | `/problems/:id/knowledge-points` | `problem.edit` | body `{ knowledge_point_ids: [1,2] }`，整体替换 |
+
+前端页面：`/pages/knowledge-graph.html`（ECharts 力导向图 + 教师增删）。
+
+---
+
+## 29. 学习路径 `/learning-paths`（任务 14）
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/learning-paths` | 公开（教师可见私有） | 路径列表（含 `problem_count`） |
+| GET | `/learning-paths/:id` | 公开 / 私有仅创建者或教师 | 详情 + 有序题目 + 登录用户的 `progress` |
+| POST | `/learning-paths` | `problem.edit` | body `{ title, description?, is_public? }` |
+| PUT | `/learning-paths/:id` | `problem.edit` | 同上（缺省字段保持不变） |
+| DELETE | `/learning-paths/:id` | `problem.edit` | 删除路径及其题目项 |
+| PUT | `/learning-paths/:id/items` | `problem.edit` | body `{ items: [{ problem_id, note? }] }`，按数组顺序整体替换 |
+
+详情中的进度口径：`solved` = 本人对该题存在 `accepted` 提交；`percent = round(solved/total*100)`。
+
+前端页面：`/pages/learning-paths.html`。
+
+---
+
+## 30. 成绩预警（任务 16）
+
+```
+GET /api/v1/exams/:id/warnings?threshold=60         # 分数阈值（缺省取 pass_score）
+GET /api/v1/exams/:id/warnings?threshold=60%        # 百分比阈值（按试卷总分折算）
+GET /api/v1/homeworks/:id/warnings?threshold=60
+```
+
+- 权限：试卷需 `exam.grade` 或 `exam.manage`；作业需 `homework.grade` 或 `homework.manage`。
+- 口径：仅 `role='user'` 的学生；试卷每人取最佳一次交卷，作业每题取最高分求和。
+- 响应：`{ exam|homework, threshold:{type,value,score_threshold}, total, warning_count, warnings:[{user_id,username,nickname,total_score,max_score,delta,weak_questions:[{question_id,title,score,max_score}]}] }`。
+- `weak_questions` 为得分率 < 60% 的题目（最多 5 道，按得分率升序）。
+- 问卷试卷返回 400（问卷无成绩）。
+
+前端入口：`/pages/stats.html?type=exam&id=X` 的「成绩预警」卡片。
+
+---
+
+## 31. AI 出题（任务 15）
+
+```
+POST /api/v1/problems/ai-generate      # 需 problem.create
+body: { topic, difficulty=3, problem_type="traditional", count=1, create=false }
+```
+
+- 生效配置：`resolveAiFeatureConfig('generate')`，对应 `config/ai.txt` 的 `GENERATE_ENABLED / GENERATE_URL / GENERATE_MODEL / GENERATE_KEY`（URL/模型/密钥缺省回退 `SECURITY_*`）。
+- 未启用返回 503；超过每日配额返回 429；限流 10 次/分钟。
+- 预览（`create=false`）：`{ created:false, drafts:[{title,description,input_desc,output_desc,hint,samples:[{input,output,note}],tags}] }`。
+- 落库（`create=true`）：`{ created:true, problem_ids:[...], drafts }`，题目以 `is_hidden=1`、`provider='AI 生成'` 写入并保存样例，需教师后续补测试点再公开。
+
+---
+
+## 32. 查重 token 归一化（任务 32）
+
+- `POST /problems/:id/plagiarism-check` 与 `POST /contests/:id/plagiarism-check` 的 body 新增 `{ normalize: true }`。
+- `normalize=true` 时：标识符按首次出现顺序映射为 `id0/id1/...`（保留语言关键字），数字字面量统一为 `num`，用于发现"只改变量名"的抄袭；默认行为保持原样。
+- 任务记录字段 `plagiarism_tasks.normalize`（0/1），`GET /plagiarism/:task_id` 会返回该字段。
+
+---
+
+## 33. 比赛回放（任务 8）
+
+```
+GET /api/v1/contests/:id/replay
+```
+
+- 比赛结束后所有人可看；比赛进行中仅 staff（`contest.view_hidden`）可看已发生事件。
+- 返回：`{ contest:{id,title,start_time,end_time,scoring_mode,penalty_minutes,team_mode}, ended, total_events, problems:[{problem_id,alias,title}], events:[{submission_id,at,elapsed_seconds,user_id,username,nickname,problem_id,alias,title,status,score,time_used,accepted}] }`。
+- 事件仅含比赛时间窗内、非考试/虚拟比赛的已评测提交，按 `created_at, id` 升序。
+
+前端页面：`/pages/contest-replay.html?id=X`（进度条 + 播放/暂停，前端按 ACM 罚时或 OI 总分实时重算榜单）。
+
+---
+
+## 34. 参赛证书（任务 21）
+
+```
+GET /api/v1/contests/:id/certificate/:uid
+```
+
+- `uid` 可为 `me`（需登录）或数字用户 ID；仅本人或 staff 可查。
+- 比赛未结束返回 400；未参赛（榜单中无记录）返回 404；组队赛返回队伍名次并附 `team_name`。
+- 返回：`{ contest, user:{id,username,nickname}, rank, solved, score, penalty, is_team, team_name, total_participants, issued_at }`。
+
+前端页面：`/pages/certificate.html?contest_id=X&user_id=me`（A4 横向打印样式，浏览器「打印 / 另存为 PDF」）。
+
+---
+
+## 35. 文章勘误闭环（任务 18）
+
+读者可对文章提交勘误，文章作者或具备 `article.manage_all` 权限者可采纳/驳回；处理结果经通知中心回传提交者。
+
+```
+POST /api/v1/articles/:id/errata              # 提交勘误（登录，1-1000 字，10 次/分钟）
+GET  /api/v1/articles/:id/errata              # 勘误列表（游客仅见已采纳；作者/管理员见全部）
+GET  /api/v1/articles/errata/mine             # 我提交的勘误（登录）
+GET  /api/v1/articles/errata/queue?status=    # 全站勘误队列（需 article.manage_all，status=pending/accepted/rejected）
+POST /api/v1/articles/errata/:eid/accept      # 采纳（文章作者或 article.manage_all）
+POST /api/v1/articles/errata/:eid/reject      # 驳回（同上）
+```
+
+- 同一用户对同一文章仅允许一条 `pending` 勘误，重复提交返回 `ERR_DUPLICATE`。
+- 采纳/驳回可带 `{ note }` 处理备注（≤500 字），并给提交者发站内通知。
+- 命中敏感词返回 `400 { reason: "ERR_SENSITIVE_CONTENT" }`。
+
+前端页面：`/pages/article.html?id=X`（勘误区支持提交、作者/管理员采纳驳回）。
+
+---
+
+## 36. 内容举报与审核（任务 19）
+
+支持举报文章、文章评论、讨论、讨论回复；具备 `article.manage_all`、`discussion.manage_all` 或 `discussion.moderate` 任一权限者处理举报。
+
+```
+POST /api/v1/reports                          # 提交举报（登录，10 次/分钟）
+GET  /api/v1/reports?status=pending&page=1    # 审核队列（内容管理者）
+POST /api/v1/reports/:id/resolve              # 确认违规（可带 { note }）
+POST /api/v1/reports/:id/reject               # 驳回举报（可带 { note }）
+```
+
+- 请求体：`{ target_type: "article|comment|discussion|reply", target_id, reason(1-200), detail? }`。
+- 不允许举报自己发布的内容；同一用户对同一目标仅一条 `pending` 举报。
+- 队列返回项附带 `target: { title, excerpt }` 与 `link`，目标已删除时 `target` 为 `null`。
+- 处理结果给举报人发站内通知。
+
+**敏感词过滤**：文章标题/正文、文章评论、讨论标题/正文与回复在发布/编辑时统一走 `services/sensitive.js` 校验，命中即 `400 ERR_SENSITIVE_CONTENT`（不回显具体词）。
+词库默认内置最小集，可在 `backend/config/sensitive.txt` 中每行一个词覆盖（`#` 开头为注释），匹配前会小写化并剔除空白与常见分隔符。
+
+前端页面：文章/讨论页「举报」按钮 + `/pages/moderation.html` 审核中心。
+
+---
+
+## 37. 关注与关注动态 `/feed`（任务 20）
+
+```
+POST /api/v1/feed/follow/:userId              # 关注/取关开关（登录）
+GET  /api/v1/feed/status?user_id=             # 关注状态与粉丝数（可选登录）
+GET  /api/v1/feed/following?user_id=&page=1   # 关注列表（user_id 缺省为本人）
+GET  /api/v1/feed/followers?user_id=&page=1   # 粉丝列表
+GET  /api/v1/feed?page=1&limit=20             # 关注动态（登录）
+```
+
+- 不能关注自己；目标用户不存在返回 404。
+- 动态流聚合被关注用户的已发布文章与讨论（隐藏文章排除），按时间倒序，返回项含 `type`、`title`、`excerpt`、作者与 `link`。
+
+前端页面：`/pages/feed.html`（动态流 + 关注列表）；用户资料页「+ 关注 / 已关注」按钮。
+
+---
+
 ## 自定义计分脚本
 
 计分脚本用于自定义测试点组或整题的评分逻辑。
@@ -1788,11 +2251,17 @@ fi
 | 提交详情 | `/pages/submission.html?id=X` | 评测详情、错误说明、重测、每点内存 |
 | 在线编程 | `/pages/ide.html` | IDE（需登录，三阶段状态，内存检测） |
 | 比赛 | `/pages/contests.html` | 比赛列表 |
-| 比赛详情 | `/pages/contest.html?id=X` | 题目列表、排行榜 |
+| 比赛详情 | `/pages/contest.html?id=X` | 题目列表、排行榜、赛后回放/证书入口 |
+| 比赛回放 | `/pages/contest-replay.html?id=X` | 按时间轴重放提交并实时重算榜单 |
+| 参赛证书 | `/pages/certificate.html?contest_id=X&user_id=me` | A4 横向打印/另存 PDF |
+| 知识点图谱 | `/pages/knowledge-graph.html` | 共现图谱与知识点管理 |
+| 学习路径 | `/pages/learning-paths.html` | 有序刷题路径与完成进度 |
 | 数据统计 | `/pages/stats.html?type=exam&id=X` | 试卷/比赛聚合统计（教师始终可见，学生需开关打开；问卷显示参与人数与逐题作答分布） |
 | 文章 | `/pages/articles.html` | 文章列表 |
-| 文章详情 | `/pages/article.html?id=X` | Markdown 文章 |
+| 文章详情 | `/pages/article.html?id=X` | Markdown 文章（含勘误提交/采纳与举报入口） |
 | 文章编辑 | `/pages/article-edit.html` | 发布/编辑文章 |
+| 关注动态 | `/pages/feed.html` | 被关注用户的文章与讨论聚合流、关注列表管理 |
+| 内容审核 | `/pages/moderation.html` | 举报队列与勘误队列（需内容管理权限） |
 | 个人资料 | `/pages/profile.html?id=X` | 签名、简介、偏好语言、隐私开关编辑、成就/看板/收藏入口 |
 | Rating 排行 | `/pages/rating.html` | Rating 排行榜 |
 | 私信 | `/pages/messages.html?user=用户名` | 会话列表、历史消息、实时收发（导航信封角标） |

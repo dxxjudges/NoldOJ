@@ -41,11 +41,47 @@ function stripComments(code, language) {
 
 // 提取 token 序列：标识符 / 数字 / 单字符运算符
 // 变量名保留（不归一化），符合需求"变量名保留"
-function tokenize(code, language) {
+// 第 32 项：options.normalize=true 时忽略标识符命名与数字字面量差异（见 normalizeTokens）
+function tokenize(code, language, options = {}) {
   const cleaned = stripComments(code, language);
   // 匹配：标识符（含下划线）、数字（含小数）、单个非空白非字母数字字符
   const matches = cleaned.match(/[A-Za-z_]\w*|\d+(?:\.\d+)?|[^\sA-Za-z0-9_]/g);
-  return matches || [];
+  const tokens = matches || [];
+  return options.normalize ? normalizeTokens(tokens) : tokens;
+}
+
+// 语言关键字：归一化时必须保留，否则 for/while/if 结构差异会被抹平导致误报
+const NORMALIZE_KEYWORDS = new Set([
+  // C / C++ / Java / JS 常用
+  'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return',
+  'int', 'long', 'short', 'char', 'float', 'double', 'void', 'bool', 'unsigned', 'signed', 'const',
+  'static', 'struct', 'class', 'public', 'private', 'protected', 'new', 'delete', 'using', 'namespace',
+  'include', 'define', 'typedef', 'template', 'typename', 'vector', 'string', 'map', 'set', 'pair',
+  'true', 'false', 'nullptr', 'NULL', 'sizeof', 'goto', 'try', 'catch', 'throw', 'this', 'virtual',
+  'override', 'auto', 'inline', 'extern', 'enum', 'union', 'operator', 'static_cast', 'const_cast',
+  // Python
+  'def', 'elif', 'and', 'or', 'not', 'in', 'is', 'None', 'True', 'False', 'import', 'from', 'as',
+  'with', 'lambda', 'yield', 'pass', 'range', 'len', 'print', 'input', 'self', 'global', 'nonlocal',
+  'assert', 'raise', 'except', 'finally', 'del', 'async', 'await'
+]);
+
+// 归一化 token：标识符按首次出现顺序映射为 id0/id1...，数字统一为 num，其余保留。
+// 用于「忽略变量名差异」的抄袭检测（同一份代码改改变量名后相似度应显著提高）。
+function normalizeTokens(tokens) {
+  const idMap = new Map();
+  let nextId = 0;
+  return tokens.map((t) => {
+    if (/^\d+(?:\.\d+)?$/.test(t)) return 'num';
+    if (/^[A-Za-z_]\w*$/.test(t)) {
+      if (NORMALIZE_KEYWORDS.has(t)) return t;
+      if (!idMap.has(t)) {
+        idMap.set(t, `id${nextId}`);
+        nextId++;
+      }
+      return idMap.get(t);
+    }
+    return t;
+  });
 }
 
 // Jaccard 相似度：|A∩B| / |A∪B|（基于 token 集合）
@@ -99,13 +135,15 @@ async function runTask(taskId, problemId) {
   db.prepare("UPDATE plagiarism_tasks SET status = 'running' WHERE id = ?").run(taskId);
 
   try {
+    const taskRow = db.prepare('SELECT normalize FROM plagiarism_tasks WHERE id = ?').get(taskId);
+    const normalize = !!(taskRow && Number(taskRow.normalize) === 1);
     const subs = getLatestSubmissionsPerUser(problemId);
     // R9-3: 用户数上限——超过则截断（仍能覆盖主要群体，防 2000²=400 万对阻塞）
     const capped = subs.slice(0, MAX_USERS);
-    // 预处理：tokenize 并跳过短代码
+    // 预处理：tokenize 并跳过短代码（第 32 项：按任务开关决定是否归一化）
     const valid = [];
     for (const s of capped) {
-      const tokens = tokenize(s.source_code, s.language);
+      const tokens = tokenize(s.source_code, s.language, { normalize });
       if (tokens.length < MIN_TOKEN_COUNT) continue;
       valid.push({ ...s, tokens });
     }
@@ -153,7 +191,9 @@ async function runTask(taskId, problemId) {
 const activeTasks = new Map(); // problemId -> taskId
 
 // 创建并异步启动查重任务
-function createTask(problemId, createdByUserId) {
+// 第 32 项：options.normalize=true 时忽略变量名/数字字面量差异（token 归一化）
+function createTask(problemId, createdByUserId, options = {}) {
+  const normalize = options && (options.normalize === true || options.normalize === 1 || options.normalize === 'true');
   if (activeTasks.has(problemId)) {
     const existing = activeTasks.get(problemId);
     const st = db.prepare("SELECT status FROM plagiarism_tasks WHERE id = ?").get(existing);
@@ -163,9 +203,9 @@ function createTask(problemId, createdByUserId) {
     activeTasks.delete(problemId);
   }
   const result = db.prepare(`
-    INSERT INTO plagiarism_tasks (problem_id, status, total_pairs, checked_pairs, created_by)
-    VALUES (?, 'pending', 0, 0, ?)
-  `).run(problemId, createdByUserId);
+    INSERT INTO plagiarism_tasks (problem_id, status, total_pairs, checked_pairs, created_by, normalize)
+    VALUES (?, 'pending', 0, 0, ?, ?)
+  `).run(problemId, createdByUserId, normalize ? 1 : 0);
   const taskId = Number(result.lastInsertRowid);
   activeTasks.set(problemId, taskId);
   // 异步触发（不阻塞请求响应）
@@ -228,6 +268,7 @@ function getPairDetail(pairId) {
 
 module.exports = {
   tokenize,
+  normalizeTokens,
   jaccardSimilarity,
   levelOf,
   createTask,

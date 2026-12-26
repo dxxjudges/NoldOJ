@@ -52,6 +52,7 @@ function resetPassword(userId, hash) {
     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(userId);
     db.prepare("UPDATE users SET force_logout_at = datetime('now') WHERE id = ?").run(userId);
+    db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(userId);
     db.exec('COMMIT');
   } catch (err) {
     try { db.exec('ROLLBACK'); } catch { /* 回滚失败不掩盖原始错误（外层已 rethrow） */ }
@@ -66,6 +67,7 @@ function changePassword(userId, hash) {
     db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, userId);
     // D-L2: 修改密码同时吊销旧 access token（否则最长 15 分钟仍有效）
     db.prepare("UPDATE users SET force_logout_at = datetime('now') WHERE id = ?").run(userId);
+    db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(userId);
     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(userId);
     db.exec('COMMIT');
@@ -75,13 +77,22 @@ function changePassword(userId, hash) {
   }
 }
 
-// 用户行与首个 refresh token 同生共死：插入中途失败不得留下无会话的半注册账号
-function registerUser(username, hash, safeNickname, email, emailVerified) {
+// 用户行与首个 refresh token 同生共死：插入中途失败不得留下无会话的半注册账号。
+// inviteCode 非空时在同一事务内原子消费一次；被并发抢完则整笔回滚（不建号）。
+function registerUser(username, hash, safeNickname, email, emailVerified, inviteCode) {
   let newId;
   let accessToken;
   let refreshToken;
   try {
     db.exec('BEGIN');
+    if (inviteCode) {
+      const consumed = require('./inviteCodes').consume(inviteCode);
+      if (consumed.changes === 0) {
+        const err = new Error('Invite code unavailable');
+        err.code = 'ERR_INVITE_INVALID';
+        throw err;
+      }
+    }
     newId = db.findNextId('users');
     db.prepare('INSERT INTO users (id, username, password_hash, nickname, role, email, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)').run(newId, username, hash, safeNickname, 'user', email || '', emailVerified);
     accessToken = generateAccessToken(newId);
@@ -116,9 +127,47 @@ function rotateRefreshToken(userId, tokenId) {
   }
 }
 
+// ── 两步验证（TOTP）──
+function getTwoFactorInfo(userId) {
+  return db.prepare('SELECT id, username, totp_secret, totp_enabled, totp_recovery_codes, totp_enabled_at FROM users WHERE id = ?').get(userId);
+}
+
+// 写入待确认密钥：保持 disabled，直到用户用验证码完成启用
+function setPendingTotpSecret(userId, secret) {
+  db.prepare(`UPDATE users SET totp_secret = ?, totp_enabled = 0, totp_recovery_codes = '', totp_enabled_at = '',
+    updated_at = datetime('now') WHERE id = ?`).run(secret, userId);
+}
+
+function enableTotp(userId, recoveryCodesJson) {
+  db.prepare(`UPDATE users SET totp_enabled = 1, totp_recovery_codes = ?, totp_enabled_at = datetime('now'),
+    updated_at = datetime('now') WHERE id = ?`).run(recoveryCodesJson, userId);
+}
+
+function disableTotp(userId) {
+  db.prepare(`UPDATE users SET totp_secret = '', totp_enabled = 0, totp_recovery_codes = '', totp_enabled_at = '',
+    updated_at = datetime('now') WHERE id = ?`).run(userId);
+}
+
+function updateRecoveryCodes(userId, recoveryCodesJson) {
+  db.prepare('UPDATE users SET totp_recovery_codes = ? WHERE id = ?').run(recoveryCodesJson, userId);
+}
+
+function bumpTokenVersion(userId) {
+  db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(userId);
+}
+
+// 吊销该用户全部会话：refresh token + PAT 删除，并递增会话版本使已签发 access token 失效
+function revokeAllSessions(userId) {
+  bumpTokenVersion(userId);
+  db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(userId);
+}
+
 module.exports = {
   getUserAuth, getUserForLogin, getUserById, getUserRefreshInfo,
   findUserByEmail, findUserByUsername,
   listActiveRefreshTokens, listRefreshTokenHashes, deleteRefreshToken, deleteRefreshTokensByUser,
-  resetPassword, changePassword, registerUser, rotateRefreshToken
+  resetPassword, changePassword, registerUser, rotateRefreshToken,
+  getTwoFactorInfo, setPendingTotpSecret, enableTotp, disableTotp, updateRecoveryCodes,
+  bumpTokenVersion, revokeAllSessions
 };

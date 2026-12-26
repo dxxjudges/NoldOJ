@@ -6,8 +6,7 @@
   <title>讨论 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/purify.min.js"></script>
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script defer src="/js/katex/katex.min.js"></script>
@@ -50,6 +49,7 @@
               ${r.role==='admin'||r.role==='su'?'<span class="px-1.5 py-0.5 text-xs rounded bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">管理员</span>':r.role==='teacher'?'<span class="px-1.5 py-0.5 text-xs rounded bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">教师</span>':''}
               <span class="text-xs text-gray-400">${new Date(r.created_at).toLocaleString()}</span>
               ${(user && (user.id === r.author_id || isAdmin)) ? `<button onclick="deleteReply(${r.id})" class="ml-auto text-xs text-red-500 hover:underline">删除</button>` : ''}
+              ${(user && user.id !== r.author_id) ? `<button onclick="reportContent('reply', ${r.id}, '回复')" class="${(user.id === r.author_id || isAdmin) ? '' : 'ml-auto'} text-xs text-gray-500 hover:underline">举报</button>` : ''}
             </div>
             <div class="prose dark:prose-invert max-w-none text-sm">${safeMarkdown(r.content)}</div>
             <div class="mt-2">
@@ -69,6 +69,7 @@
                       <a href="profile.html?id=${c.user_id}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(c.nickname || c.username)}</a>
                       <span class="text-xs text-gray-400">${new Date(c.created_at).toLocaleString()}</span>
                       ${(user && (user.id === c.author_id || isAdmin)) ? `<button onclick="deleteReply(${c.id})" class="ml-auto text-xs text-red-500 hover:underline">删除</button>` : ''}
+                      ${(user && user.id !== c.author_id) ? `<button onclick="reportContent('reply', ${c.id}, '回复')" class="${(user.id === c.author_id || isAdmin) ? '' : 'ml-auto'} text-xs text-gray-500 hover:underline">举报</button>` : ''}
                     </div>
                     <div class="text-sm text-gray-700 dark:text-gray-200 dark:text-gray-300">${safeMarkdown(c.content)}</div>
                   </div>
@@ -92,6 +93,7 @@
               </div>
               <div class="flex flex-col gap-1 items-end ml-4">
                 ${d.problem_id ? `<a href="/pages/problem.html?id=${d.problem_id}" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">查看题目 →</a>` : ''}
+                ${(user && user.id !== d.author_id) ? `<button onclick="reportContent('discussion', ${d.id}, '讨论')" class="text-xs text-gray-500 hover:underline">举报</button>` : ''}
                 ${canManage ? `<a href="/pages/discussion-edit.html?id=${d.id}" class="text-xs text-gray-500 hover:underline">编辑</a>
                 <button onclick="deleteDiscussion()" class="text-xs text-red-500 hover:underline">删除</button>` : ''}
                 ${canModerate ? `

@@ -335,6 +335,17 @@ npm run lint        :: ESLint 静态检查
 npm run test:server :: 黑盒安全/登录测试（需服务已启动，见下）
 ```
 
+### 前端样式（Tailwind CSS）
+
+页面通过预编译的 `frontend/css/tailwind.css` 静态引入样式，**不再使用运行时 Play CDN**（避免 `cdn.tailwindcss.com should not be used in production` 警告与运行时 JIT 开销）：
+
+```batch
+cd backend
+npm run build:css   :: 扫描 frontend/pages 与内置 Mod 前端，重新生成 frontend/css/tailwind.css
+```
+
+新增或修改 Tailwind 类后需重新执行一次；扫描范围与 `darkMode: 'class'` 见 `backend/tailwind.config.js`，源样式入口为 `frontend/css/tailwind.src.css`（其中的 `@layer components` 收拢了各页原有 `@apply` 组件类）。
+
 - `npm test` 覆盖计分脚本解释器、输出比较、限流、查重、考试/比赛、问卷、Excel 导入、沙箱真实编译、初始管理员口令策略、私人令牌、细化权限管理、内置 Mod 系统与模组商店等共 31 个测试文件、378 项用例。
 - 需要数据库的测试自动使用 `%TEMP%\NoldOJ-test\` 下的独立库，**不读写生产库** `backend/data/NoldOJ.db`，测试中断也不会留下脏数据。
 - `sandbox.test.js` 会真实调用 g++ 编译 C++，未安装 MinGW 的环境自动跳过这 3 个用例。

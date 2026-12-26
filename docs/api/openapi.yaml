@@ -63,6 +63,13 @@ components:
           enum: [user, teacher, admin, su]
         rating:
           type: integer
+          description: Glicko-2 评分（默认 1500）
+        rating_deviation:
+          type: number
+          description: Glicko-2 评分偏差 RD（默认 350，越小越稳定）
+        rating_volatility:
+          type: number
+          description: Glicko-2 波动率（默认 0.06）
         signature:
           type: string
         bio:
@@ -767,6 +774,9 @@ paths:
                 properties:
                   enabled:
                     type: boolean
+                  invite_required:
+                    type: boolean
+                    description: 自行注册是否必须携带有效邀请码
 
   /auth/send-code:
     post:
@@ -880,6 +890,9 @@ paths:
                   type: string
                 email_code:
                   type: string
+                invite_code:
+                  type: string
+                  description: 邀请码（开启 INVITE_REQUIRED 时必填）
                 captcha_id:
                   type: string
                   description: 验证码会话 ID
@@ -971,6 +984,165 @@ paths:
       responses:
         '200':
           description: 修改成功
+
+  /auth/2fa/status:
+    get:
+      tags: [认证]
+      summary: 查询两步验证状态
+      description: '仅限登录会话（JWT），PAT 调用返回 403。响应带 `Cache-Control: no-store`。'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  enabled_at:
+                    type: string
+                    nullable: true
+                  pending_secret:
+                    type: boolean
+                    description: 已生成密钥但尚未用验证码确认启用
+                  recovery_codes_remaining:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/2fa/setup:
+    post:
+      tags: [认证]
+      summary: 生成两步验证密钥
+      description: 仅限登录会话（JWT）。生成 base32 密钥并写入待确认状态，返回 `otpauth://` 链接；需再用 `/auth/2fa/enable` 提交验证码才会启用。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 密钥与 otpauth 链接
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret:
+                    type: string
+                  otpauth_url:
+                    type: string
+                  issuer:
+                    type: string
+                  account:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/2fa/enable:
+    post:
+      tags: [认证]
+      summary: 启用两步验证
+      description: 仅限登录会话（JWT）。校验一次 TOTP 后启用，并一次性返回 10 个恢复码（仅存 SHA-256 摘要）。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: 认证器 App 中的 6 位动态验证码
+      responses:
+        '200':
+          description: 已启用
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  recovery_codes:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/2fa/disable:
+    post:
+      tags: [认证]
+      summary: 关闭两步验证
+      description: 仅限登录会话（JWT）。需提供登录密码或当前动态验证码二次确认；关闭后递增会话版本并删除全部 refresh_token 与 PAT，所有会话被强制注销。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '200':
+          description: 已关闭
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/2fa/verify:
+    post:
+      tags: [认证]
+      summary: 两步验证登录第二步
+      description: 无需鉴权。用登录返回的短期 `challenge_token` 加 TOTP 验证码或一次性恢复码换取正式会话。挑战令牌不能当作 access token 使用。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token:
+                  type: string
+                code:
+                  type: string
+                  description: 6 位动态验证码
+                recovery_code:
+                  type: string
+                  description: 一次性恢复码（与 code 二选一，优先恢复码）
+      responses:
+        '200':
+          description: 登录成功（同 /auth/login 成功响应），并设置 refresh_token Cookie
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /auth/forgot-password:
     post:
@@ -2487,6 +2659,9 @@ paths:
                     type: string
                     enum: [read, submit, write, account]
                   description: 权限范围，至少一个合法值，出现未知值返回 400
+                totp_code:
+                  type: string
+                  description: 账号已启用两步验证时必填：当前 6 位动态验证码；缺失返回 ERR_TOTP_REQUIRED，错误返回 ERR_TOTP_INVALID
       responses:
         '201':
           description: 创建成功（含一次性明文令牌）
@@ -2758,6 +2933,7 @@ paths:
     put:
       tags: [用户]
       summary: 修改 Rating
+      description: 需 user.manage_rating 权限。手动覆盖 Rating 时，Glicko-2 的 RD/波动率一并重置为新用户水平（350 / 0.06）。
       security:
         - bearerAuth: []
       parameters:
@@ -2779,6 +2955,8 @@ paths:
       responses:
         '200':
           description: 修改成功
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: 用户不存在 }
 
   /users/{id}/hide-rating:
     put:
@@ -2956,6 +3134,113 @@ paths:
           description: 切换成功，返回新状态
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  # ===== CLASSES =====
+  /classes:
+    get:
+      tags: [班级]
+      summary: 班级列表（需 group.manage）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ total, classes }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [班级]
+      summary: 创建班级（自动生成专属用户组）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '201': { description: 创建成功（含 group_id） }
+        '409': { description: 同名班级已存在 }
+
+  /classes/{id}:
+    get:
+      tags: [班级]
+      summary: 班级详情与成员
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ class, members }'
+        '404': { description: 班级不存在 }
+    put:
+      tags: [班级]
+      summary: 更新班级名称/说明
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 更新后的班级 }
+        '404': { description: 班级不存在 }
+        '409': { description: 同名班级已存在 }
+    delete:
+      tags: [班级]
+      summary: 删除班级（连带清理专属用户组与成员关系）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 已删除 }
+        '404': { description: 班级不存在 }
+
+  /classes/{id}/members:
+    post:
+      tags: [班级]
+      summary: 添加班级成员（user_id 或 username）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ class, members }' }
+        '404': { description: 班级或用户不存在 }
+
+  /classes/{id}/members/{uid}:
+    delete:
+      tags: [班级]
+      summary: 移除班级成员
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ class, members }' }
+        '404': { description: 班级不存在 }
 
   # ===== GROUPS =====
   /groups:
@@ -3715,9 +4000,50 @@ paths:
                 stats_public:
                   type: integer
                   description: 1=学生可查看统计（教师始终可看），默认 0
+                template:
+                  type: string
+                  description: 赛制模板 id（icpc/cf/oi/ioi/weekly），补齐未显式传入的赛制字段
       responses:
         '201':
           description: 创建成功
+
+  /contests/templates:
+    get:
+      tags: [比赛]
+      summary: 多赛制模板清单
+      description: 返回 icpc/cf/oi/ioi/weekly 等预设赛制字段，供创建或套用。
+      responses:
+        '200':
+          description: '{ templates }'
+
+  /contests/{id}/apply-template:
+    post:
+      tags: [比赛]
+      summary: 套用赛制模板到已有比赛
+      description: 需 contest.manage；一次性覆盖 scoring_mode/penalty_minutes/release_mode/release_interval_minutes。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template:
+                  type: string
+      responses:
+        '200':
+          description: 更新后的比赛
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: 比赛不存在 }
 
   /contests/{id}:
     get:
@@ -7265,7 +7591,7 @@ paths:
     post:
       tags: [远端评测机]
       summary: 评测机心跳上报与任务续租
-      description: "仅在 REMOTE_JUDGE_ENABLED=true 时启用，需携带 Authorization: Bearer <JUDGE_WORKER_TOKEN>。"
+      description: "仅在 REMOTE_JUDGE_ENABLED=true 时启用，需携带 Authorization: Bearer <JUDGE_WORKER_TOKEN>。可选 languages 字段上报本机可用语言与版本：[{ name, version }]。"
       security:
         - bearerAuth: []
       responses:
@@ -7297,12 +7623,13 @@ paths:
   /judge-worker/workers:
     get:
       tags: [远端评测机]
-      summary: 查询在线远端评测机列表
+      summary: 查询在线远端评测机列表与语言交集
+      description: 返回 workers 列表（含各机上报的 languages）与 languages_summary（common 为在线评测机支持语言的交集）。
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: 返回在线评测机与活跃租约数量
+          description: 返回在线评测机、活跃租约数量与 languages_summary
 
   /judge-worker/problems/{problemId}/testdata/{filename}:
     get:
@@ -7376,3 +7703,1028 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /articles/{id}/comments:
+    get:
+      tags: [文章]
+      summary: 文章评论列表
+      description: 与文章同口径的可见性校验（隐藏/未发布文章仅作者与有 article.view_hidden 权限者可见）。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 100 }
+      responses:
+        '200':
+          description: 评论列表（total / page / limit / comments）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [文章]
+      summary: 发表评论或回复
+      description: 内容 1-2000 字；回复只保留一层，回复的回复归并到同一顶层评论。每 IP 每分钟 20 条。
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, maxLength: 2000 }
+                parent_id: { type: integer, description: 被回复的评论 ID }
+      responses:
+        '201':
+          description: 评论已创建（id / parent_id / content）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /articles/comments/{cid}:
+    delete:
+      tags: [文章]
+      summary: 删除评论
+      description: 仅评论作者本人或持有 article.manage_all 权限者可删除。
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: cid
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 已删除
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /articles/{id}/like:
+    post:
+      tags: [文章]
+      summary: 点赞 / 取消点赞（开关语义）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 当前状态（liked / likes）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /search:
+    get:
+      tags: [全文检索]
+      summary: 全站检索题目 / 文章 / 公开 AC 代码
+      description: |
+        基于 SQLite FTS5（trigram）零外部依赖实现；2 字以内查询自动回退 LIKE。
+        结果严格按可见性过滤：题目受 visibility 组可见性约束；文章仅已发布且未隐藏；
+        代码要求 status=accepted、非考试提交、作者开启 public_code 或调用者持有 submission.view_all，
+        且所属题目可见。游客可检索题目/文章，代码结果一律为空。
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+        - in: query
+          name: type
+          schema: { type: string, enum: [all, problem, article, code], default: all }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 50 }
+      responses:
+        '200':
+          description: 结果分组（problems / articles / codes）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /invite-codes:
+    get:
+      tags: [注册邀请码]
+      summary: 邀请码列表
+      description: 需 user.create 权限（仅超管）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 200 }
+        - in: query
+          name: keyword
+          schema: { type: string }
+      responses:
+        '200':
+          description: 邀请码列表（total / page / limit / codes）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [注册邀请码]
+      summary: 批量生成邀请码
+      description: 需 user.create 权限；单次最多 50 个，max_uses=0 表示不限次数。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                count: { type: integer, minimum: 1, maximum: 50, default: 1 }
+                max_uses: { type: integer, minimum: 0, maximum: 10000, default: 1 }
+                expires_at: { type: string, description: "ISO 时间或 YYYY-MM-DD（按当天结束）" }
+                note: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: 生成的邀请码（codes）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /invite-codes/settings:
+    get:
+      tags: [注册邀请码]
+      summary: 查询注册是否需邀请码
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: invite_required / register_enabled
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [注册邀请码]
+      summary: 开启 / 关闭注册邀请码
+      description: 需 system.settings 权限；与 REGISTER_ENABLED 写入同一配置且互不覆盖。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite_required]
+              properties:
+                invite_required: { type: boolean }
+      responses:
+        '200':
+          description: invite_required
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /invite-codes/{id}:
+    put:
+      tags: [注册邀请码]
+      summary: 停用 / 启用邀请码
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [disabled]
+              properties:
+                disabled: { type: boolean }
+      responses:
+        '200':
+          description: 更新后的邀请码
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [注册邀请码]
+      summary: 删除邀请码（已注册用户不受影响）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: 已删除
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /backup:
+    get:
+      tags: [自动备份]
+      summary: 备份设置与备份列表
+      description: 需 system.settings 权限。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: settings / backups
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /backup/settings:
+    put:
+      tags: [自动备份]
+      summary: 修改自动备份策略
+      description: 间隔 1-720 小时，保留 1-100 份，写入 config/backup.txt。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                interval_hours: { type: integer, minimum: 1, maximum: 720 }
+                keep: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: 更新后的设置
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /backup/run:
+    post:
+      tags: [自动备份]
+      summary: 立即执行一次备份
+      description: VACUUM INTO 生成数据库一致快照，并将上传目录打包为 ZIP，随后按保留份数清理旧备份。
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: 备份结果（stamp / database / uploads / pruned）
+        '409':
+          description: 已有备份任务在执行（ERR_BACKUP_BUSY）
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /backup/{stamp}:
+    delete:
+      tags: [自动备份]
+      summary: 删除指定备份
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: stamp
+          required: true
+          schema: { type: string, pattern: '^[0-9]{8}-[0-9]{6}$' }
+      responses:
+        '200':
+          description: 已删除（removed 文件名列表）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /languages/detect:
+    post:
+      tags: [语言管理]
+      summary: 本机工具链检测（5 种内置语言编译并运行 hello world）
+      description: 默认 dry-run 只返回影响范围；apply=true 时落库。auto=1 行刷新命令与版本，auto=0 只补版本；未检出且无历史提交引用的自动语言删除，有引用仅停用。
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apply: { type: boolean, default: false }
+      responses:
+        '200':
+          description: '{ applied, plan, results }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { description: 检测过于频繁（每分钟最多 3 次） }
+
+  /languages/workers:
+    get:
+      tags: [语言管理]
+      summary: 远端评测机语言矩阵交集
+      description: 需 language.manage。返回 { online, reporting, common, workers }；common 为全部在线且已上报语言的评测机支持语言的交集，版本一致才回填 version。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ online, reporting, common, workers }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /rejudge/preview:
+    post:
+      tags: [批量重判]
+      summary: 预览重判影响范围（不落库）
+      description: scope=problem|contest|user；判定中的提交不纳入；单批次上限 2000 条。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ count, over_limit, max_batch_size, sample }'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /rejudge/batches:
+    get:
+      tags: [批量重判]
+      summary: 批次列表（分页）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ total, batches }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [批量重判]
+      summary: 创建重判批次（只改判定与得分，Rating 需人工确认后回填）
+      description: 固化创建时榜单快照；每秒最多投递 1 条；rejudge_items 上 UNIQUE(batch_id, submission_id) 保证幂等。批次结束后生成 Rating 变化量计划（rating_plan），不自动写入。
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: '{ batch_id, total, snapshot }'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /rejudge/batches/{id}:
+    get:
+      tags: [批量重判]
+      summary: 批次详情与新旧判定对照
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ batch, total, items }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: 批次不存在 }
+
+  /rejudge/batches/{id}/diff:
+    get:
+      tags: [批量重判]
+      summary: 榜单变化量（创建时快照 vs 当前重算）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ snapshot_at, rows, changed }'
+        '404': { description: 批次不存在 }
+
+  /rejudge/batches/{id}/rating-diff:
+    get:
+      tags: [批量重判]
+      summary: Rating 变化量（重判造成的解题状态变化推演，只读不写库）
+      description: 返回受影响的用户 before/after（rating/deviation/volatility）、delta.rating 与 events；批次结束固化到 rating_plan。
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ snapshot_at, applied, applied_at, rows, changed }'
+        '404': { description: 批次不存在 }
+
+  /rejudge/batches/{id}/apply-rating:
+    post:
+      tags: [批量重判]
+      summary: 应用 Rating 回填（幂等，一次性写入受影响用户）
+      description: 仅 status=done 的批次可应用；已应用再次调用返回 409 ERR_ALREADY_APPLIED，不会重复叠加。
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ applied_count, users }'
+        '404': { description: 批次不存在 }
+        '409': { description: 批次未完成或 Rating 回填已应用 }
+
+  /rejudge/batches/{id}/cancel:
+    post:
+      tags: [批量重判]
+      summary: 取消批次（未投递条目置 failed）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 已取消 }
+        '409': { description: 批次已结束（ERR_INVALID_STATE） }
+
+  /problems/{id}/testdata/audit:
+    get:
+      tags: [题目测试数据]
+      summary: 测试数据体检（答案唯一性/范围极值/非法数据/checker 覆盖度）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: '{ generated_at, summary, issues, duplicates, ranges, checker, cases }'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: 题目不存在 }
+
+  /users/me/ai-usage:
+    get:
+      tags: [AI 配额]
+      summary: 查询本人当日各 AI 功能用量与剩余额度（任务 33）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ day, features: [{ feature, label, used, limit, unlimited, remaining }] }'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /knowledge-points:
+    get:
+      tags: [知识点图谱]
+      summary: 知识点列表（含关联题目数）
+      responses:
+        '200': { description: '{ total, knowledge_points }' }
+    post:
+      tags: [知识点图谱]
+      summary: 新建知识点（需 problem.edit）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                parent_id: { type: integer, nullable: true }
+      responses:
+        '201': { description: 创建成功 }
+        '400': { description: 参数非法 }
+        '409': { description: 同名知识点已存在 }
+
+  /knowledge-points/graph:
+    get:
+      tags: [知识点图谱]
+      summary: 知识点共现图谱
+      responses:
+        '200': { description: '{ nodes, edges }' }
+
+  /knowledge-points/{id}:
+    put:
+      tags: [知识点图谱]
+      summary: 编辑知识点（需 problem.edit）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 更新成功 }
+        '404': { description: 知识点不存在 }
+    delete:
+      tags: [知识点图谱]
+      summary: 删除知识点（需 problem.edit，同时解除题目关联）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 已删除 }
+        '404': { description: 知识点不存在 }
+
+  /problems/{id}/knowledge-points:
+    get:
+      tags: [知识点图谱]
+      summary: 题目的知识点列表（可见性同题目详情）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ problem_id, knowledge_points }' }
+        '404': { description: 题目不存在 }
+    put:
+      tags: [知识点图谱]
+      summary: 整体替换题目的知识点（需 problem.edit）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [knowledge_point_ids]
+              properties:
+                knowledge_point_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        '200': { description: '{ problem_id, knowledge_points }' }
+        '400': { description: 存在无效知识点 ID }
+
+  /learning-paths:
+    get:
+      tags: [学习路径]
+      summary: 学习路径列表（公开；教师可见私有）
+      responses:
+        '200': { description: '{ total, paths }' }
+    post:
+      tags: [学习路径]
+      summary: 新建学习路径（需 problem.edit）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                is_public: { type: boolean }
+      responses:
+        '201': { description: 创建成功 }
+        '400': { description: 参数非法 }
+
+  /learning-paths/{id}:
+    get:
+      tags: [学习路径]
+      summary: 路径详情 + 有序题目 + 本人进度
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ ...path, items, progress }' }
+        '404': { description: 路径不存在或不可见 }
+    put:
+      tags: [学习路径]
+      summary: 编辑路径（需 problem.edit）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 更新成功 }
+        '404': { description: 路径不存在 }
+    delete:
+      tags: [学习路径]
+      summary: 删除路径（需 problem.edit）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: 已删除 }
+
+  /learning-paths/{id}/items:
+    put:
+      tags: [学习路径]
+      summary: 整体替换有序题目（需 problem.edit）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      problem_id: { type: integer }
+                      note: { type: string }
+      responses:
+        '200': { description: '{ path_id, items }' }
+        '400': { description: 参数非法或题目不存在 }
+
+  /exams/{id}/warnings:
+    get:
+      tags: [成绩预警]
+      summary: 试卷成绩预警（需 exam.grade / exam.manage）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: threshold
+          schema: { type: string }
+          description: 分数（60）或百分比（60%），缺省取 pass_score
+      responses:
+        '200': { description: '{ exam, threshold, total, warning_count, warnings }' }
+        '400': { description: 阈值非法或问卷无成绩 }
+
+  /homeworks/{id}/warnings:
+    get:
+      tags: [成绩预警]
+      summary: 作业成绩预警（需 homework.grade / homework.manage）
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: threshold
+          schema: { type: string }
+      responses:
+        '200': { description: '{ homework, threshold, total, warning_count, warnings }' }
+        '400': { description: 阈值非法 }
+
+  /problems/ai-generate:
+    post:
+      tags: [AI]
+      summary: AI 出题（需 problem.create）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic]
+              properties:
+                topic: { type: string }
+                difficulty: { type: integer, minimum: 1, maximum: 5 }
+                problem_type: { type: string }
+                count: { type: integer, minimum: 1, maximum: 3 }
+                create: { type: boolean }
+      responses:
+        '200': { description: '{ created:false, drafts }' }
+        '201': { description: '{ created:true, problem_ids, drafts }' }
+        '400': { description: 参数非法 }
+        '429': { description: 超出每日 AI 配额 }
+        '503': { description: AI 出题未启用 }
+
+  /contests/{id}/replay:
+    get:
+      tags: [比赛]
+      summary: 比赛回放事件流（赛后公开，进行中仅 staff）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ contest, ended, total_events, problems, events }' }
+        '403': { description: 比赛进行中且非 staff }
+        '404': { description: 比赛不存在 }
+
+  /contests/{id}/certificate/{uid}:
+    get:
+      tags: [比赛]
+      summary: 参赛证书（赛后；本人或 staff）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: uid
+          required: true
+          schema: { type: string }
+          description: 数字用户 ID 或 me
+      responses:
+        '200': { description: '{ contest, user, rank, solved, score, penalty, total_participants, issued_at }' }
+        '400': { description: 比赛尚未结束 }
+        '403': { description: 无权查看他人证书 }
+        '404': { description: 未参加本场比赛 }
+
+  /articles/{id}/errata:
+    get:
+      tags: [文章]
+      summary: 文章勘误列表（游客仅见已采纳，作者/管理员见全部）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ total, errata[] }' }
+        '403': { description: 文章不可见 }
+        '404': { description: 文章不存在 }
+    post:
+      tags: [文章]
+      summary: 提交勘误（登录，1-1000 字，限速 10 次/分钟）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: 勘误对象（status=pending） }
+        '400': { description: 参数错误 / 重复待处理勘误 / 敏感词 }
+        '401': { description: 未登录 }
+
+  /articles/errata/mine:
+    get:
+      tags: [文章]
+      summary: 我提交的勘误（登录）
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200': { description: '{ total, page, limit, errata[] }' }
+
+  /articles/errata/queue:
+    get:
+      tags: [文章]
+      summary: 全站勘误队列（需 article.manage_all）
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, accepted, rejected], default: pending }
+      responses:
+        '200': { description: '{ total, status, page, limit, errata[] }' }
+        '403': { description: 权限不足 }
+
+  /articles/errata/{eid}/accept:
+    post:
+      tags: [文章]
+      summary: 采纳勘误（文章作者或 article.manage_all）
+      parameters:
+        - in: path
+          name: eid
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: 勘误对象（status=accepted） }
+        '400': { description: 该勘误已被处理 }
+        '403': { description: 无权处理 }
+
+  /articles/errata/{eid}/reject:
+    post:
+      tags: [文章]
+      summary: 驳回勘误（文章作者或 article.manage_all）
+      parameters:
+        - in: path
+          name: eid
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: 勘误对象（status=rejected） }
+        '400': { description: 该勘误已被处理 }
+        '403': { description: 无权处理 }
+
+  /reports:
+    post:
+      tags: [内容举报]
+      summary: 提交举报（登录，限速 10 次/分钟）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_type, target_id, reason]
+              properties:
+                target_type: { type: string, enum: [article, comment, discussion, reply] }
+                target_id: { type: integer }
+                reason: { type: string, maxLength: 200 }
+                detail: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: '{ id, status, message }' }
+        '400': { description: 参数错误 / 举报自己 / 重复待处理举报 }
+        '404': { description: 举报目标不存在 }
+    get:
+      tags: [内容举报]
+      summary: 审核队列（article.manage_all / discussion.manage_all / discussion.moderate）
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, resolved, rejected], default: pending }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200': { description: '{ total, status, page, limit, reports[] }（含 target 与 link）' }
+        '403': { description: 权限不足 }
+
+  /reports/{id}/resolve:
+    post:
+      tags: [内容举报]
+      summary: 确认违规并处理举报
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: 举报对象（status=resolved） }
+        '400': { description: 该举报已被处理 }
+        '403': { description: 权限不足 }
+
+  /reports/{id}/reject:
+    post:
+      tags: [内容举报]
+      summary: 驳回举报
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: 举报对象（status=rejected） }
+        '400': { description: 该举报已被处理 }
+        '403': { description: 权限不足 }
+
+  /feed:
+    get:
+      tags: [关注动态]
+      summary: 关注动态流（登录；聚合被关注用户的文章与讨论）
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200': { description: '{ total, page, limit, following_count, items[] }' }
+        '401': { description: 未登录 }
+
+  /feed/follow/{userId}:
+    post:
+      tags: [关注动态]
+      summary: 关注/取关开关
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ following, followers, following_count }' }
+        '400': { description: 不能关注自己 }
+        '404': { description: 用户不存在 }
+
+  /feed/status:
+    get:
+      tags: [关注动态]
+      summary: 关注状态与粉丝数（可选登录）
+      parameters:
+        - in: query
+          name: user_id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ user_id, following, followers, following_count }' }
+        '404': { description: 用户不存在 }
+
+  /feed/following:
+    get:
+      tags: [关注动态]
+      summary: 关注列表（user_id 缺省为本人）
+      parameters:
+        - in: query
+          name: user_id
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ total, page, limit, users[] }' }
+
+  /feed/followers:
+    get:
+      tags: [关注动态]
+      summary: 粉丝列表（user_id 缺省为本人）
+      parameters:
+        - in: query
+          name: user_id
+          schema: { type: integer }
+      responses:
+        '200': { description: '{ total, page, limit, users[] }' }

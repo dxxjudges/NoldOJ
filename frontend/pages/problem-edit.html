@@ -6,8 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>编辑题目 - NoldOJ</title>
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
@@ -224,6 +223,29 @@
           <div>
             <span class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">允许提交语言（全部不勾选表示允许所有已启用语言）</span>
             <div id="pAllowedLangs" class="flex flex-wrap gap-3 text-sm text-gray-700 dark:text-gray-300"></div>
+          </div>
+
+          <div>
+            <span class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">编译选项（白名单，仅对编译型语言生效）</span>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">不选表示沿用语言默认命令；这里只能选择预设值，不接受任意编译参数。优化等级与标准版本会覆盖默认命令中的同名参数。</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3">
+                <div class="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">C（gcc）</div>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                  <select id="pCOptimize" aria-label="C 优化等级" class="px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800"></select>
+                  <select id="pCStd" aria-label="C 标准版本" class="px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800"></select>
+                  <label class="flex items-center gap-1.5"><input type="checkbox" id="pCStatic" class="w-3.5 h-3.5 text-indigo-600 rounded">静态链接</label>
+                </div>
+              </div>
+              <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3">
+                <div class="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">C++（g++）</div>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                  <select id="pCppOptimize" aria-label="C++ 优化等级" class="px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800"></select>
+                  <select id="pCppStd" aria-label="C++ 标准版本" class="px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800"></select>
+                  <label class="flex items-center gap-1.5"><input type="checkbox" id="pCppStatic" class="w-3.5 h-3.5 text-indigo-600 rounded">静态链接</label>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -459,6 +481,56 @@
       `).join('');
     }
 
+    // 编译选项白名单：前端只提供枚举下拉，服务端仍会二次校验
+    const COMPILE_STANDARDS = { c: ['c11', 'c17'], cpp: ['c++17', 'c++20', 'c++23'] };
+    const COMPILE_OPT_LEVELS = ['O0', 'O1', 'O2', 'O3'];
+
+    function initCompileOptionControls() {
+      for (const [prefix, lang] of [['pC', 'c'], ['pCpp', 'cpp']]) {
+        const optSel = document.getElementById(`${prefix}Optimize`);
+        const stdSel = document.getElementById(`${prefix}Std`);
+        if (optSel) {
+          optSel.innerHTML = '<option value="">优化等级：默认</option>'
+            + COMPILE_OPT_LEVELS.map(v => `<option value="${v}">-${v}</option>`).join('');
+        }
+        if (stdSel) {
+          stdSel.innerHTML = '<option value="">标准：默认</option>'
+            + COMPILE_STANDARDS[lang].map(v => `<option value="${v}">${v}</option>`).join('');
+        }
+      }
+    }
+
+    function applyCompileOptions(raw) {
+      let parsed = {};
+      try {
+        parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+      } catch { parsed = {}; }
+      for (const [prefix, lang] of [['pC', 'c'], ['pCpp', 'cpp']]) {
+        const o = parsed[lang] || {};
+        const optSel = document.getElementById(`${prefix}Optimize`);
+        const stdSel = document.getElementById(`${prefix}Std`);
+        const st = document.getElementById(`${prefix}Static`);
+        if (optSel) optSel.value = o.optimize || '';
+        if (stdSel) stdSel.value = o.std || '';
+        if (st) st.checked = o.static === true;
+      }
+    }
+
+    function readCompileOptions() {
+      const out = {};
+      for (const [prefix, lang] of [['pC', 'c'], ['pCpp', 'cpp']]) {
+        const o = {};
+        const opt = document.getElementById(`${prefix}Optimize`)?.value;
+        const std = document.getElementById(`${prefix}Std`)?.value;
+        const st = document.getElementById(`${prefix}Static`)?.checked;
+        if (opt) o.optimize = opt;
+        if (std) o.std = std;
+        if (st) o.static = true;
+        if (Object.keys(o).length > 0) out[lang] = o;
+      }
+      return out;
+    }
+
     function schedulePreview() {
       if (previewTimer) clearTimeout(previewTimer);
       previewTimer = setTimeout(renderProblemPreview, 80);
@@ -626,7 +698,8 @@
         difficulty: parseInt(document.getElementById('pDifficulty').value, 10) || 0,
         is_public: document.getElementById('pIsPublic').checked,
         is_hidden: document.getElementById('pIsHidden').checked,
-        allowed_languages: allowedLangs
+        allowed_languages: allowedLangs,
+        compile_options: readCompileOptions()
       };
       if (compareMode === 'real_number') {
         payload.real_number_tolerance = {
@@ -690,6 +763,7 @@
       const tagSel = document.getElementById('pTags');
       tagSel.innerHTML = allTags.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
       renderAllowedLanguages([]);
+      initCompileOptionControls();
 
       if (editId) {
         document.getElementById('pageTitle').textContent = `编辑题目 #${editId}`;
@@ -745,6 +819,7 @@
               : (Array.isArray(p.allowed_languages) ? p.allowed_languages : []);
           } catch {}
           renderAllowedLanguages(allowed);
+          applyCompileOptions(p.compile_options);
           syncCompareOptions();
 
           const samples = Array.isArray(p.samples) && p.samples.length > 0

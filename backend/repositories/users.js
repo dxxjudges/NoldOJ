@@ -74,8 +74,11 @@ function getAdmin(id) {
   return db.prepare('SELECT id, username, nickname, role, role_id, banned, created_at, updated_at FROM users WHERE id = ?').get(id);
 }
 
+// 管理端手动覆盖 Rating：同时把 Glicko-2 的 RD / 波动率重置为"新用户"水平，
+// 否则管理员改分后 RD 仍是旧值，下一场对局会按陈旧置信度给出不合理的跳变。
 function setRating(id, rating) {
-  db.prepare('UPDATE users SET rating = ?, updated_at = datetime(\'now\') WHERE id = ?').run(rating, id);
+  db.prepare(`UPDATE users SET rating = ?, rating_deviation = 350, rating_volatility = 0.06,
+    rating_updated_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`).run(rating, id);
 }
 
 function setHideRating(id, hideRating) {
@@ -103,6 +106,7 @@ function ban(id) {
   db.prepare("UPDATE users SET force_logout_at = datetime('now') WHERE id = ?").run(id);
   db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(id);
   db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(id);
+  db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(id);
 }
 
 function unban(id) {
@@ -113,6 +117,8 @@ function forceLogout(id) {
   db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(id);
   db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(id);
   db.prepare("UPDATE users SET force_logout_at = datetime('now') WHERE id = ?").run(id);
+  // 会话版本递增：已通过 2FA 的会话也一并失效，真正吊销而不只是删 refresh token
+  db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(id);
 }
 
 function resetPassword(id, hash) {
@@ -121,6 +127,7 @@ function resetPassword(id, hash) {
   db.prepare('DELETE FROM personal_access_tokens WHERE user_id = ?').run(id);
   // 与 force-logout 一致：否则已签发的 access token 在过期前仍可用旧密码继续操作
   db.prepare("UPDATE users SET force_logout_at = datetime('now') WHERE id = ?").run(id);
+  db.prepare('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?').run(id);
 }
 
 function findUserByUsername(username) {

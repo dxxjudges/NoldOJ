@@ -7,6 +7,7 @@ const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
 const repo = require('../../repositories/problems');
+const compileOptions = require('../../utils/compileOptions');
 const { normalizeSamples, normalizeTolerance, normalizeIoFileName,
   normalizeProblemType, normalizeCompareMode, normalizeSubtaskMode, resolveIoConfig,
   normalizeAnswerExt, normalizeEmbeddedCode, normalizeGraderFiles, normalizeExternalExe,
@@ -91,6 +92,11 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
   if (!cli) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '题目扩展字段非法（比较方式/子任务模式/容差/交互器/生成器/grader 或外部可执行文件路径）。' });
   }
+  // 编译选项白名单：只接受枚举值（优化等级/标准版本/静态链接），拒绝任意编译参数
+  const compileOpts = compileOptions.sanitize(req.body.compile_options);
+  if (!compileOpts.ok) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: compileOpts.message });
+  }
   repo.insertProblem({
     id: newId,
     title,
@@ -128,7 +134,8 @@ router.post('/', requireAuth, requirePermission('problem.create'), (req, res) =>
     sample_output: first ? first.output : (sample_output || ''),
     subtask_mode: cli.subtaskMode,
     difficulty: difficulty !== undefined ? parseInt(difficulty) || 0 : 0,
-    is_hidden: is_hidden !== undefined ? (is_hidden ? 1 : 0) : 0
+    is_hidden: is_hidden !== undefined ? (is_hidden ? 1 : 0) : 0,
+    compile_options: JSON.stringify(compileOpts.value)
   });
   if (samples && samples.length > 0) repo.replaceSamples(newId, samples);
   const problem = repo.getProblemById(newId);
@@ -150,7 +157,7 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
     return res.status(400).json({ code: 2, reason: 'ERR_INVALID_STATE', message: 'Cannot edit a problem that is part of a contest.' });
   }
 
-  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'io_mode', 'input_file', 'output_file', 'compare_mode', 'real_number_tolerance', 'float_abs_tolerance', 'float_rel_tolerance', 'spj_code', 'special_judge_exe', 'answer_file_extension', 'source_file_name', 'subtask_dependence', 'interactor_code', 'interactor_data', 'interactor_name', 'grader_files', 'generator_code', 'generator_exe', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden'];
+  const fields = ['title', 'description', 'background', 'input_desc', 'output_desc', 'hint', 'time_limit', 'memory_limit', 'problem_type', 'io_mode', 'input_file', 'output_file', 'compare_mode', 'real_number_tolerance', 'float_abs_tolerance', 'float_rel_tolerance', 'spj_code', 'special_judge_exe', 'answer_file_extension', 'source_file_name', 'subtask_dependence', 'interactor_code', 'interactor_data', 'interactor_name', 'grader_files', 'generator_code', 'generator_exe', 'allowed_languages', 'is_public', 'provider', 'sample_input', 'sample_output', 'subtask_mode', 'difficulty', 'is_hidden', 'compile_options'];
   // 防御纵深：列名仅允许合法标识符，杜绝任何注入 SQL SET 子句的可能
   for (const field of fields) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(field)) {
@@ -168,6 +175,7 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
   }
   const transformValue = (field, value) => {
     if (field === 'real_number_tolerance' || field === 'allowed_languages') return JSON.stringify(value);
+    if (field === 'compile_options') return JSON.stringify(value);
     if (field === 'is_public' || field === 'is_hidden') return value ? 1 : 0;
     if (field === 'difficulty') return parseInt(value) || 0;
     return value;
@@ -182,6 +190,13 @@ router.put('/:id', requireAuth, requirePermission('problem.edit'), (req, res) =>
   if (req.body.real_number_tolerance !== undefined && req.body.real_number_tolerance !== null
       && normalizeTolerance(req.body.real_number_tolerance) === null) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'real_number_tolerance 必须是 {absolute, relative} 且为 0~1e9 的有限数值。' });
+  }
+  if (req.body.compile_options !== undefined) {
+    const compileOpts = compileOptions.sanitize(req.body.compile_options);
+    if (!compileOpts.ok) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: compileOpts.message });
+    }
+    req.body.compile_options = compileOpts.value;
   }
   // 文件 IO / 扩展字段：题型、io_mode、文件名或任一 CliJudge 字段变化时统一归一化
   const CLI_KEYS = ['io_mode', 'answer_file_extension', 'source_file_name', 'subtask_dependence', 'interactor_code', 'interactor_data', 'interactor_name', 'grader_files', 'generator_code', 'generator_exe', 'special_judge_exe', 'float_abs_tolerance', 'float_rel_tolerance'];

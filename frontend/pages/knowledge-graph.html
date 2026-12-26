@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>知识点图谱 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+  <script src="/js/echarts.min.js"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">知识点图谱</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">节点越大表示关联题目越多；两节点连线表示同一道题上共同出现，线越粗共现越多。</p>
+      </div>
+      <button onclick="loadAll()" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700">刷新</button>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4">
+      <div id="chart" role="img" aria-label="知识点共现关系图" style="width:100%;height:520px;">
+        <p class="text-gray-400 p-4">加载中...</p>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">知识点列表</h2>
+        <span id="kpTotal" class="text-sm text-gray-500 dark:text-gray-400"></span>
+      </div>
+      <div id="createBox" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <input id="kpName" maxlength="64" placeholder="知识点名称" class="sm:col-span-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+        <input id="kpDesc" maxlength="500" placeholder="简介（可选）" class="sm:col-span-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+        <button onclick="createPoint()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">新建知识点</button>
+      </div>
+      <div id="kpList" class="text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+    </div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('knowledge-graph');
+    const canEdit = hasPerm('problem.edit');
+    let chart = null;
+    let points = [];
+
+    function renderTable() {
+      const box = document.getElementById('kpList');
+      document.getElementById('kpTotal').textContent = `共 ${points.length} 个`;
+      if (points.length === 0) {
+        box.innerHTML = '<p class="text-gray-400">还没有知识点，等待教师创建。</p>';
+        return;
+      }
+      box.innerHTML = `
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+                <th class="py-2 pr-4">名称</th>
+                <th class="py-2 pr-4">简介</th>
+                <th class="py-2 pr-4">关联题目</th>
+                ${canEdit ? '<th class="py-2">操作</th>' : ''}
+              </tr>
+            </thead>
+            <tbody>
+              ${points.map(p => `
+                <tr class="border-b border-gray-50 dark:border-gray-700/50">
+                  <td class="py-2 pr-4 text-gray-900 dark:text-white">${escapeHtml(p.name)}</td>
+                  <td class="py-2 pr-4 text-gray-600 dark:text-gray-300">${escapeHtml(p.description || '—')}</td>
+                  <td class="py-2 pr-4 text-gray-600 dark:text-gray-300">${Number(p.problem_count) || 0}</td>
+                  ${canEdit ? `<td class="py-2"><button onclick="deletePoint(${p.id})" class="px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">删除</button></td>` : ''}
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderGraph(nodes, edges) {
+      const el = document.getElementById('chart');
+      if (!nodes.length) {
+        el.innerHTML = '<p class="text-gray-400 p-4">暂无知识点数据</p>';
+        return;
+      }
+      if (!chart) chart = echarts.init(el);
+      chart.setOption({
+        tooltip: {
+          formatter: (params) => params.dataType === 'edge'
+            ? `共现题目数：${params.data.value}`
+            : `${params.data.name}<br>关联题目：${params.data.value}`
+        },
+        series: [{
+          type: 'graph',
+          layout: 'force',
+          roam: true,
+          draggable: true,
+          symbolSize: (value) => Math.max(14, Math.min(52, 14 + (Number(value) || 0) * 6)),
+          label: { show: true, position: 'right', color: '#6b7280', fontSize: 12 },
+          force: { repulsion: 220, edgeLength: [60, 150] },
+          lineStyle: { color: '#94a3b8', curveness: 0.1 },
+          emphasis: { focus: 'adjacency', lineStyle: { width: 4 } },
+          data: nodes.map(n => ({ id: String(n.id), name: n.name, value: Number(n.count) || 0 })),
+          links: edges.map(e => ({
+            source: String(e.source),
+            target: String(e.target),
+            value: Number(e.weight) || 1,
+            lineStyle: { width: Math.min(6, 1 + (Number(e.weight) || 1)) }
+          }))
+        }]
+      }, true);
+      chart.resize();
+    }
+
+    function loadAll() {
+      Promise.all([
+        apiCall('GET', '/knowledge-points'),
+        apiCall('GET', '/knowledge-points/graph')
+      ]).then(([list, graph]) => {
+        points = (list && list.knowledge_points) || [];
+        renderTable();
+        renderGraph((graph && graph.nodes) || [], (graph && graph.edges) || []);
+      }).catch(err => {
+        document.getElementById('kpList').innerHTML = `<p class="text-red-500">加载失败: ${escapeHtml(err.message)}</p>`;
+        document.getElementById('chart').innerHTML = `<p class="text-red-500 p-4">加载失败: ${escapeHtml(err.message)}</p>`;
+      });
+    }
+
+    function createPoint() {
+      const name = document.getElementById('kpName').value.trim();
+      const description = document.getElementById('kpDesc').value.trim();
+      if (!name) return showToast('请填写知识点名称', 'error');
+      apiCall('POST', '/knowledge-points', { name, description }).then(() => {
+        document.getElementById('kpName').value = '';
+        document.getElementById('kpDesc').value = '';
+        showToast('知识点已创建');
+        loadAll();
+      }).catch(err => showToast(err.message || '创建失败', 'error'));
+    }
+
+    function deletePoint(id) {
+      if (!confirm('删除该知识点会同时解除题目关联，确认继续？')) return;
+      apiCall('DELETE', '/knowledge-points/' + id).then(() => {
+        showToast('知识点已删除');
+        loadAll();
+      }).catch(err => showToast(err.message || '删除失败', 'error'));
+    }
+
+    if (canEdit) document.getElementById('createBox').classList.remove('hidden');
+    window.addEventListener('resize', () => { if (chart) chart.resize(); });
+    loadAll();
+  </script>
+</body>
+</html>

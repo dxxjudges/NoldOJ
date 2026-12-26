@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>注册 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
   <style>
     .captcha-svg svg { display: block; }
@@ -24,6 +23,11 @@
       </div>
 <div id="error" role="alert" class="hidden mb-4 p-3 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-lg text-sm"></div>
       <form onsubmit="handleRegister(event)">
+        <div id="inviteSection" class="mb-4 hidden">
+          <label for="inviteCode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">邀请码</label>
+          <input id="inviteCode" type="text" maxlength="32" autocomplete="off" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white font-mono uppercase" placeholder="XXXXX-XXXXX">
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">本站需邀请码注册，请向管理员获取。</p>
+        </div>
         <div id="emailSection" class="mb-4 hidden">
           <label for="email" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">邮箱</label>
           <div class="flex space-x-2">
@@ -65,6 +69,7 @@
     let captchaId = '';
     let captchaEnabled = false;
     let emailEnabled = false;
+    let inviteRequired = false;
     let codeTimer = null;
 
     async function init() {
@@ -73,8 +78,12 @@
           apiCall('GET', '/auth/email-enabled')
         ]);
         emailEnabled = emailData.enabled;
+        inviteRequired = !!emailData.invite_required;
         if (emailEnabled) {
           document.getElementById('emailSection').classList.remove('hidden');
+        }
+        if (inviteRequired) {
+          document.getElementById('inviteSection').classList.remove('hidden');
         }
       } catch {}
       loadCaptcha((s) => {
@@ -138,6 +147,11 @@
       btn.disabled = true; btn.textContent = '创建中...';
       hideError('error');
       try {
+        if (inviteRequired && !document.getElementById('inviteCode').value.trim()) {
+          showError('error', '请输入邀请码');
+          btn.disabled = false; btn.textContent = '创建账户';
+          return;
+        }
         const body = {
           username: document.getElementById('username').value,
           password: document.getElementById('password').value,
@@ -145,6 +159,7 @@
           email: emailEnabled ? document.getElementById('email').value.trim() : '',
           email_code: emailEnabled ? document.getElementById('emailCode').value.trim() : ''
         };
+        if (inviteRequired) body.invite_code = document.getElementById('inviteCode').value.trim();
         if (captchaEnabled) {
           body.captcha_id = captchaId;
           body.captcha_code = document.getElementById('captchaCode').value;

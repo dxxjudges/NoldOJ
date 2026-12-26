@@ -198,6 +198,7 @@ router.post('/:id/ai-summary', requireAuth, requireAnyPermission('exam.manage', 
   try {
     const { generateExamAiSummary } = require('../../services/aiSummary');
     const result = await generateExamAiSummary(Number(req.params.id), {
+      userId: req.user.id,
       maxToolRounds: req.body && Number(req.body.max_tool_rounds) ? Math.min(12, Math.max(1, Number(req.body.max_tool_rounds))) : 8
     });
     return res.json(result);
@@ -205,14 +206,99 @@ router.post('/:id/ai-summary', requireAuth, requireAnyPermission('exam.manage', 
     const status = err && err.status ? err.status : 500;
     const reason = status === 404 ? 'ERR_NOT_FOUND'
       : status === 400 ? 'ERR_INVALID_STATE'
-        : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
-          : 'ERR_INTERNAL';
+        : status === 429 ? 'ERR_AI_QUOTA_EXCEEDED'
+          : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
+            : 'ERR_INTERNAL';
     return res.status(status).json({
-      code: status === 404 ? 3 : status === 400 ? 1 : 2,
+      code: status === 404 ? 3 : status === 400 || status === 503 ? 1 : status === 429 ? 4 : 2,
       reason,
       message: (err && err.message) || 'AI 总结生成失败。'
     });
   }
+});
+
+// 第 16 项：成绩预警（教师/管理员）
+// GET /api/v1/exams/:id/warnings?threshold=60 或 threshold=60%（缺省取试卷及格分）
+// 口径：仅 role='user' 的学生；每人取最佳一次交卷（与排行榜一致）；
+// 低于阈值的学生按分差降序返回，并列出得分率 < 60% 的薄弱题目（最多 5 道）。
+const WEAK_RATIO = 0.6;
+
+function parseThreshold(raw, totalScore, defaultScore) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { type: 'score', value: Number(defaultScore) || 0, score_threshold: Number(defaultScore) || 0 };
+  }
+  const text = String(raw).trim();
+  if (text.endsWith('%')) {
+    const pct = Number(text.slice(0, -1));
+    if (!Number.isFinite(pct) || pct < 0) return null;
+    const scoreThreshold = Math.round(totalScore * pct) / 100;
+    return { type: 'percent', value: pct, score_threshold: scoreThreshold };
+  }
+  const score = Number(text);
+  if (!Number.isFinite(score) || score < 0) return null;
+  return { type: 'score', value: score, score_threshold: score };
+}
+
+router.get('/:id/warnings', requireAuth, requireAnyPermission('exam.grade', 'exam.manage'), (req, res) => {
+  const exam = repo.getExam(req.params.id);
+  if (!exam) {
+    return sendNotFound(res, 'Exam not found.');
+  }
+  if (exam.is_survey) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '问卷没有成绩，无法做成绩预警。' });
+  }
+  const rows = repo.getLeaderboardRows(exam.id, null);
+  const best = pickBestAttempts(rows);
+  const submissions = Array.from(best.values());
+  const totalScore = Number(exam.total_score) || submissions.reduce((m, r) => Math.max(m, Number(r.max_score) || 0), 0);
+  const threshold = parseThreshold(req.query.threshold, totalScore, exam.pass_score);
+  if (!threshold) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'threshold 必须是分数或百分比（如 60 或 60%）。' });
+  }
+
+  const answers = repo.listAnswersForSubmissions(submissions.map(r => r.id));
+  const bySubmission = new Map();
+  for (const a of answers) {
+    if (!bySubmission.has(a.submission_id)) bySubmission.set(a.submission_id, []);
+    bySubmission.get(a.submission_id).push(a);
+  }
+  const questionTitles = new Map(repo.listExamQuestionsRaw(exam.id).map(q => [q.id, q.title]));
+
+  const warnings = [];
+  for (const sub of submissions) {
+    const total = Number(sub.total_score) || 0;
+    if (total >= threshold.score_threshold) continue;
+    const weak = (bySubmission.get(sub.id) || [])
+      .filter(a => Number(a.max_score) > 0 && Number(a.score) < Number(a.max_score) * WEAK_RATIO)
+      .map(a => ({
+        question_id: a.question_id,
+        title: String(questionTitles.get(a.question_id) || '').slice(0, 100),
+        score: Number(a.score) || 0,
+        max_score: Number(a.max_score) || 0,
+        ratio: Math.round(Number(a.score) / Number(a.max_score) * 1000) / 1000
+      }))
+      .sort((x, y) => x.ratio - y.ratio)
+      .slice(0, 5);
+    warnings.push({
+      user_id: sub.user_id,
+      username: sub.username,
+      nickname: sub.nickname,
+      submission_id: sub.id,
+      total_score: total,
+      max_score: Number(sub.max_score) || totalScore,
+      delta: Math.round((threshold.score_threshold - total) * 10) / 10,
+      weak_questions: weak
+    });
+  }
+  warnings.sort((a, b) => (b.delta - a.delta) || (a.user_id - b.user_id));
+
+  res.json({
+    exam: { id: exam.id, title: exam.title, total_score: totalScore, pass_score: Number(exam.pass_score) || 0 },
+    threshold,
+    total: submissions.length,
+    warning_count: warnings.length,
+    warnings
+  });
 });
 
 module.exports = router;

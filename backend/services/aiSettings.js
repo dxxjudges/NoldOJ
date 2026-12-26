@@ -46,6 +46,13 @@ const FEATURE_META = {
     description: '仅在比赛或试卷完全结束后可用，带工具调用与上下文压缩生成总结报告。',
     globalKey: 'summary',
     supportsContextTokens: true
+  },
+  generate: {
+    key: 'generate',
+    label: 'AI 出题',
+    description: '教师按主题生成题目草稿（题面、输入输出格式、样例与标签），可直接落库为待完善题目。',
+    globalKey: 'generate',
+    supportsContextTokens: false
   }
 };
 

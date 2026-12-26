@@ -115,6 +115,66 @@ function getWorkers() {
   return list;
 }
 
+// 规范化评测机上报的语言清单：[{ name, version }]，去重、限长、限数量
+function normalizeLanguages(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Map();
+  for (const item of input) {
+    if (item === null || item === undefined) continue;
+    let name;
+    let version;
+    if (typeof item === 'string') {
+      name = item;
+      version = '';
+    } else {
+      name = String(item.name || '');
+      version = String(item.version || '');
+    }
+    name = name.trim().slice(0, 64);
+    if (!name || seen.has(name)) continue;
+    seen.set(name, version.trim().slice(0, 32));
+    if (seen.size >= 100) break;
+  }
+  return Array.from(seen.entries()).map(([name, version]) => ({ name, version }));
+}
+
+// 评测机语言交集：仅统计「在线且上报了非空语言清单」的评测机；
+// 某语言出现在全部上报机器的清单里才算交集项；版本一致才回填 version，否则留空。
+function getWorkerLanguageSummary() {
+  const now = Date.now();
+  const online = [];
+  for (const w of workers.values()) {
+    if ((now - w.last_seen_at_ms) <= WORKER_STALE_MS) online.push(w);
+  }
+  const reporting = online.filter(w => Array.isArray(w.languages) && w.languages.length > 0);
+  const versionCounts = new Map(); // name -> Map(version -> 覆盖机器数)
+  for (const w of reporting) {
+    for (const l of w.languages) {
+      if (!versionCounts.has(l.name)) versionCounts.set(l.name, new Map());
+      const vm = versionCounts.get(l.name);
+      const v = l.version || '';
+      vm.set(v, (vm.get(v) || 0) + 1);
+    }
+  }
+  const common = [];
+  for (const [name, vm] of versionCounts) {
+    const covered = Array.from(vm.values()).reduce((a, b) => a + b, 0);
+    if (covered < reporting.length) continue;
+    const versions = Array.from(vm.keys()).filter(Boolean);
+    common.push({ name, version: versions.length === 1 ? versions[0] : '', versions });
+  }
+  return {
+    online: online.length,
+    reporting: reporting.length,
+    common,
+    workers: online.map(w => ({
+      worker_id: w.worker_id,
+      platform: w.platform,
+      languages: Array.isArray(w.languages) ? w.languages : []
+    }))
+  };
+}
+
 function resolveProblemDir(problemId) {
   return path.resolve(config.problemsDir, String(problemId));
 }
@@ -165,6 +225,7 @@ router.post('/heartbeat', (req, res) => {
     active_jobs: Math.max(0, parseInt(body.active_jobs, 10) || 0),
     max_threads: Math.max(1, parseInt(body.max_threads, 10) || 1),
     version: String(body.version || '1.0.0').slice(0, 32),
+    languages: normalizeLanguages(body.languages),
     last_seen_at: new Date(nowMs).toISOString(),
     last_seen_at_ms: nowMs
   };
@@ -192,7 +253,8 @@ router.get('/workers', (req, res) => {
   return res.json({
     remote_enabled: true,
     workers: getWorkers(),
-    active_claims: activeClaims.size
+    active_claims: activeClaims.size,
+    languages_summary: getWorkerLanguageSummary()
   });
 });
 
@@ -399,4 +461,5 @@ router.post('/result', async (req, res) => {
 
 module.exports = router;
 module.exports.getWorkers = getWorkers;
+module.exports.getWorkerLanguageSummary = getWorkerLanguageSummary;
 module.exports.reclaimExpiredLeases = reclaimExpiredLeases;

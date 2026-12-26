@@ -2,15 +2,17 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const authRepo = require('../repositories/auth');
+const inviteCodesRepo = require('../repositories/inviteCodes');
 const config = require('../config/config');
 const { requireAuth } = require('../middleware/auth');
 const { createRateLimit } = require('../middleware/ratelimit');
 const { generateCode, sendVerificationEmail, sendPasswordResetEmail, saveCode, verifyCode } = require('../services/email');
 const { generateCaptcha, verifyCaptcha } = require('../services/captcha');
-const { generateAccessToken, generateRefreshToken } = require('../utils/tokens');
+const { generateAccessToken, generateRefreshToken, generateTwoFactorChallenge, verifyTwoFactorChallenge } = require('../utils/tokens');
 const { isStrongPassword } = require('../utils/validation');
 const { sanitizeText } = require('../utils/securityHelpers');
 const { resolveUserAccess } = require('../utils/permissions');
+const { generateSecret, buildOtpauthUrl, verifyTotp, generateRecoveryCodes, hashRecoveryCode, verifyRecoveryCode, countRecoveryCodes } = require('../utils/totp');
 const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 
 const { sendNotFound } = require('../utils/apiErrors');
@@ -20,6 +22,39 @@ const registerRateLimit = createRateLimit({ windowMs: 3600000, max: 1 });
 const loginRateLimit = createRateLimit({ windowMs: 60000, max: 10 });
 const refreshRateLimit = createRateLimit({ windowMs: 60000, max: 30 });
 const changePasswordRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
+// 两步验证：校验挑战码按挑战令牌维度限流，防 6 位数字被枚举；配置接口按用户限流
+const twoFactorVerifyRateLimit = createRateLimit({ windowMs: 60000, max: 10, key: req => `2fa:${String(req.body?.challenge_token || '').slice(-24) || req.ip}` });
+const twoFactorManageRateLimit = createRateLimit({ windowMs: 60000, max: 10, key: req => `2fam:${req.user?.id || req.ip}` });
+
+// 统一的登录成功响应体：登录与 2FA 校验共用，避免两处字段漂移
+function buildLoginPayload(user, accessToken) {
+  const access = resolveUserAccess(user);
+  return {
+    access_token: accessToken,
+    user: {
+      id: user.id,
+      username: user.username,
+      nickname: user.nickname,
+      role: user.role,
+      role_id: user.role_id || access.roleInfo.id,
+      role_slug: access.roleInfo.slug,
+      role_name: access.roleInfo.name,
+      role_priority: access.roleInfo.priority,
+      is_super: access.isSuper,
+      permissions: access.permissions,
+      rating: user.rating,
+      preferred_language: user.preferred_language || ''
+    }
+  };
+}
+
+// 2FA 配置类接口只允许登录会话（PAT 已在鉴权中间件按 forbidden 拦截，这里再兜底一层）
+function requireJwtOnly(req, res, next) {
+  if (req.authType === 'pat') {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '两步验证设置仅支持登录会话，私人令牌不可操作。' });
+  }
+  next();
+}
 
 // 验证码校验中间件（login/register 共用）
 function requireCaptcha(req, res, next) {
@@ -138,7 +173,7 @@ router.post('/reset-password', resetPasswordRateLimit, (req, res) => {
 });
 
 router.get('/email-enabled', (req, res) => {
-  res.json({ enabled: config.email.enabled });
+  res.json({ enabled: config.email.enabled, invite_required: config.register.inviteRequired });
 });
 
 router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
@@ -167,30 +202,20 @@ router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
   if (beforeLoginEvt.isCanceled()) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: beforeLoginEvt.getCancelReason() || '登录已被扩展模组拦截。' });
   }
-  const accessToken = generateAccessToken(user.id);
+  // 已启用两步验证：密码通过后先下发短期挑战令牌，TOTP/恢复码校验通过才签发正式会话
+  if (user.totp_enabled) {
+    return res.json({
+      two_factor_required: true,
+      challenge_token: generateTwoFactorChallenge(user.id)
+    });
+  }
+  const accessToken = generateAccessToken(user.id, { amr: ['pwd'] });
   const refreshToken = generateRefreshToken(user.id);
 
   setRefreshCookie(res, refreshToken);
 
-  const access = resolveUserAccess(user);
   await ojEventBus.post(CORE_EVENTS.USER_AFTER_LOGIN, { userId: user.id, username: user.username, role: user.role });
-  res.json({
-    access_token: accessToken,
-    user: {
-      id: user.id,
-      username: user.username,
-      nickname: user.nickname,
-      role: user.role,
-      role_id: user.role_id || access.roleInfo.id,
-      role_slug: access.roleInfo.slug,
-      role_name: access.roleInfo.name,
-      role_priority: access.roleInfo.priority,
-      is_super: access.isSuper,
-      permissions: access.permissions,
-      rating: user.rating,
-      preferred_language: user.preferred_language || ''
-    }
-  });
+  res.json(buildLoginPayload(user, accessToken));
 });
 
 // R12-3: 注册开关守卫——置于最前, 关闭时不消耗限流配额且优先返回明确错误
@@ -202,9 +227,19 @@ function requireRegisterOpen(req, res, next) {
 }
 
 router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha, async (req, res) => {
-  const { username, password, nickname, email, email_code } = req.body;
+  const { username, password, nickname, email, email_code, invite_code } = req.body;
   if (!username || !password) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'Username and password are required.' });
+  }
+
+  // 邀请码前置校验：先给出明确失败原因，真正的原子消费发生在建号事务内
+  if (config.register.inviteRequired) {
+    if (!invite_code || !String(invite_code).trim()) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVITE_REQUIRED', message: '本站注册需要邀请码。' });
+    }
+    if (!inviteCodesRepo.findActive(invite_code)) {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVITE_INVALID', message: '邀请码无效、已禁用或已被用完。' });
+    }
   }
 
   if (config.email.enabled) {
@@ -242,7 +277,15 @@ router.post('/register', requireRegisterOpen, registerRateLimit, requireCaptcha,
   const hash = bcrypt.hashSync(password, 10);
   const emailVerified = config.email.enabled && email ? 1 : 0;
   const safeNickname = sanitizeText(nickname || username, 50) || username;
-  const registered = authRepo.registerUser(username, hash, safeNickname, email || '', emailVerified);
+  let registered;
+  try {
+    registered = authRepo.registerUser(username, hash, safeNickname, email || '', emailVerified, config.register.inviteRequired ? invite_code : null);
+  } catch (err) {
+    if (err.code === 'ERR_INVITE_INVALID') {
+      return res.status(400).json({ code: 1, reason: 'ERR_INVITE_INVALID', message: '邀请码无效、已禁用或已被用完。' });
+    }
+    throw err;
+  }
   const newId = registered.id;
   const accessToken = registered.accessToken;
   const refreshToken = registered.refreshToken;
@@ -320,7 +363,8 @@ router.post('/logout', (req, res) => {
   if (refreshToken) {
     try {
       const payload = jwt.verify(refreshToken, config.jwt.refreshSecret, { algorithms: ['HS256'] });
-      // 仅删除当前使用的 refresh token，不影响其他登录会话
+      // 删除当前 refresh token，并递增会话版本：已签发的 access token（含已通过 2FA 的会话）
+      // 立即失效，而不是再存活最长 15 分钟。
       const tokens = authRepo.listRefreshTokenHashes(payload.userId);
       for (const t of tokens) {
         if (bcrypt.compareSync(refreshToken, t.token_hash)) {
@@ -328,12 +372,137 @@ router.post('/logout', (req, res) => {
           break;
         }
       }
+      authRepo.bumpTokenVersion(payload.userId);
     } catch {
       // 注销尽力而为：无效/过期 token 或删除失败都不阻塞登出
     }
   }
   res.clearCookie('refresh_token');
   res.json({ message: 'Logged out successfully.' });
+});
+
+// ── 两步验证（TOTP）──
+// 状态查询：是否已启用、是否有待确认密钥、剩余恢复码数量
+router.get('/2fa/status', requireAuth, requireJwtOnly, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const info = authRepo.getTwoFactorInfo(req.user.id);
+  res.json({
+    enabled: !!(info && info.totp_enabled),
+    enabled_at: info && info.totp_enabled_at ? info.totp_enabled_at : null,
+    pending_secret: !!(info && info.totp_secret && !info.totp_enabled),
+    recovery_codes_remaining: info ? countRecoveryCodes(info.totp_recovery_codes) : 0
+  });
+});
+
+// 生成密钥：只写入待确认状态，用户需用认证器扫描/输入后提交 6 位验证码才会真正启用
+router.post('/2fa/setup', requireAuth, requireJwtOnly, twoFactorManageRateLimit, (req, res) => {
+  const user = authRepo.getUserById(req.user.id);
+  if (!user) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'User not found.' });
+  }
+  if (user.totp_enabled) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '两步验证已启用，如需重置请先关闭。' });
+  }
+  const secret = generateSecret();
+  authRepo.setPendingTotpSecret(user.id, secret);
+  res.set('Cache-Control', 'no-store').json({
+    secret,
+    otpauth_url: buildOtpauthUrl(secret, { issuer: 'NoldOJ', account: user.username }),
+    issuer: 'NoldOJ',
+    account: user.username
+  });
+});
+
+// 启用：校验一次 TOTP 后置为启用，并一次性返回 10 个恢复码
+router.post('/2fa/enable', requireAuth, requireJwtOnly, twoFactorManageRateLimit, (req, res) => {
+  const code = String(req.body?.code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '请输入认证器中的 6 位动态验证码。' });
+  }
+  const user = authRepo.getUserById(req.user.id);
+  if (!user) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'User not found.' });
+  }
+  if (user.totp_enabled) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '两步验证已启用。' });
+  }
+  if (!user.totp_secret) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '请先获取两步验证密钥。' });
+  }
+  if (!verifyTotp(user.totp_secret, code)) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '动态验证码错误或已过期，请重试。' });
+  }
+  const recoveryCodes = generateRecoveryCodes(10);
+  authRepo.enableTotp(user.id, JSON.stringify(recoveryCodes.map(hashRecoveryCode)));
+  res.set('Cache-Control', 'no-store').json({
+    enabled: true,
+    recovery_codes: recoveryCodes,
+    message: '两步验证已启用，请妥善保存恢复码（每个只能使用一次）。'
+  });
+});
+
+// 关闭：需密码或当前 TOTP 二次确认；关闭后递增会话版本并吊销全部会话，强制重新登录
+router.post('/2fa/disable', requireAuth, requireJwtOnly, twoFactorManageRateLimit, (req, res) => {
+  const { password, code } = req.body || {};
+  const user = authRepo.getUserById(req.user.id);
+  if (!user) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'User not found.' });
+  }
+  if (!user.totp_enabled) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_STATE', message: '当前未启用两步验证。' });
+  }
+  const pwdOk = !!password && bcrypt.compareSync(String(password), user.password_hash);
+  const codeOk = !!code && verifyTotp(user.totp_secret, code);
+  if (!pwdOk && !codeOk) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '请提供正确的登录密码或当前动态验证码以确认关闭。' });
+  }
+  authRepo.disableTotp(user.id);
+  authRepo.revokeAllSessions(user.id);
+  res.clearCookie('refresh_token');
+  res.json({ disabled: true, message: '两步验证已关闭，所有会话已注销，请重新登录。' });
+});
+
+// 登录第二步：用挑战令牌 + TOTP/恢复码换取正式会话
+router.post('/2fa/verify', twoFactorVerifyRateLimit, async (req, res) => {
+  const { challenge_token, code, recovery_code } = req.body || {};
+  if (!challenge_token) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: '缺少两步验证挑战令牌。' });
+  }
+  let payload;
+  try {
+    payload = verifyTwoFactorChallenge(challenge_token);
+  } catch {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: '两步验证挑战已过期，请重新登录。' });
+  }
+  const user = authRepo.getUserById(payload.userId);
+  if (!user || !user.totp_enabled || !user.totp_secret) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: '该账号未启用两步验证。' });
+  }
+  if (user.banned) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '此账号已被封禁，请联系管理员解封。' });
+  }
+  let remaining = null;
+  let ok = false;
+  if (recovery_code) {
+    const result = verifyRecoveryCode(user.totp_recovery_codes, recovery_code);
+    if (result.ok) {
+      ok = true;
+      remaining = result.remaining;
+    }
+  } else if (verifyTotp(user.totp_secret, code)) {
+    ok = true;
+  }
+  if (!ok) {
+    return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: '动态验证码或恢复码错误，请重试。' });
+  }
+  if (remaining !== null) {
+    authRepo.updateRecoveryCodes(user.id, remaining);
+  }
+  const accessToken = generateAccessToken(user.id, { amr: ['pwd', 'totp'] });
+  const refreshToken = generateRefreshToken(user.id);
+  setRefreshCookie(res, refreshToken);
+  await ojEventBus.post(CORE_EVENTS.USER_AFTER_LOGIN, { userId: user.id, username: user.username, role: user.role });
+  res.json(buildLoginPayload(user, accessToken));
 });
 
 // 凭据自检：返回当前使用的凭据类型、对应用户；PAT 额外返回权限范围与到期信息。

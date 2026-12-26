@@ -5,6 +5,7 @@ const sandbox = require('../../sandbox/executor');
 const config = require('../../config/config');
 const { compareOutputEx } = require('./compare');
 const { evaluateSimple, evaluateWithGroups, topoSortGroups } = require('./scoring');
+const compileOptions = require('../../utils/compileOptions');
 
 // 魔法数字常量: 评分规则 / 日志截断 / 资源限制
 const MAX_OUTPUT_LOG_CHARS = 4096;
@@ -130,6 +131,8 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
 
   const langConfig = sandbox.loadLanguageConfig();
   const lang = langConfig[submission.language] || { compile: '', run: '', ext: '.txt' };
+  // 题目级编译选项（白名单枚举）：只影响编译命令，不改变评测语义与运行参数
+  const compileFlags = compileOptions.flagsFor(submission.language, problem.compile_options);
   let workDir, srcFile, exeFile, isWindows, isMultiFile = false;
 
   const groups = db.prepare('SELECT * FROM test_groups WHERE problem_id = ? ORDER BY id').all(problemId);
@@ -228,7 +231,7 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         sandbox.cleanupWorkDir(workDir);
         return;
       }
-      compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile);
+      compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
       if (compileResult.success) {
         const gCr = sandbox.compileCppSources([graderMain], workDir, 'grader');
         if (!gCr.success) {
@@ -245,7 +248,7 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         compileResult = sandbox.compileCppSources(sources, workDir, 'program');
         if (compileResult.success) exeFile = compileResult.exePath.replace(/\.exe$/i, '');
       } else {
-        compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile);
+        compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
       }
       if (compileResult.success) {
         if (problem.interactor_code && problem.interactor_code.trim()) {
@@ -264,7 +267,7 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         }
       }
     } else {
-      compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile);
+      compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
     }
 
     if (!compileResult.success) {

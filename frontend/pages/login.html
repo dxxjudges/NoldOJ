@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>登录 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
   <style>
     .captcha-svg svg { display: block; }
@@ -23,7 +22,7 @@
         <p class="text-gray-500 dark:text-gray-400 mt-2">登录你的 NoldOJ 账户</p>
       </div>
 <div id="error" role="alert" class="hidden mb-4 px-4 py-3 border-2 border-red-400 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-xl text-sm font-medium"></div>
-      <form onsubmit="handleLogin(event)">
+      <form id="loginForm" onsubmit="handleLogin(event)">
         <div class="mb-4">
           <label for="username" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">用户名</label>
           <input id="username" type="text" required class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white" placeholder="请输入用户名">
@@ -41,6 +40,15 @@
         </div>
         <button type="submit" id="loginBtn" class="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition">登 录</button>
       </form>
+      <form id="twofaForm" class="hidden" onsubmit="handleTwoFactor(event)">
+        <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">该账号已启用两步验证。请输入认证器 App 中的 6 位动态验证码；无法获取时可改用一次性恢复码。</p>
+        <div class="mb-4">
+          <label for="twofaCode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">动态验证码 / 恢复码</label>
+          <input id="twofaCode" type="text" autocomplete="one-time-code" maxlength="24" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition dark:bg-gray-700 dark:text-white font-mono tracking-widest" placeholder="6 位数字或 xxxxx-xxxxx">
+        </div>
+        <button type="submit" id="twofaBtn" class="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 transition">验 证</button>
+        <button type="button" onclick="backToLogin()" class="w-full mt-2 py-2 text-sm text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition">返回重新登录</button>
+      </form>
       <p class="text-center mt-6 text-sm text-gray-500 dark:text-gray-400">还没有账号？<a href="/pages/register.html" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 font-medium">立即注册</a> · <a href="/pages/forgot-password.html" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 font-medium">忘记密码</a></p>
       <p class="text-center mt-3 text-xs text-gray-400 dark:text-gray-500">继续使用即表示你同意<a href="/pages/terms.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">《用户协议》</a>和<a href="/pages/privacy.html" class="text-indigo-600 dark:text-indigo-400 hover:underline">《隐私政策》</a></p>
     </div>
@@ -49,6 +57,7 @@
     document.getElementById('nav').innerHTML = renderNav('');
     let captchaId = '';
     let captchaEnabled = false;
+    let challengeToken = '';
 
     loadCaptcha((s) => {
       captchaId = s.id;
@@ -70,6 +79,16 @@
           body.captcha_code = document.getElementById('captchaCode').value;
         }
         const data = await apiCall('POST', '/auth/login', body);
+        if (data.two_factor_required) {
+          // 账号已启用两步验证：切到动态验证码表单，用挑战令牌换取正式会话
+          challengeToken = data.challenge_token;
+          document.getElementById('loginForm').classList.add('hidden');
+          document.getElementById('twofaForm').classList.remove('hidden');
+          document.getElementById('twofaCode').value = '';
+          document.getElementById('twofaCode').focus();
+          btn.disabled = false; btn.textContent = '登 录';
+          return;
+        }
         setToken(data.access_token);
         setUser(data.user);
         window.location.href = '/pages/index.html';
@@ -83,6 +102,38 @@
             captchaEnabled = s.enabled;
           });
         }
+      }
+    }
+
+    function backToLogin() {
+      challengeToken = '';
+      document.getElementById('twofaForm').classList.add('hidden');
+      document.getElementById('loginForm').classList.remove('hidden');
+      document.getElementById('password').value = '';
+      hideError('error');
+    }
+
+    async function handleTwoFactor(e) {
+      e.preventDefault();
+      const btn = document.getElementById('twofaBtn');
+      const value = document.getElementById('twofaCode').value.trim();
+      if (!value) {
+        showError('error', '请输入动态验证码或恢复码');
+        return;
+      }
+      btn.disabled = true; btn.textContent = '验证中...';
+      hideError('error');
+      try {
+        const body = { challenge_token: challengeToken };
+        if (/^\d{6}$/.test(value)) body.code = value;
+        else body.recovery_code = value;
+        const data = await apiCall('POST', '/auth/2fa/verify', body);
+        setToken(data.access_token);
+        setUser(data.user);
+        window.location.href = '/pages/index.html';
+      } catch (err) {
+        showError('error', err.message || '验证失败');
+        btn.disabled = false; btn.textContent = '验 证';
       }
     }
   </script>

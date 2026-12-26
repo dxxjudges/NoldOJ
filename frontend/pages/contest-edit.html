@@ -6,8 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>编辑比赛 - NoldOJ</title>
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <link rel="stylesheet" href="/js/katex/katex.min.css">
   <script src="/js/katex/katex.min.js"></script>
   <script src="/js/katex/auto-render.min.js"></script>
@@ -97,6 +96,34 @@
             <div>
               <label for="cMaxTeamSize" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">每队最大人数（组队模式生效）</label>
               <input id="cMaxTeamSize" type="number" min="1" max="10" value="3" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="cTemplate" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">赛制模板（一键填充）</label>
+              <select id="cTemplate" onchange="applyContestTemplate()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+                <option value="">自定义</option>
+              </select>
+            </div>
+            <div>
+              <label for="cScoringMode" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">赛制</label>
+              <select id="cScoringMode" onchange="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+                <option value="acm">ACM（解题数 + 罚时）</option>
+                <option value="oi">OI / IOI（总分制）</option>
+              </select>
+            </div>
+            <div>
+              <label for="cPenalty" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">ACM 罚时（分钟/次错交）</label>
+              <input id="cPenalty" type="number" min="0" max="600" value="20" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white">
+            </div>
+            <div>
+              <label for="cReleaseMode" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">放题方式</label>
+              <select id="cReleaseMode" onchange="syncReleaseInterval(); schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-sm dark:bg-gray-900 dark:text-white">
+                <option value="all">开场全部放出</option>
+                <option value="schedule">按间隔渐进放题</option>
+              </select>
+            </div>
+            <div>
+              <label for="cReleaseInterval" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">放题间隔（分钟，第 i 题顺延 i×间隔）</label>
+              <input id="cReleaseInterval" type="number" min="0" max="1440" value="0" oninput="schedulePreview()" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm dark:bg-gray-900 dark:text-white disabled:opacity-50">
             </div>
           </div>
           <div class="flex flex-wrap gap-5 pt-1">
@@ -386,6 +413,38 @@
       } catch (err) { showToast(err.message || '移除失败', 'error'); }
     }
 
+    function syncReleaseInterval() {
+      const mode = document.getElementById('cReleaseMode').value;
+      const input = document.getElementById('cReleaseInterval');
+      input.disabled = mode !== 'schedule';
+      if (mode !== 'schedule') input.value = 0;
+    }
+
+    let contestTemplates = [];
+    async function loadContestTemplates() {
+      try {
+        const res = await apiCall('GET', '/contests/templates');
+        contestTemplates = res.templates || [];
+        const sel = document.getElementById('cTemplate');
+        sel.innerHTML = '<option value="">自定义</option>'
+          + contestTemplates.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function applyContestTemplate() {
+      const id = document.getElementById('cTemplate').value;
+      const t = contestTemplates.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById('cScoringMode').value = t.scoring_mode;
+      document.getElementById('cPenalty').value = t.penalty_minutes;
+      document.getElementById('cReleaseMode').value = t.release_mode;
+      syncReleaseInterval();
+      document.getElementById('cReleaseInterval').value = t.release_interval_minutes;
+      schedulePreview();
+    }
+
     async function saveContest() {
       if (!canManage) return;
       const title = document.getElementById('cTitle').value.trim();
@@ -403,8 +462,18 @@
         stats_public: document.getElementById('cStats').checked,
         team_mode: document.getElementById('cTeamMode').checked,
         max_team_size: parseInt(document.getElementById('cMaxTeamSize').value, 10) || 3,
+        scoring_mode: document.getElementById('cScoringMode').value,
+        penalty_minutes: parseInt(document.getElementById('cPenalty').value, 10) || 0,
+        release_mode: document.getElementById('cReleaseMode').value,
+        release_interval_minutes: parseInt(document.getElementById('cReleaseInterval').value, 10) || 0,
         is_hidden: document.getElementById('cHidden').checked
       };
+
+      // 与服务端校验一致：渐进放题必须有间隔，否则本地先拦下
+      if (payload.release_mode === 'schedule' && payload.release_interval_minutes <= 0) {
+        btns.forEach(b => { if (b) b.disabled = false; });
+        return showToast('渐进放题需要设置大于 0 的放题间隔', 'warning');
+      }
 
       const btns = [document.getElementById('topSaveBtn'), document.getElementById('bottomSaveBtn')];
       btns.forEach(b => { if (b) b.disabled = true; });
@@ -432,6 +501,8 @@
     async function init() {
       if (!canManage) return;
       initVisibilityControl('cVisibilityBox', 'cVisibility', 'cVisibilityGroups');
+      syncReleaseInterval();
+      loadContestTemplates();
       if (editId) {
         document.getElementById('pageTitle').textContent = `编辑比赛 #${editId}`;
         document.title = `编辑比赛 #${editId} - NoldOJ`;
@@ -450,6 +521,11 @@
           document.getElementById('cStats').checked = !!c.stats_public;
           document.getElementById('cTeamMode').checked = !!c.team_mode;
           document.getElementById('cMaxTeamSize').value = c.max_team_size || 3;
+          document.getElementById('cScoringMode').value = c.scoring_mode === 'oi' ? 'oi' : 'acm';
+          document.getElementById('cPenalty').value = Number.isInteger(c.penalty_minutes) ? c.penalty_minutes : 20;
+          document.getElementById('cReleaseMode').value = c.release_mode === 'schedule' ? 'schedule' : 'all';
+          document.getElementById('cReleaseInterval').value = c.release_interval_minutes || 0;
+          syncReleaseInterval();
           document.getElementById('cHidden').checked = !!c.is_hidden;
           if (canManageVisibility()) {
             showVisibilityControl('cVisibilityBox', 'cVisibilityGroups');

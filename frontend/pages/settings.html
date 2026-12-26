@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>账号设置 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100">
@@ -107,6 +106,77 @@
             </div>
             <div class="flex justify-end">
               <button type="button" onclick="submitPasswordChange()" class="px-5 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700">更新密码</button>
+            </div>
+          </div>
+
+          <!-- AI 每日额度（任务 33） -->
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">AI 使用额度</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">按 UTC 自然日统计，跨天自动清零；上限由管理员在 <code class="font-mono">config/ai.txt</code> 配置，0 表示不限量。</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="aiUsageDay" class="text-xs text-gray-500 dark:text-gray-400"></span>
+                <button type="button" onclick="loadAiUsage()" class="px-3 py-1.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">刷新</button>
+              </div>
+            </div>
+            <div id="aiUsageList" class="space-y-3 text-sm text-gray-500 dark:text-gray-400">加载中...</div>
+          </div>
+
+          <!-- 两步验证（TOTP） -->
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 space-y-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">两步验证（2FA）</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">启用后登录需额外输入认证器 App 生成的 6 位动态验证码；启用状态下创建访问令牌也需要动态验证码。</p>
+              </div>
+              <span id="twofaStatusBadge" class="px-2.5 py-1 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">加载中...</span>
+            </div>
+
+            <div id="twofaSetupBox" class="hidden space-y-3">
+              <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-sm space-y-2">
+                <p class="text-gray-600 dark:text-gray-300">1. 在认证器 App（Google Authenticator / Microsoft Authenticator 等）中手动添加账户，密钥：</p>
+                <div class="flex gap-2">
+                  <input id="twofaSecret" readonly class="flex-1 px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-mono text-xs">
+                  <button type="button" onclick="copyTwofaSecret()" class="px-3 py-2 rounded-xl bg-gray-600 text-white text-sm hover:bg-gray-700 whitespace-nowrap">复制</button>
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400 break-all">或直接打开：<a id="twofaOtpauth" href="#" target="_blank" rel="noopener" class="text-indigo-600 dark:text-indigo-400 hover:underline">otpauth 链接</a></p>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-3 sm:items-end">
+                <div class="flex-1">
+                  <label for="twofaEnableCode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">输入 App 显示的 6 位验证码以完成启用</label>
+                  <input id="twofaEnableCode" type="text" inputmode="numeric" maxlength="6" placeholder="6 位动态验证码" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white text-sm">
+                </div>
+                <button type="button" id="twofaEnableBtn" onclick="enableTwoFactor()" class="px-5 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 whitespace-nowrap">启用</button>
+              </div>
+            </div>
+
+            <div id="twofaRecoveryBox" class="hidden rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 p-4">
+              <p class="text-sm font-semibold text-amber-800 dark:text-amber-200 mb-2">恢复码（仅显示一次，请离线妥善保存，每个只能使用一次）</p>
+              <pre id="twofaRecoveryCodes" class="text-xs font-mono whitespace-pre-wrap text-amber-900 dark:text-amber-100"></pre>
+              <button type="button" onclick="copyTwofaRecovery()" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs hover:bg-amber-700">复制全部</button>
+            </div>
+
+            <div id="twofaEnabledBox" class="hidden space-y-3">
+              <p class="text-sm text-gray-600 dark:text-gray-300">当前已启用。剩余一次性恢复码：<strong id="twofaRecoveryLeft">0</strong> 个。</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="twofaDisablePassword" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">登录密码</label>
+                  <input id="twofaDisablePassword" type="password" autocomplete="current-password" placeholder="输入登录密码" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white text-sm">
+                </div>
+                <div>
+                  <label for="twofaDisableCode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">或当前动态验证码</label>
+                  <input id="twofaDisableCode" type="text" inputmode="numeric" maxlength="6" placeholder="6 位动态验证码" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl font-mono focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-gray-900 dark:text-white text-sm">
+                </div>
+              </div>
+              <div class="flex justify-end">
+                <button type="button" id="twofaDisableBtn" onclick="disableTwoFactor()" class="px-5 py-2 bg-red-600 text-white text-sm font-semibold rounded-xl hover:bg-red-700">关闭两步验证</button>
+              </div>
+            </div>
+
+            <div id="twofaDisabledBox">
+              <button type="button" onclick="setupTwoFactor()" class="px-5 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700">启用两步验证</button>
             </div>
           </div>
         </section>
@@ -260,7 +330,44 @@
         history.replaceState(null, '', '#' + target);
       }
       if (target === 'tokens') loadTokens();
+      if (target === 'security') { loadTwoFactorStatus(); loadAiUsage(); }
+      if (target !== 'security') {
+        const recoveryBox = document.getElementById('twofaRecoveryBox');
+        if (recoveryBox) recoveryBox.classList.add('hidden');
+      }
       if (target === 'upload' && canUseUpload) loadMyFilesInSettings();
+    }
+
+    // 第 33 项：AI 每日额度只读展示（GET /users/me/ai-usage）
+    async function loadAiUsage() {
+      const box = document.getElementById('aiUsageList');
+      if (!box) return;
+      try {
+        const data = await apiCall('GET', '/users/me/ai-usage');
+        document.getElementById('aiUsageDay').textContent = `统计日期（UTC）：${data.day}`;
+        const rows = (data.features || []);
+        if (rows.length === 0) {
+          box.innerHTML = '<p class="text-gray-400">暂无 AI 功能配置。</p>';
+          return;
+        }
+        box.innerHTML = rows.map(f => {
+          const pct = f.unlimited ? 0 : Math.min(100, Math.round(f.used / Math.max(1, f.limit) * 100));
+          const barColor = f.unlimited ? 'bg-emerald-500' : pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-indigo-500';
+          const right = f.unlimited ? `${f.used} 次（不限量）` : `${f.used} / ${f.limit} 次 · 剩余 ${f.remaining}`;
+          return `
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-medium text-gray-700 dark:text-gray-200">${escapeHtml(f.label || f.feature)}</span>
+                <span class="text-gray-500 dark:text-gray-400">${right}</span>
+              </div>
+              <div class="w-full h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                <div class="h-2 ${barColor}" style="width:${f.unlimited ? 100 : pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+      } catch (err) {
+        box.innerHTML = `<p class="text-red-500">加载失败：${escapeHtml(err.message || '未知错误')}</p>`;
+      }
     }
 
     async function loadMeForSettings() {
@@ -481,7 +588,20 @@
       const resources = Array.from(document.querySelectorAll('input[name="resource"]:checked')).map(i => i.value);
 
       try {
-        const data = await apiCall('POST', '/users/me/tokens', { name, expires_in_days: days, scopes, resources });
+        const payload = { name, expires_in_days: days, scopes, resources };
+        let data;
+        try {
+          data = await apiCall('POST', '/users/me/tokens', payload);
+        } catch (err) {
+          // 账号启用两步验证时，创建令牌需附加一次性动态验证码
+          if (err && err.reason === 'ERR_TOTP_REQUIRED') {
+            const code = (prompt('请输入认证器中的 6 位动态验证码以创建令牌') || '').trim();
+            if (!code) return false;
+            data = await apiCall('POST', '/users/me/tokens', { ...payload, totp_code: code });
+          } else {
+            throw err;
+          }
+        }
         document.getElementById('createdToken').value = data.token;
         document.getElementById('createdBox').classList.remove('hidden');
         document.getElementById('createForm').reset();
@@ -514,6 +634,102 @@
         loadTokens();
       } catch (e) {
         showToast(e.message || '吊销失败', 'error');
+      }
+    }
+
+    // ── 两步验证（TOTP） ──
+    let twofaSecretCache = '';
+
+    async function loadTwoFactorStatus() {
+      try {
+        const s = await apiCall('GET', '/auth/2fa/status');
+        const badge = document.getElementById('twofaStatusBadge');
+        badge.textContent = s.enabled ? '已启用' : '未启用';
+        badge.className = s.enabled
+          ? 'px-2.5 py-1 text-xs rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+          : 'px-2.5 py-1 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300';
+        document.getElementById('twofaEnabledBox').classList.toggle('hidden', !s.enabled);
+        document.getElementById('twofaDisabledBox').classList.toggle('hidden', !!s.enabled || !!s.pending_secret);
+        document.getElementById('twofaSetupBox').classList.toggle('hidden', !(s.pending_secret && !s.enabled));
+        document.getElementById('twofaRecoveryLeft').textContent = String(s.recovery_codes_remaining || 0);
+      } catch (e) {
+        showToast(e.message || '加载两步验证状态失败', 'error');
+      }
+    }
+
+    async function setupTwoFactor() {
+      try {
+        const data = await apiCall('POST', '/auth/2fa/setup', {});
+        twofaSecretCache = data.secret || '';
+        document.getElementById('twofaSecret').value = twofaSecretCache;
+        const link = document.getElementById('twofaOtpauth');
+        link.href = data.otpauth_url || '#';
+        link.textContent = '在认证器 App 中打开';
+        document.getElementById('twofaSetupBox').classList.remove('hidden');
+        document.getElementById('twofaDisabledBox').classList.add('hidden');
+        document.getElementById('twofaEnableCode').value = '';
+        showToast('请输入认证器中的 6 位验证码完成启用', 'success');
+      } catch (e) {
+        showToast(e.message || '生成两步验证密钥失败', 'error');
+      }
+    }
+
+    async function copyTwofaSecret() {
+      if (!twofaSecretCache) return;
+      try {
+        await navigator.clipboard.writeText(twofaSecretCache);
+        showToast('密钥已复制', 'success');
+      } catch {
+        showToast('复制失败，请手动选择密钥复制', 'error');
+      }
+    }
+
+    async function enableTwoFactor() {
+      const code = document.getElementById('twofaEnableCode').value.trim();
+      if (!/^\d{6}$/.test(code)) return showToast('请输入 6 位动态验证码', 'warning');
+      const btn = document.getElementById('twofaEnableBtn');
+      btn.disabled = true;
+      try {
+        const data = await apiCall('POST', '/auth/2fa/enable', { code });
+        const box = document.getElementById('twofaRecoveryBox');
+        document.getElementById('twofaRecoveryCodes').textContent = (data.recovery_codes || []).join('\n');
+        box.classList.remove('hidden');
+        document.getElementById('twofaSetupBox').classList.add('hidden');
+        showToast('两步验证已启用', 'success');
+        await loadTwoFactorStatus();
+      } catch (e) {
+        showToast(e.message || '启用失败', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function copyTwofaRecovery() {
+      const text = document.getElementById('twofaRecoveryCodes').textContent;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('恢复码已复制', 'success');
+      } catch {
+        showToast('复制失败，请手动选择复制', 'error');
+      }
+    }
+
+    async function disableTwoFactor() {
+      const password = document.getElementById('twofaDisablePassword').value;
+      const code = document.getElementById('twofaDisableCode').value.trim();
+      if (!password && !code) return showToast('请输入登录密码或当前动态验证码', 'warning');
+      if (!confirm('关闭两步验证后所有会话将被注销，需要重新登录。确定继续？')) return;
+      const btn = document.getElementById('twofaDisableBtn');
+      btn.disabled = true;
+      try {
+        await apiCall('POST', '/auth/2fa/disable', { password, code });
+        showToast('两步验证已关闭，请重新登录', 'success');
+        clearToken();
+        setTimeout(() => { window.location.href = '/pages/login.html'; }, 800);
+      } catch (e) {
+        showToast(e.message || '关闭失败', 'error');
+        btn.disabled = false;
       }
     }
 
@@ -591,6 +807,7 @@
 
     const initHash = (window.location.hash || '').replace(/^#/, '');
     loadMeForSettings();
+    loadTwoFactorStatus();
     showSettingTab(initHash || 'profile');
   </script>
 </body>

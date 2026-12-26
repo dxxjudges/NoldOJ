@@ -125,6 +125,10 @@ async function initDB() {
   if (!cols.includes('bio')) sqlDb.exec("ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''");
   if (!cols.includes('provider')) sqlDb.exec("ALTER TABLE users ADD COLUMN provider TEXT DEFAULT ''");
   if (!cols.includes('rating')) sqlDb.exec("ALTER TABLE users ADD COLUMN rating INTEGER DEFAULT 1500");
+  // Glicko-2 评分状态（RD / 波动率 / 最近更新时刻）：存量用户默认给"新用户"水平
+  if (!cols.includes('rating_deviation')) sqlDb.exec('ALTER TABLE users ADD COLUMN rating_deviation REAL DEFAULT 350');
+  if (!cols.includes('rating_volatility')) sqlDb.exec('ALTER TABLE users ADD COLUMN rating_volatility REAL DEFAULT 0.06');
+  if (!cols.includes('rating_updated_at')) sqlDb.exec("ALTER TABLE users ADD COLUMN rating_updated_at TEXT DEFAULT ''");
   if (!cols.includes('hide_rating')) sqlDb.exec("ALTER TABLE users ADD COLUMN hide_rating INTEGER DEFAULT 0");
   // 隐私开关: 成就/看板/收藏 对其它非 admin 用户保密（admin/su 始终可见）
   if (!cols.includes('hide_achievements')) sqlDb.exec("ALTER TABLE users ADD COLUMN hide_achievements INTEGER DEFAULT 0");
@@ -159,7 +163,8 @@ async function initDB() {
     ['interactor_name', "TEXT DEFAULT ''"],
     ['grader_files', "TEXT DEFAULT '{}'"],
     ['generator_code', "TEXT DEFAULT ''"],
-    ['generator_exe', "TEXT DEFAULT ''"]
+    ['generator_exe', "TEXT DEFAULT ''"],
+    ['compile_options', "TEXT DEFAULT '{}'"]
   ];
   for (const [col, ddl] of cliProbCols) {
     if (!probCols.includes(col)) sqlDb.exec(`ALTER TABLE problems ADD COLUMN ${col} ${ddl}`);
@@ -201,6 +206,7 @@ async function initDB() {
         generator_code TEXT DEFAULT '',
         generator_exe TEXT DEFAULT '',
         allowed_languages TEXT DEFAULT '[]',
+        compile_options TEXT DEFAULT '{}',
         subtask_mode TEXT DEFAULT 'simple' CHECK(subtask_mode IN ('simple','advanced','group','all_or_nothing')),
         scoring_script TEXT DEFAULT '',
         sample_input TEXT DEFAULT '',
@@ -448,6 +454,12 @@ async function initDB() {
   if (!cols.includes('email_verified')) sqlDb.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0");
   if (!cols.includes('max_file_size')) sqlDb.exec("ALTER TABLE users ADD COLUMN max_file_size INTEGER DEFAULT 0");
   if (!cols.includes('max_storage')) sqlDb.exec("ALTER TABLE users ADD COLUMN max_storage INTEGER DEFAULT 0");
+  // 两步验证（TOTP）与令牌版本：版本递增后旧 access token 立即失效（强制登出/改密联动）
+  if (!cols.includes('token_version')) sqlDb.exec('ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0');
+  if (!cols.includes('totp_secret')) sqlDb.exec("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''");
+  if (!cols.includes('totp_enabled')) sqlDb.exec('ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0');
+  if (!cols.includes('totp_recovery_codes')) sqlDb.exec("ALTER TABLE users ADD COLUMN totp_recovery_codes TEXT DEFAULT ''");
+  if (!cols.includes('totp_enabled_at')) sqlDb.exec("ALTER TABLE users ADD COLUMN totp_enabled_at TEXT DEFAULT ''");
 
   const tcCols = tableCols('test_cases');
   if (!tcCols.includes('time_limit')) sqlDb.exec("ALTER TABLE test_cases ADD COLUMN time_limit INTEGER");
@@ -554,6 +566,11 @@ async function initDB() {
   if (!contestCols.includes('unfrozen')) sqlDb.exec("ALTER TABLE contests ADD COLUMN unfrozen INTEGER DEFAULT 0");
   if (!contestCols.includes('unfrozen_at')) sqlDb.exec("ALTER TABLE contests ADD COLUMN unfrozen_at TEXT");
   if (!contestCols.includes('stats_public')) sqlDb.exec("ALTER TABLE contests ADD COLUMN stats_public INTEGER DEFAULT 0");
+  // 赛制细分：ACM 罚时 / OI 总分 / 定时渐进放题
+  if (!contestCols.includes('scoring_mode')) sqlDb.exec("ALTER TABLE contests ADD COLUMN scoring_mode TEXT DEFAULT 'acm'");
+  if (!contestCols.includes('penalty_minutes')) sqlDb.exec('ALTER TABLE contests ADD COLUMN penalty_minutes INTEGER DEFAULT 20');
+  if (!contestCols.includes('release_mode')) sqlDb.exec("ALTER TABLE contests ADD COLUMN release_mode TEXT DEFAULT 'all'");
+  if (!contestCols.includes('release_interval_minutes')) sqlDb.exec('ALTER TABLE contests ADD COLUMN release_interval_minutes INTEGER DEFAULT 0');
 
   // 功能7：题单表
   if (!tableExists('problem_sets')) {
@@ -676,6 +693,10 @@ async function initDB() {
     )`);
     sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_plagiarism_pairs_task ON plagiarism_pairs(task_id)');
   }
+  // 第 32 项：查重任务新增「token 归一化」开关列（老库渐进 ALTER）
+  if (tableExists('plagiarism_tasks') && !tableCols('plagiarism_tasks').includes('normalize')) {
+    sqlDb.exec('ALTER TABLE plagiarism_tasks ADD COLUMN normalize INTEGER NOT NULL DEFAULT 0');
+  }
 
   // 功能11：题目收藏
   if (!tableExists('user_favorites')) {
@@ -727,6 +748,18 @@ async function initDB() {
     const ins = sqlDb.prepare('INSERT INTO achievements (code, name, description, icon) VALUES (?, ?, ?, ?)');
     for (const [code, name, desc, icon] of presetAchievements) ins.run(code, name, desc, icon);
   }
+
+  // 批量重判（二期）：Rating 变化量计划列。老库由 schema.sql 的 CREATE TABLE IF NOT EXISTS
+  // 建表时缺这两列，这里渐进补列。
+  const rjbCols = tableCols('rejudge_batches');
+  if (!rjbCols.includes('rating_plan')) sqlDb.exec('ALTER TABLE rejudge_batches ADD COLUMN rating_plan TEXT DEFAULT NULL');
+  if (!rjbCols.includes('rating_applied_at')) sqlDb.exec('ALTER TABLE rejudge_batches ADD COLUMN rating_applied_at TEXT DEFAULT NULL');
+
+  // 语言矩阵自动检测（1a）：版本快照 / 自动维护标记 / 探针时间
+  const langCols = tableCols('languages');
+  if (!langCols.includes('version')) sqlDb.exec("ALTER TABLE languages ADD COLUMN version TEXT DEFAULT ''");
+  if (!langCols.includes('auto')) sqlDb.exec('ALTER TABLE languages ADD COLUMN auto INTEGER DEFAULT 1');
+  if (!langCols.includes('probed_at')) sqlDb.exec("ALTER TABLE languages ADD COLUMN probed_at TEXT DEFAULT ''");
 
   const langCount = sqlDb.prepare('SELECT COUNT(*) as c FROM languages').get()?.c || 0;
   if (langCount === 0) {
@@ -817,6 +850,22 @@ async function initDB() {
       INSERT OR IGNORE INTO user_groups (user_id, group_id, joined_at) SELECT NEW.id, id, datetime('now') FROM groups WHERE kind='personal' AND owner_id = NEW.id;
       INSERT OR IGNORE INTO user_groups (user_id, group_id, joined_at) SELECT NEW.id, id, datetime('now') FROM groups WHERE kind='all_users';
     END;`);
+
+  // 班级表（第 2 期第 11 项）：DDL 与 schema.sql 逐字一致，老库在此自愈
+  if (!tableExists('classes')) {
+    sqlDb.exec(`CREATE TABLE IF NOT EXISTS classes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      group_id INTEGER NOT NULL UNIQUE,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    )`);
+  }
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_classes_group ON classes(group_id)');
 
   // 2) 实体可见性列：老库渐进 ALTER。DEFAULT 'public' 即满足"存量实体全部公开"，
   //    无需额外回填语句。CHECK 约束随 ALTER 一并落到表定义上。
@@ -1006,6 +1055,109 @@ async function initDB() {
       'INSERT OR IGNORE INTO mod_store_sources (name, url, enabled, is_official) VALUES (?, ?, 1, 1)'
     ).run('NoldOJ 官方模组商店 (GitHub)', defaultStoreUrl);
   }
+
+  // 学习路径（第 14 项）：DDL 与 schema.sql 逐字一致，老库/被外部删表时自愈
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS learning_paths (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    is_public INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS learning_path_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path_id INTEGER NOT NULL,
+    problem_id INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    note TEXT DEFAULT '',
+    UNIQUE (path_id, problem_id),
+    FOREIGN KEY (path_id) REFERENCES learning_paths(id) ON DELETE CASCADE,
+    FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_lpi_path ON learning_path_items(path_id, sort_order)');
+
+  // 知识点图谱（第 12 项）：DDL 与 schema.sql 逐字一致，老库/被外部删表时自愈
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS knowledge_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    description TEXT DEFAULT '',
+    parent_id INTEGER,
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (parent_id) REFERENCES knowledge_points(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS problem_knowledge_points (
+    problem_id INTEGER NOT NULL,
+    knowledge_point_id INTEGER NOT NULL,
+    PRIMARY KEY (problem_id, knowledge_point_id),
+    FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE,
+    FOREIGN KEY (knowledge_point_id) REFERENCES knowledge_points(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_pkp_kp ON problem_knowledge_points(knowledge_point_id)');
+
+  // AI 每日用量（第 3 期第 33 项）：DDL 与 schema.sql 逐字一致，老库/被外部删表时自愈
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS ai_usage (
+    user_id INTEGER NOT NULL,
+    feature TEXT NOT NULL,
+    day TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, feature, day),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_ai_usage_day ON ai_usage(day)');
+
+  // 第 4 期第 18 项 文章勘误：DDL 与 schema.sql 逐字一致，老库/被外部删表时自愈
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS article_errata (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    article_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+    handler_id INTEGER DEFAULT NULL,
+    handle_note TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (handler_id) REFERENCES users(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_article_errata_article ON article_errata(article_id, id)');
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_article_errata_user ON article_errata(user_id, id)');
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_article_errata_status ON article_errata(status, id)');
+
+  // 第 4 期第 19 项 内容举报：含"同一用户对同一目标仅一条待处理"的部分唯一索引
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS content_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_type TEXT NOT NULL CHECK(target_type IN ('article','comment','discussion','reply')),
+    target_id INTEGER NOT NULL,
+    reporter_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    detail TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','resolved','rejected')),
+    handler_id INTEGER DEFAULT NULL,
+    handle_note TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (handler_id) REFERENCES users(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_content_reports_status ON content_reports(status, id)');
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id)');
+  sqlDb.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_content_reports_pending_uniq
+    ON content_reports(target_type, target_id, reporter_id) WHERE status = 'pending'`);
+
+  // 第 4 期第 20 项 关注关系：复合主键，取消关注即删行
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS user_follows (
+    follower_id INTEGER NOT NULL,
+    followee_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (follower_id, followee_id),
+    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (followee_id) REFERENCES users(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_user_follows_followee ON user_follows(followee_id, follower_id)');
 
   return sqlDb;
 }

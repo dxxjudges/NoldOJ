@@ -5,6 +5,7 @@ const { hasPermission } = require('../utils/permissions');
 const { ojEventBus, CORE_EVENTS } = require('../mods/eventBus');
 const { buildUpdates } = require('../utils/db');
 const { sanitizeText } = require('../utils/securityHelpers');
+const { checkContent } = require('../services/sensitive');
 
 const { sendNotFound } = require('../utils/apiErrors');
 
@@ -69,6 +70,9 @@ router.post('/', requireAuth, (req, res) => {
   if (String(content).length > MAX_CONTENT_LENGTH) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `Content must be at most ${MAX_CONTENT_LENGTH} characters.` });
   }
+  // 第 19 项：敏感词拦截（标题 + 正文）
+  const sensitive = checkContent(`${String(title)}\n${String(content)}`);
+  if (sensitive) return res.status(400).json(sensitive);
   if (!problem_id && !contest_id) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'problem_id or contest_id is required.' });
   }
@@ -137,6 +141,9 @@ router.put('/:id', requireAuth, (req, res) => {
     { key: 'title', value: title !== undefined ? sanitizeText(title).trim() : undefined },
     { key: 'content', value: content !== undefined ? sanitizeText(content).trim() : undefined }
   ], { touchUpdatedAt: true });
+  // 第 19 项：仅校验本次提交的文本字段
+  const sensitive = checkContent(`${title !== undefined ? title : ''}\n${content !== undefined ? content : ''}`);
+  if (sensitive) return res.status(400).json(sensitive);
   if (u.count === 0) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No fields to update.' });
   }
@@ -175,6 +182,8 @@ router.post('/:id/replies', requireAuth, (req, res) => {
   if (String(content).length > MAX_CONTENT_LENGTH) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: `Content must be at most ${MAX_CONTENT_LENGTH} characters.` });
   }
+  const sensitive = checkContent(String(content));
+  if (sensitive) return res.status(400).json(sensitive);
   // 限制最多两层楼中楼
   let parentId = null;
   let parentRow = null;

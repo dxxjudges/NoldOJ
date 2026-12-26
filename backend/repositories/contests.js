@@ -49,9 +49,11 @@ function countParticipants(contestId) {
   return db.prepare('SELECT COUNT(*) as c FROM contest_participants WHERE contest_id = ?').get(contestId).c;
 }
 
-function insert(title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, created_by, stats_public = 0, team_mode = 0, max_team_size = 3) {
-  return db.prepare('INSERT INTO contests (title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public, team_mode, max_team_size, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public ? 1 : 0, team_mode ? 1 : 0, max_team_size, created_by
+function insert(title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, created_by, stats_public = 0, team_mode = 0, max_team_size = 3, scoring_mode = 'acm', penalty_minutes = 20, release_mode = 'all', release_interval_minutes = 0) {
+  return db.prepare(`INSERT INTO contests (title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public, team_mode, max_team_size, scoring_mode, penalty_minutes, release_mode, release_interval_minutes, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    title, description, start_time, end_time, is_virtual, freeze_minutes, is_hidden, stats_public ? 1 : 0, team_mode ? 1 : 0, max_team_size,
+    scoring_mode, penalty_minutes, release_mode, release_interval_minutes, created_by
   );
 }
 
@@ -135,7 +137,7 @@ function removeParticipant(contestId, userId) {
 function getLeaderboardSubmissions(problemIds, timeFilter, params) {
   const placeholders = problemIds.map(() => '?').join(',');
   return db.prepare(`
-    SELECT s.user_id, s.problem_id, s.score, s.time_used, s.status, u.username, u.nickname
+    SELECT s.id, s.user_id, s.problem_id, s.score, s.time_used, s.status, s.created_at, u.username, u.nickname
     FROM submissions s
     LEFT JOIN users u ON s.user_id = u.id
     WHERE s.problem_id IN (${placeholders})
@@ -144,8 +146,23 @@ function getLeaderboardSubmissions(problemIds, timeFilter, params) {
   `).all(...params);
 }
 
-function unfreeze(id, unfrozenAt) {
-  db.prepare("UPDATE contests SET unfrozen = 1, unfrozen_at = ? WHERE id = ?").run(unfrozenAt, id);
+// 第 8 项：比赛回放事件流（比赛时间窗内的有效提交，按发生顺序返回）
+function listReplaySubmissions(problemIds, startIso, endIso) {
+  if (!Array.isArray(problemIds) || problemIds.length === 0) return [];
+  const placeholders = problemIds.map(() => '?').join(',');
+  return db.prepare(`
+    SELECT s.id, s.user_id, u.username, u.nickname, s.problem_id, s.status, s.score, s.time_used, s.created_at
+    FROM submissions s
+    LEFT JOIN users u ON u.id = s.user_id
+    WHERE s.problem_id IN (${placeholders})
+      AND s.exam_id IS NULL AND s.virtual_contest_id IS NULL
+      AND s.status NOT IN ('pending','running','compiling','judging','system_error','pending_rejudge','pending_review')
+      AND datetime(s.created_at) >= datetime(?) AND datetime(s.created_at) <= datetime(?)
+    ORDER BY datetime(s.created_at) ASC, s.id ASC
+  `).all(...problemIds, startIso, endIso);
+}
+
+function unfreeze(id, unfrozenAt) {  db.prepare("UPDATE contests SET unfrozen = 1, unfrozen_at = ? WHERE id = ?").run(unfrozenAt, id);
 }
 
 function listAnnouncements(contestId) {
@@ -159,7 +176,7 @@ function listAnnouncements(contestId) {
 }
 
 function listProblemIds(contestId) {
-  return db.prepare('SELECT problem_id FROM contest_problems WHERE contest_id = ?').all(contestId);
+  return db.prepare('SELECT problem_id, sort_order FROM contest_problems WHERE contest_id = ? ORDER BY sort_order, problem_id').all(contestId);
 }
 
 function countDiscussions(contestId) {
@@ -253,7 +270,7 @@ module.exports = {
   countList, list, getWithCreator, get, findContest, listStaffProblems, listProblems, countParticipants,
   insert, update, setVisibility, findProblem, findContestProblem, maxSortOrder, insertContestProblem, deleteContestProblem,
   deleteCascade, getUser, findParticipant, inviteParticipant, joinParticipant, listParticipants, removeParticipant,
-  getLeaderboardSubmissions, unfreeze, listAnnouncements, listProblemIds, countDiscussions, listDiscussions,
+  getLeaderboardSubmissions, listReplaySubmissions, unfreeze, listAnnouncements, listProblemIds, countDiscussions, listDiscussions,
   findUserTeam, findTeamById, findTeamByName, findTeamByCode, insertTeam, deleteTeam, countTeamMembers,
   addTeamMember, removeTeamMember, teamMembers, listTeams, listTeamMemberRows, transferOwner
 };

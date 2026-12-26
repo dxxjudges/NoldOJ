@@ -6,21 +6,28 @@ const homeworkProgram = require('../homeworkProgram');
 const { evaluateTestCases } = require('./runner');
 const { logWarn, logError } = require('../../utils/logger');
 const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
-
-// 魔法数字常量: 评分规则 / 日志截断 / 资源限制
-const RATING_DELTA_COMPILE_ERROR = -2;
-const RATING_DELTA_ACCEPTED = 10;
+const rating = require('../rating');
 
 // rejudge 任务入队时记录原始状态（在路由层已被改为 pending_rejudge，无法回读），
-// 供评分发放去重判断（wasAccepted/wasCompileError）
+// 供评分发放去重判断（wasAccepted）
 const rejudgePrevStatus = new Map();
+
+// 批量重判（一期）：命中运行中批次的提交只更新判定与得分展示，不发放/扣除 Rating，也不抢首 AC 标记。
+// 延迟 require 避免 pipeline ↔ rejudge 的循环依赖。
+function isRatingSuppressed(submissionId) {
+  try {
+    return require('../rejudge').isRatingSuppressed(submissionId);
+  } catch {
+    return false;
+  }
+}
 
 async function judgeSubmission(submissionId) {
   const submission = db.prepare('SELECT * FROM submissions WHERE id = ?').get(submissionId);
   if (!submission) return;
 
   // 记录判题前的状态，用于评分发放去重（rejudge 场景：路由层已把状态改为 pending_rejudge，
-  // 原始状态需经 rejudgePrevStatus 传入，否则 wasAccepted/wasCompileError 恒为 false）
+  // 原始状态需经 rejudgePrevStatus 传入，否则 wasAccepted 恒为 false）
   const prevStatus = rejudgePrevStatus.get(submissionId) || submission.status;
 
   db.prepare("UPDATE submissions SET status = 'judging' WHERE id = ?").run(submissionId);
@@ -75,7 +82,7 @@ async function judgeSubmission(submissionId) {
 async function finalizeJudgeResult(submission, problem, prevStatus) {
   const submissionId = submission.id;
   const wasAccepted = prevStatus === 'accepted';
-  const wasCompileError = prevStatus === 'compile_error';
+  const ratingSuppressed = isRatingSuppressed(submissionId);
 
   try {
     const updated = db.prepare('SELECT status, score, created_at FROM submissions WHERE id = ?').get(submissionId);
@@ -146,23 +153,30 @@ async function finalizeJudgeResult(submission, problem, prevStatus) {
       logWarn('JUDGE', `成就检查失败 (submission ${submissionId}): ${e && e.message}`);
     }
 
-    if (updated.status === 'compile_error' && !wasCompileError) {
-      db.prepare('UPDATE users SET rating = rating + ? WHERE id = ?').run(RATING_DELTA_COMPILE_ERROR, submission.user_id);
-    }
+    // Glicko-2：编译错误不再扣分（Rating 由「解出了多难的题」驱动，见 services/rating.js）
 
     if (updated.status === 'accepted') {
-      // R9-12/R10-1: 首 AC 加分竞态——原子占位防重复发分
-      const claimed = db.prepare(`
-        UPDATE submissions SET first_accepted = 1
-        WHERE user_id = ? AND problem_id = ? AND status = 'accepted' AND first_accepted = 0
-          AND NOT EXISTS (
-            SELECT 1 FROM submissions
-            WHERE user_id = ? AND problem_id = ? AND first_accepted = 1
-          )
-      `).run(submission.user_id, submission.problem_id, submission.user_id, submission.problem_id);
-      const firstAccepted = claimed.changes > 0 && !wasAccepted;
-      if (firstAccepted) {
-        db.prepare('UPDATE users SET rating = rating + ? WHERE id = ?').run(RATING_DELTA_ACCEPTED, submission.user_id);
+      // 批量重判期间不联动 Rating：ratingSuppressed 时跳过首 AC 占位与评分，仅保留榜单推送与题单进度
+      // （重判结束后的 Rating 变化由 rejudge 生成变化量、管理员确认后统一回填）
+      if (!ratingSuppressed) {
+        // R9-12/R10-1: 首 AC 加分竞态——原子占位防重复发分
+        const claimed = db.prepare(`
+          UPDATE submissions SET first_accepted = 1
+          WHERE user_id = ? AND problem_id = ? AND status = 'accepted' AND first_accepted = 0
+            AND NOT EXISTS (
+              SELECT 1 FROM submissions
+              WHERE user_id = ? AND problem_id = ? AND first_accepted = 1
+            )
+        `).run(submission.user_id, submission.problem_id, submission.user_id, submission.problem_id);
+        const firstAccepted = claimed.changes > 0 && !wasAccepted;
+        if (firstAccepted) {
+          // Glicko-2：首次 AC = 与「题目」对局一场（胜），按难度决定收益
+          try {
+            rating.onFirstAccepted(submission.user_id, problem);
+          } catch (e) {
+            logWarn('JUDGE', `Glicko-2 评分更新失败 (submission ${submissionId}): ${e && e.message}`);
+          }
+        }
       }
       // 推送比赛排行榜更新（若该题目属于某比赛）
       const contestProblem = db.prepare('SELECT cp.contest_id FROM contest_problems cp WHERE cp.problem_id = ?').get(submission.problem_id);

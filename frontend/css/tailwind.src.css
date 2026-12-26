@@ -1,0 +1,30 @@
+/*
+ * Tailwind 源样式（构建入口，非页面直接引用）。
+ * 产物：frontend/css/tailwind.css（由 `npm run build:css` 生成，页面用 <link> 引入）。
+ * 原先散落在各页 <style type="text/tailwindcss"> 里的 @apply 组件类统一收拢到这里，
+ * 否则编译后不再有运行时 JIT 解析这些指令。
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  /* exam.html */
+  .question-card { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6; }
+  .option-label { @apply flex items-center gap-3 p-3 rounded-xl cursor-pointer transition border-2 border-gray-200 dark:border-gray-600 hover:border-indigo-400 dark:hover:border-indigo-500; }
+  .option-label.selected { @apply border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30; }
+  .option-label input { @apply w-4 h-4 text-indigo-600; }
+
+  /* exam-edit.html */
+  .question-block { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-4; }
+  .option-row { @apply flex items-center gap-2 mb-2; }
+
+  /* problem.html */
+  .sidebar-card { @apply bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-5; }
+  .sidebar-label { @apply text-sm text-gray-500 dark:text-gray-400; }
+  .sidebar-value { @apply text-sm font-medium text-gray-900 dark:text-white text-right; }
+  .sidebar-row { @apply flex items-center justify-between py-2; }
+  .stat-box { @apply text-center; }
+  .stat-number { @apply text-2xl font-bold text-gray-900 dark:text-white; }
+  .stat-label { @apply text-xs text-gray-500 dark:text-gray-400 mt-1; }
+}

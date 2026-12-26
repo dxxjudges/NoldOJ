@@ -6,8 +6,7 @@
   <title>比赛详情 - NoldOJ</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/prose.css">
-  <script src="/js/tailwind.js"></script>
-  <script>tailwind.config={darkMode:'class'}</script>
+  <link rel="stylesheet" href="/css/tailwind.css">
   <script src="/js/api.js"></script>
   <script src="/js/purify.min.js"></script>
   <script src="/js/markdown.js"></script>
@@ -51,11 +50,12 @@
                   <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-xl">
                     <div class="flex items-center space-x-3">
                       <span class="text-sm font-mono text-gray-500 dark:text-gray-400 dark:text-gray-500">${p.alias || '#' + p.id}</span>
-                      <a href="/pages/problem.html?id=${p.id}&contest_id=${c.id}" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800">${escapeHtml(p.title)}</a>
+                      ${p.locked
+                        ? `<span class="text-sm font-medium text-gray-400 dark:text-gray-500">🔒 未解锁${p.released_at ? `（${new Date(p.released_at).toLocaleString()} 开放）` : ''}</span>`
+                        : `<a href="/pages/problem.html?id=${p.id}&contest_id=${c.id}" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800">${escapeHtml(p.title)}</a>`}
                     </div>
                     <div class="flex items-center space-x-3 text-xs text-gray-400 dark:text-gray-500 dark:text-gray-400">
-                      <span>时限: ${p.time_limit}ms</span>
-                      <span>内存: ${p.memory_limit}MB</span>
+                      ${p.locked ? '' : `<span>时限: ${p.time_limit}ms</span><span>内存: ${p.memory_limit}MB</span>`}
                     </div>
                   </div>
                 `).join('')}
@@ -84,7 +84,9 @@
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">排名</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">用户</th>
                         ${lb.problem_ids.map(pid => `<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">#${pid}</th>`).join('')}
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">总分</th>
+                        ${lb.scoring_mode === 'oi'
+                          ? '<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">总分</th>'
+                          : '<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">解题数</th><th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">罚时</th>'}
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 dark:text-gray-500 uppercase">总耗时</th>
                       </tr>
                     </thead>
@@ -101,7 +103,10 @@
                             const p = u.problems[pid];
                             return `<td class="px-4 py-3 text-center text-sm">${p ? (p.status==='accepted'?`<span class="text-green-600 dark:text-green-400">${p.score}</span>`:`<span class="text-red-400">X</span>`) : '<span class="text-gray-300">-</span>'}</td>`;
                           }).join('')}
-                          <td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.total_score}</td>
+                          ${lb.scoring_mode === 'oi'
+                            ? `<td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.total_score}</td>`
+                            : `<td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.solved || 0}</td>
+                               <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.penalty || 0}min</td>`}
                           <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.total_time}ms</td>
                         </tr>
                       `).join('')}
@@ -148,6 +153,14 @@
         const myVirtualLink = ended
           ? `<a href="/pages/my-virtual-contests.html" class="ml-2 text-sm text-purple-600 dark:text-purple-400 hover:underline">我的虚拟比赛</a>`
           : '';
+        // 第 8 项：已结束比赛提供回放入口
+        const replayLink = ended
+          ? `<a href="/pages/contest-replay.html?id=${c.id}" class="px-3 py-1.5 bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 text-sm rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/50 font-semibold">⏪ 比赛回放</a>`
+          : '';
+        // 第 21 项：已结束比赛可打印本人参赛证书
+        const certLink = ended
+          ? `<a href="/pages/certificate.html?contest_id=${c.id}&user_id=me" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">🎓 参赛证书</a>`
+          : '';
 
         document.getElementById('content').innerHTML = `
           <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-8">
@@ -161,6 +174,8 @@
                 ${canEditContest ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contest" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">✏️ 编辑比赛</a>` : ''}
                 ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
                 ${aiSummaryBtn}
+                ${replayLink}
+                ${certLink}
                 ${virtualBtn}${myVirtualLink}
               </div>
             </div>
@@ -344,7 +359,7 @@
               const p = u.problems[pid];
               return `<td class="px-4 py-3 text-center text-sm">${p ? (p.status==='accepted'?`<span class="text-green-600 dark:text-green-400">${p.score}</span>`:`<span class="text-red-400">X</span>`) : '<span class="text-gray-300">-</span>'}</td>`;
             }).join('')}
-            <td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${u.total_score}</td>
+            <td class="px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">${lb.scoring_mode === 'oi' ? u.total_score : (u.solved || 0)}</td>
             <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500">${u.total_time}ms</td>
           </tr>
         `).join('');

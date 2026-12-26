@@ -1,6 +1,6 @@
 # NoldOJ v3.0.0 全量功能列表
 
-本文档按模块完整梳理 **NoldOJ v3.0.0** 当前已实现的全部功能能力、页面入口与技术特性，覆盖评测内核、题库与侧边 IDE、比赛/试卷/作业/题单、社区互动、AI 能力、细粒度权限、内置 Mod 生态及跨平台部署运维。
+本文档按模块完整梳理 **NoldOJ v3.0.0** 当前已实现的全部功能能力、页面入口与技术特性，覆盖评测内核（多语言自动检测、编译选项白名单、批量重判）、题库与侧边 IDE、比赛（ACM/OI 赛制与渐进放题）/试卷/作业/题单、社区互动（含评论点赞与全站检索）、AI 能力、细粒度权限、内置 Mod 生态及跨平台部署运维（自动备份）。
 
 > 官网：https://nold.dxxj.de5.net/ ｜ 支持中心：https://nold.dxxj.de5.net/support.html ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitHub：https://github.com/dxxjudges/NoldOJ ｜ Gitee 镜像：https://gitee.com/dxx114514/NoldOJ
 
@@ -32,10 +32,13 @@
 ### 1.2 多语言评测与队列机制
 - **内置 5 种语言**：C、C++、Python 3（Linux / Android 自动调用 `python3`）、Java、JavaScript（Node.js）。
 - **动态语言管理**：拥有 `language.manage` 权限的超管可在 `/pages/languages.html` 动态新增、编辑、启用/禁用或删除语言及其编译/运行命令模板。
+- **语言矩阵自动检测（一期：本机探针）**：`POST /api/v1/languages/detect` 逐个编译并运行 hello world，确认工具链真实可用并记录版本号；默认 dry-run 只返回影响范围（新增/刷新/停用/删除），前端二次确认后才落库。`auto=1` 的条目由检测维护，人工改过命令即降为 `auto=0`，重检只补版本不覆盖配置；本机未检出且无历史提交引用的自动语言会被删除（有引用仅停用），历史提交的语言文本快照不受影响；服务首次启动自动检测一次（可 `NOLDOJ_SKIP_LANG_PROBE=1` 关闭）。
+- **编译选项白名单（题目级）**：每道题可按语言配置优化等级（`O0`~`O3`）、C 标准（`c11/c17`）、C++ 标准（`c++17/c++20/c++23`）与静态链接，只接受枚举值，服务端二次校验后翻译为固定 argv 追加到编译命令末尾，杜绝任意编译参数注入，也不改变评测语义。
 - **多源文件提交**：支持多文件标签编辑与打包编译评测（按语言推断默认主文件名）。
 - **并发队列与实时推送**：多线程并发判题队列（默认 `(CPU 核数 + 1) / 2`，可配 `MAX_THREADS`），通过 WebSocket（Socket.IO）实时推送 `pending / compiling / running / judging / accepted` 等状态，服务重启时自动收敛残留中间态。
 - **精确资源计量**：每个测试点精确记录耗时（ms）、峰值内存（KB）、退出码与输出内容；源代码长度硬上限 128KB（可配置），最大输出保护 16MB。
-- **远端分布式评测机（`/api/v1/judge-worker/*`）**：支持开启 `REMOTE_JUDGE_ENABLED=true` 并配置 `JUDGE_WORKER_TOKEN` 鉴权，将评测任务交给一台或多台独立评测机（`judge-worker/`，零数据库依赖）执行；协议提供 `heartbeat`（在线监控与续租）、`claim`（原子领取）、`result`（结果与明细回传并统一触发后处理）、`workers`（在线状态查询）与大测试数据文件受控下载，并内置任务租约超时自动回收。
+- **单测试点差异化限制**：每个测试点可单独设置时限（1~10000ms）与内存（1~1024MB），留空沿用题目默认；越界或非整数在接口层直接拒绝（整批不落库），前端编辑与批量设置同步做边界提示，不会被静默钳制。
+- **远端分布式评测机（`/api/v1/judge-worker/*`）**：支持开启 `REMOTE_JUDGE_ENABLED=true` 并配置 `JUDGE_WORKER_TOKEN` 鉴权，将评测任务交给一台或多台独立评测机（`judge-worker/`，零数据库依赖）执行；协议提供 `heartbeat`（在线监控与续租）、`claim`（原子领取）、`result`（结果与明细回传并统一触发后处理）、`workers`（在线状态查询）与大测试数据文件受控下载，并内置任务租约超时自动回收。**语言+版本上报与交集**：评测机启动探测本机工具链并随心跳上报 `languages: [{name, version}]`，后端取「全部在线且已上报语言的评测机」的交集（版本一致才回填版本号），通过 `GET /judge-worker/workers`、`GET /languages/workers` 与 `GET /system/status` 暴露，避免把语言派发到不支持的评测机；自定义语言可用 `JUDGE_EXTRA_LANGUAGES` 声明。
 
 ### 1.3 题型、比对模式与自定义计分
 - **7 种题目类型（与 CliJudge 对齐）**：传统题（`traditional`）、文件 IO（`file_io`，等价 `io_mode=file`）、交互题（`interaction`）、自交互题（`self_interaction`）、通信题合并编译（`communication`）、通信题 grader 主进程（`communication_exec`）、提交答案（`answers_only`）。旧值 `interactive` / `submit_answer` 仍可识别。
@@ -45,6 +48,14 @@
 - **导入导出完全兼容 CliJudge**：`version:1` 的 `{problem, test_cases}` 结构、`case_<sort_order>` 命名、ZIP 内 `problem.json` + `testdata/*.in|.out` 文件引用，全字段往返。
 - **子任务系统（Subtask）**：支持简单模式与高级分组模式；可为每个测试分组设置满分、聚合策略（`sum` / `min` / `max` / `min_score` / `max_time` / `custom`）及前置依赖分组（依赖未通过自动 `skipped`）。
 - **自定义计分脚本**：支持题目级与分组级自定义计分脚本，内置变量（`@statusX`、`@scoreX`、`@timeX`、`@memoryX`、`@total_score`、`@final_status` 等）、算术/位/逻辑运算、`if/else/fi` 条件分支及 `min/max/abs` 函数。
+
+### 1.4 批量重判（一期 + 二期 Rating 联动）
+- **筛选与预览**：按题目 / 比赛 / 用户三种范围筛选已结束判定的提交，先 `POST /api/v1/rejudge/preview` 预览影响条数（单批次上限 2000），确认后创建批次。
+- **低优先级限速调度**：复用既有单条重判链路（`resetForRejudge` + 重新入队），全局每秒最多投递 1 条，重判风暴不会饿死正常提交队列；服务重启后自动续跑未完成批次。
+- **审计可追溯**：每条提交保留「旧判定/旧得分 → 新判定/新得分」对照，`rejudge_items` 上 `UNIQUE(batch_id, submission_id)` 保证重试/重启不重复审计。
+- **榜单快照与变化量**：创建时固化榜单快照（按用户聚合的解题数/得分），结束后 `GET /api/v1/rejudge/batches/:id/diff` 输出名次、解题数与得分变化量供人工核对；可随时取消剩余条目。
+- **Rating 平滑回填（二期）**：重判本身不改 Rating（判题收口经 `isRatingSuppressed` 跳过评分与首 AC 占位）。批次结束后按「解题状态变化」（未解→已解记为胜局、已解→未解记为负局）用 Glicko-2 推演每个受影响用户的 Rating 变化量，存为 `rating_plan`；`GET /rejudge/batches/:id/rating-diff` 只读展示，`POST /rejudge/batches/:id/apply-rating` 由管理员确认后一次性写入（`rating_applied_at` 幂等，不重复叠加）。
+- **管理入口**：管理面板「批量重判」页签可预览、创建、查看进度、榜单变化量与 Rating 变化量，并对已结束批次一键应用 Rating 回填。
 
 ---
 
@@ -59,8 +70,9 @@
 - **独立页面跳转**：从管理面板、题库页或题目详情页新建/编辑题目均跳转至独立全屏编辑页，不再局限于折叠表单。
 - **右侧实时题面预览框**：左栏编辑表单与右栏实时题面预览并排联动，所见即所得呈现标题、资源限制徽章、题目背景、题目描述、输入/输出格式、全部多组样例卡片与提示（实时渲染 Markdown 与 KaTeX 公式），支持窄屏切换、固定定位与独立滚动条。
 - **题目 AI 独立设置面板**：编辑态内嵌 AI 设置卡片（`hint` / `testdata` / `security`），支持按题单独启停或覆盖端点 URL、模型与 API Key。
-- **完整字段管理**：支持题型（含文件 IO）、时限（1~10000ms）、内存（1~1024MB）、比对模式（含浮点容差与 SPJ 代码）、简单/分组模式、难度、允许语言、公开/隐藏状态、提供者、多分类与多标签绑定、多组样例增删与上下排序、用户组可见性设置。
+- **完整字段管理**：支持题型（含文件 IO）、时限（1~10000ms）、内存（1~1024MB）、比对模式（含浮点容差与 SPJ 代码）、简单/分组模式、难度、允许语言、编译选项（C/C++ 优化等级、标准版本与静态链接白名单）、公开/隐藏状态、提供者、多分类与多标签绑定、多组样例增删与上下排序、用户组可见性设置。
 - **测试数据与维护工具**：支持单点编辑、批量添加、一键批量设置分数/时限/内存、ZIP 批量上传、AI 自动生成测试数据、题目 ZIP 导入/导出、题目重编号（`problem.reindex`，同步迁移关联记录）。
+- **测试数据体检（零依赖只读）**：`GET /api/v1/problems/:id/testdata/audit` 与测试点面板「数据体检」入口，检查同一输入对应多个标准答案（无 SPJ 必然误判）、重复测试点、空输出、NUL/控制字符、CRLF、行尾空格、超大用例、空子任务与分值异常，并输出输入/输出字节区间、数值极值、最大用例 Top5 与 checker 覆盖度建议（浮点输出 vs 严格比对、SPJ/交互器未配置等）。
 
 ### 2.3 题目界面侧边 IDE 工作台
 - **可拖拽分栏**：在题目详情页（`/pages/problem.html`）一键开启/收起侧边 IDE，支持拖动中间分隔条自由调整左右宽度比例（双击恢复默认）并持久化用户偏好；窄屏设备自动切换上下排布。
@@ -79,14 +91,19 @@
 
 ### 3.1 比赛创建与独立编辑页（`/pages/contest-edit.html`）
 - **独立编辑与右侧预览**：新建与编辑比赛跳转至独立页面，左侧配置标题、Markdown 比赛说明、起止时间、封榜时长、统计公开开关、组队模式与最大队伍人数、隐藏状态与用户组可见性，右侧实时预览比赛卡片与说明渲染效果。
+- **赛制配置（ACM / OI）**：可选择 ACM 赛制（可配每次错交罚时分钟数，默认 20）或 OI / IOI 总分制（累计每题得分含部分分）；支持「开场全放」与「按间隔渐进放题」（第 i 题在开场 i×间隔 分钟后解锁），服务端对枚举与边界做校验，缺放题间隔直接拒绝。
+- **多赛制模板**：内置 `icpc`（ACM 20 罚时）、`cf`（ACM 10 罚时）、`oi`（总分制）、`ioi`（总分制 + 30 分钟渐进放题）、`weekly`（ACM + 20 分钟渐进放题）等模板，创建时传 `template` 或编辑页下拉即可一键套用；`POST /contests/:id/apply-template` 可对已有比赛追加套用，显式字段始终优先于模板。
 - **赛题与选手一站式管理**：在编辑页内直接添加/移除比赛题目（支持自定义题号别名如 `A / B / C`）、邀请指定用户参赛或移除参赛者。
 
 ### 3.2 比赛运行与排行榜
 - **赛前防泄题**：未开赛前普通选手无法查看赛题列表或通过直猜题号提交代码。
-- **实时排行榜与封榜**：按总分降序、总耗时升序实时计算排名（前三名金银铜标识），支持赛末自动封榜与管理员手动解冻（`contest.unfreeze`）。
+- **实时排行榜与封榜**：ACM 赛制按「解题数降序 → 罚时升序 → 总耗时升序」、OI 赛制按「总分降序 → 总耗时升序」实时计算排名（前三名金银铜标识，ACM 同时展示罚时），支持赛末自动封榜与管理员手动解冻（`contest.unfreeze`）。
+- **渐进放题**：未到解锁时间的题目在比赛页显示为「未解锁 + 开放时间」占位，不提前泄露标题；解锁前的提交不计入榜单（staff 视角不受限）。
 - **比赛组队模式**：支持创建队伍、8 位邀请码加队、退队、转让队长、解散队伍；组队榜按队伍内每题最佳成绩聚合，未组队选手仍以个人计入榜单。
 - **虚拟比赛（`/pages/virtual-contest.html`）**：已结束的比赛支持个人发起虚拟参赛，按服务端时间独立计时并生成私有虚拟排行，不影响原比赛数据。
-- **赛后工具**：比赛专属公告、聚合统计页面（`/pages/stats.html`）、排行榜 CSV 导出（教师全员 / 学生本人）、赛后一键全题代码查重、**AI 赛后总结报告**（严格限制仅在 `end_time <= now` 完全结束后可用）。
+- **赛后工具**：比赛专属公告、聚合统计页面（`/pages/stats.html`）、排行榜 CSV 导出（教师全员 / 学生本人，ACM 输出解题数与罚时、OI 输出总分）、赛后一键全题代码查重、**AI 赛后总结报告**（严格限制仅在 `end_time <= now` 完全结束后可用）。
+- **比赛回放（`/pages/contest-replay.html`）**：赛后提供事件流回放（`GET /api/v1/contests/:id/replay`），按比赛时间窗返回全部有效提交及其 `elapsed_seconds`；前端提供进度条与播放/暂停，按 ACM 罚时或 OI 总分实时重算榜单；进行中仅 staff 可查看已发生事件。
+- **参赛证书（`/pages/certificate.html`）**：赛后本人（或 staff）可生成参赛证书（`GET /api/v1/contests/:id/certificate/:uid`），返回名次、解题数、总分与签发时间，前端 A4 横向打印样式，浏览器「打印 / 另存为 PDF」即可导出。
 - **比赛 AI 独立设置**：在比赛编辑页可单独配置 `hint`（比赛中默认禁用，可显式开启）、`security` 与 `summary`（含自定义模型与上下文预算）。
 
 ---
@@ -99,6 +116,7 @@
 - **多模式评分**：客观题自动秒判；主观题支持本地/远程 AI 自动评分与教师人工批改（`/pages/exam-grading.html`）。
 - **考后 AI 总结与独立设置**：严格限制仅在试卷存在合法 `end_time <= now` 完全结束后可生成 AI 总结报告（问卷自动遵守匿名保护）；试卷编辑页可单独配置 `security`、`grading`（与 `allow_ai_grading` 双向同步）和 `summary`。
 - **问卷模式**：支持切换为不判分、无排行榜的问卷模式，可选匿名作答（仅统计人数与分布，不关联个人身份）。
+- **成绩预警（`/pages/stats.html`）**：教师在试卷统计页可设置阈值（分数或百分比，缺省取及格分）查看低于阈值的学生名单与分差，并列出得分率不足 60% 的薄弱题目；作业侧同样提供 `GET /api/v1/homeworks/:id/warnings`。
 - **榜单与导出**：支持试卷排行榜（含封榜）、聚合统计与全员/个人 CSV 成绩单导出。
 
 ### 4.2 作业系统（`/pages/homeworks.html`、`/pages/homework-edit.html`）
@@ -118,21 +136,28 @@
 - **错题本（`/pages/notebook.html`）**：自动汇总未通过的题目，支持记录复盘笔记、标记掌握状态与快速重试。
 - **题目收藏（`/pages/favorites.html`）**：一键收藏/取消收藏题目并集中管理。
 - **个人数据看板（`/pages/dashboard.html`）**：提交热力日历、难度分布、语言分布、通过趋势图表（ECharts）与题目词云（`/pages/wordcloud.html`）。
-- **Rating 与成就（`/pages/rating.html`、`/pages/achievements.html`）**：首 AC 加分、编译错误扣分与等级称号体系，支持排行榜隐藏开关；多维度成就自动解锁与展示。
+- **Rating 与成就（`/pages/rating.html`、`/pages/achievements.html`）**：基于 Glicko-2 的动态评分（首次 AC 与题目难度对局，编译错误不再扣分；维护 RD 与波动率）、等级称号体系，支持排行榜隐藏开关；手动改分重置 RD/波动率；多维度成就自动解锁与展示。
 - **AC 代码公开**：个人设置可自主选择是否在 AC 后向其他登录用户公开通过代码（考试提交永久保密）。
 - **个人中心双栏实时预览与昵称编辑（`/pages/profile.html`）**：本人进入编辑态后采用双栏布局，左侧编辑昵称、个性签名、Markdown+KaTeX 个人简介与隐私开关，右侧固定显示实时预览框并带独立滚动条。
-- **统一设置中心（`/pages/settings.html`）**：标签页整合昵称资料、双邮箱换绑、密码修改、PAT 私人访问令牌与图床上传（原 `/pages/upload.html` 保留兼容并提示跳转至设置中心）。
+- **统一设置中心（`/pages/settings.html`）**：标签页整合昵称资料、双邮箱换绑、密码修改、PAT 私人访问令牌与图床上传（原 `/pages/upload.html` 保留兼容并提示跳转至设置中心）；「邮箱与密码」页内含 **AI 使用额度**只读卡片，按功能展示当日已用/上限/剩余（不限量时显示「不限量」）。
+- **知识点图谱（`/pages/knowledge-graph.html`）**：知识点 CRUD（教师，`problem.edit`）与题目多对多打标；图谱页用 ECharts 力导向图展示节点（关联题目数决定大小）与同题共现边（权重=共现题目数），节点可拖拽、缩放。
+- **学习路径（`/pages/learning-paths.html`）**：教师创建公开/私有路径并按顺序编排题目（整体替换、保序去重），学生按推荐顺序刷题；详情页登录后展示本人完成进度条与逐题「已通过」标记。
 
 ---
 
 ## 6. 社区互动与内容管理
 
 - **文章与官方题解（`/pages/articles.html`、`/pages/article-edit.html`）**：独立文章编辑页配右侧实时 Markdown + KaTeX 预览，支持草稿/发布开关、提供者署名、将文章关联为题目官方题解。
+- **文章评论与点赞**：文章详情页支持单层评论与回复（回复归并到主楼展示）、评论点赞与文章点赞；可按文章配置开关，登录用户每人每目标仅计一次，计数与状态实时回显。
 - **讨论区（`/pages/discussion.html`、`/pages/discussion-edit.html`）**：支持全站讨论与按题目归类的讨论帖、楼中楼嵌套回复、教师/管理员置顶、锁定与标记官方帖。
 - **公告系统（`/pages/announcements.html`、`/pages/announcement-edit.html`）**：独立公告编辑页配右侧实时预览，支持全局公告与比赛专属公告、置顶管理与导航栏未读红点提示。
 - **站内私信（`/pages/messages.html`）**：一对一私信会话、WebSocket 实时推送与未读角标、发送限流与封禁拦截、收发双方独立软删除（双方均删后物理清理）。
 - **通知中心（`/pages/notifications.html`）**：比赛邀请、系统事件等站内通知集中提醒与一键已读。
 - **图床与文件管理（`/pages/upload.html`）**：图片与附件上传、Magic Bytes 文件头魔数校验、禁止 SVG 脚本注入、单文件与用户总存储配额控制、非图片文件强制 `attachment` 下载。
+- **全站检索（`/api/v1/search`）**：基于 SQLite FTS5 `trigram` 的零依赖全文检索（2 字以内自动回退 LIKE），统一搜索题目、文章与 AC 公开代码；触发器实时同步索引、启动自愈重建，结果严格按可见性与权限过滤（隐藏题目、未公开代码、组可见性、考试提交均不泄露）。
+- **文章勘误闭环（`/api/v1/articles/:id/errata`）**：读者在文章页提交勘误（1-1000 字，重复待处理自动拦截），文章作者或具备「管理他人文章」权限者采纳/驳回并填写处理备注；采纳项对所有读者公开、驳回项仅提交者与管理者可见，处理结果经通知中心实时回传提交者。
+- **内容举报与敏感词（`/api/v1/reports`）**：文章、文章评论、讨论、讨论回复均可一键举报（不允许举报自己、同一目标仅一条待处理举报）；审核中心（`/pages/moderation.html`）按状态筛选队列，附目标摘要与原文跳转，通过/驳回结果通知举报人。文章标题正文、评论、讨论与回复发布/编辑时统一过敏感词词库（默认内置最小集，可用 `backend/config/sensitive.txt` 覆盖），命中即拒绝且不回显词条。
+- **关注与关注动态（`/api/v1/feed`）**：关注/取关开关、关注与粉丝列表、用户资料页关注按钮；关注动态页（`/pages/feed.html`）聚合被关注用户的已发布文章与讨论并按时间倒序分页，形成个性化信息流。
 
 ---
 
@@ -145,21 +170,28 @@
 - **AI 主观题评分**：支持对试卷主观填空与大题给出参考评分与评语。
 - **AI 比赛与试卷总结（工具调用 + 上下文压缩）**：提供 `POST /api/v1/contests/:id/ai-summary` 与 `POST /api/v1/exams/:id/ai-summary` 及比赛/试卷页弹窗入口；严格校验完全结束时间（`end_time <= now`）；将题目详情、测试点、选手提交/代码与榜单封装为只读 `tool_calls` 工具；内置 `ContextCompactor` 上下文压缩器在超预算时自动折叠较早工具观察记录；不支持工具调用的端点自动降级为 `prefetch_fallback`。
 - **全局与按实体独立配置**：全局支持 `SECURITY_*`、`HINT_*`、`TESTDATA_*`、`SUMMARY_*`（含 `SUMMARY_MAX_CONTEXT_TOKENS`）独立配置；同时支持有权限的教师/管理员通过 `GET/PUT /api/v1/ai-settings/{entityType}/{entityId}` 针对**每道题目**（`hint`/`testdata`/`security`）、**每场比赛**（`hint`/`security`/`summary`）和**每份试卷**（`security`/`grading`/`summary`）单独覆盖开关（跟随全局 / 启用 / 禁用）、端点 URL、模型名、API Key（对外仅返 `has_api_key`，可一键清除）与总结上下文预算，优先级为 **全局 < 题目 < 当前上下文比赛/试卷**。
+- **上下文截断与脱敏**：所有把选手代码、评测详情、作答内容拼入 prompt 的位置统一经 `backend/utils/aiContext.js` 处理——超长内容按「头 65% + 尾部」截断并标注，敏感信息（私钥、JWT、PAT、Bearer、密码/密钥赋值、邮箱、手机号、绝对路径、内网 IP）自动脱敏，避免把用户或他人的敏感数据发送给外部模型；管理员可信题面可只截断不脱敏。
+- **AI 出题**：教师按主题生成题目草稿（`POST /api/v1/problems/ai-generate`，需 `problem.create`），支持难度 1-5、题型、一次 1-3 道；可先预览再 `create=true` 落库为隐藏题目（`provider='AI 生成'`），由教师补测试点后公开；配置项 `GENERATE_*`，URL/模型/密钥缺省回退 `SECURITY_*`。
+- **每日 AI 配额**：按「用户 × 功能 × UTC 自然日」统计 `ai_usage`，默认每日 50 次，`AI_DAILY_QUOTA` 与 `AI_QUOTA_{HINT,TESTDATA,GRADING,SUMMARY,GENERATE}` 可按功能覆盖，`0` 表示不限量；超限统一 429 `ERR_AI_QUOTA_EXCEEDED`（被拒绝的请求不累加），本人用量可通过 `GET /api/v1/users/me/ai-usage` 查询。
 
 ### 7.2 代码查重（`/pages/plagiarism-report.html`、`/pages/plagiarism-detail.html`）
 - **Token + Jaccard 相似度引擎**：后台异步计算提交代码两两相似度，按 ≥85% 高度相似、≥70% 疑似相似与正常三级归类。
 - **并排高亮对比**：支持查看任意两份代码的并排差异并高亮相同 Token 片段。
 - **比赛一键查重**：支持针对单道题或整场比赛全部题目一键发起查重任务（带频率限流）。
+- **Token 归一化模式**：可选「忽略变量名与数字字面量差异」——标识符按首次出现顺序映射 `id0/id1...`（保留语言关键字）、数字统一为 `num`，用于发现"只改变量名"的抄袭；开关随任务落库（`plagiarism_tasks.normalize`），默认关闭以保持历史口径不变。
 
 ---
 
 ## 8. 账户、安全与细化权限管理（RBAC）
 
 ### 8.1 认证、令牌与防滥用
-- **JWT 双令牌认证**：短效 Access Token（15 分钟）+ HttpOnly Cookie Refresh Token 自动续期；封禁或强制登出通过 `force_logout_at` 即时失效所有历史令牌。
+- **JWT 双令牌认证**：短效 Access Token（15 分钟）+ HttpOnly Cookie Refresh Token 自动续期；封禁或强制登出即时失效所有历史令牌。
+- **会话版本与强制登出联动**：`users.token_version` 会话版本随强制登出 / 封禁 / 修改或重置密码 / 关闭两步验证递增，Access Token 内嵌 `ver` 声明，版本不一致立即 401（覆盖已通过 2FA 的会话，WebSocket 握手同样校验），比秒级 `force_logout_at` 更彻底。
+- **两步验证（TOTP）**：零依赖自实现 RFC 6238（HMAC-SHA1 / 6 位 / 30 秒 / ±1 窗口），设置页可启用并一次性展示 10 个恢复码（仅存 SHA-256 摘要）；登录分两步（挑战令牌 5 分钟后过期，带 `stage=2fa` 标记不可当 access token）；启用后新建 PAT 需附加一次动态验证码，既有 PAT 保持可用（渐进式接入）。
 - **私人访问令牌（PAT，`/pages/settings.html`）**：`noldoj_pat_` 前缀令牌供脚本与 CLI 调用，明文创建时仅展示一次、库内仅存 SHA-256 摘要；支持 `read / submit / write / account` 四种权限范围与自定义有效期（最长 3650 天或永久）；禁止访问凭证敏感接口，改密/封禁/强制登出时联动吊销；提供 `/api/v1/auth/tokeninfo` 自检端点。
 - **自绘 SVG 图形验证码**：基于 `opentype.js` 将字符转为矢量 `<path>`，响应不含 `<text>` 明文，防止简单正则识别；可配置开关。
 - **邮箱验证、找回密码与双邮箱安全换绑**：集成 Resend 邮件服务，支持注册邮箱验证与忘记密码找回（`/pages/forgot-password.html`）；在设置中心换绑邮箱（`POST /api/v1/users/me/email/send-codes` 与 `/change`）仅允许 JWT 登录会话调用（禁用 PAT），已绑定旧邮箱的账号必须同时校验旧邮箱和新邮箱双验证码（任一错码不消耗另一有效码）。
+- **注册邀请码（`/api/v1/invite-codes`）**：超管可批量生成邀请码（限次/限时/备注/停用），注册时原子消费并校验有效期与剩余次数，配合全局「自行注册开关」形成可控准入；管理端提供列表、启停与删除。
 - **403 刷新重登与 `/pages/403A.html` 页面**：客户端 `apiCall()` 收到非封禁 403 时，未登录跳转登录页；已登录先自动调用 `refreshAccessToken()`，刷新失败清令牌跳转登录页，刷新成功且重试仍为 403 时跳转新增的 `/pages/403A.html` 无权限说明页。
 - **EULA 最终用户许可协议（`/pages/eula.html`）**：提供独立协议页面与首页确认弹窗。
 - **全站安全基线**：Helmet CSP Nonce（无 `script-src unsafe-inline`）、可配置 CORS 白名单与无源 CSRF 拦截、登录/提交/IDE/查重多级限流、Zip-Slip 与路径遍历防护、Windows 配置文件 `icacls` / Linux `chmod 0600` 密钥权限收紧、管理员敏感操作审计日志（`admin.log`）。
@@ -170,8 +202,9 @@
 - **自定义角色 CRUD**：可创建任意角色（如「出题助教」「阅卷员」），自由勾选权限并设定管理优先级。
 - **单用户级覆写**：支持针对单个用户设置 `grant`（单独授予）与 `deny`（单独禁止），叠加在角色基线上即时生效；内置 `su` 防自锁保护。
 
-### 8.3 用户组、可见性隔离与批量运维
+### 8.3 用户组、班级、可见性隔离与批量运维
 - **用户组与实体可见性**：支持自定义用户组管理，题目、比赛、试卷、作业、题单五大实体均支持按「公开」或「仅指定用户组可见」精细隔离。
+- **班级（`/pages/classes.html`，需 `group.manage`）**：独立 `classes` 表，每个班级引用一个专属用户组承载成员，班级成员即该组成员，可直接复用到五大实体的组可见性与组队；支持班级增删改、成员按用户名/ID 增删，删除班级时级联清理专属组、成员关系与可见性绑定。
 - **Excel 批量导入**：支持 Excel 批量导入用户账号及导入用户组成员（未注册账号自动注册并设统一初始密码），配套示例 Excel 下载。
 - **全局运营开关**：超管可在后台热切换「自行注册开关」「代码提交总开关（含 IDE）」，并支持单用户提交锁豁免、重置密码、免密切换登录（sudo）、个人隐私三开关（成就/看板/收藏保密）。
 
@@ -212,6 +245,7 @@
   - 默认拉取 GitHub 失败且工作区干净时自动回退至 Gitee 镜像（`https://gitee.com/dxx114514/NoldOJ.git`）执行 `--ff-only` 更新，并自动同步后端依赖与沙箱内核
 - **系统状态监控（`/pages/status.html`）**：实时展示主机 CPU/内存、Node 运行状态、判题队列与沙箱内核健康信息。
 - **数据库运维**：首次启动自动建库与老库自愈迁移；提供 `scripts/migrate-sqlite.js` 停服备份与 `PRAGMA integrity_check` 一致性校验脚本；初始 `admin` 口令首次启动随机生成并仅记录一次（测试环境支持 `NoldOJ_INIT_ADMIN_PASSWORD`）。
+- **自动备份（`/api/v1/backup`，管理面板「自动备份」）**：`VACUUM INTO` 生成数据库一致快照并将上传目录打包为 ZIP，支持按间隔小时数定时执行、按保留份数轮转清理、一键立即备份与删除指定备份；策略写入 `config/backup.txt`，全程零外部依赖，备份任务互斥防并发。
 - **界面体验与文档体系**：分类折叠顶栏菜单（训练 / 竞赛测评 / 社区数据 / 站务管理 / 扩展模组 / 个人菜单，移动端自动切换分组手风琴）、全站黑夜模式（一键切换、自动记忆、CodeMirror/KaTeX 联动适配）、全部 6 个独立编辑页（题目 / 比赛 / 作业 / 题单 / 公告 / 文章）与个人中心编辑态右侧预览独立滚动条、合规页面（隐私政策、服务条款与 EULA 最终用户许可协议）、Markdown 交互式语法演示页（`/pages/markdown-demo.html`）、交互式官网、支持中心、OpenAPI 3.0 规范与自动渲染文档站。
 - **多机分布式部署（前端 / 后端 / 独立评测机）**：
   - 提供三个独立协作分支：`deploy/frontend`（纯静态前端 + 零依赖反向代理 `server.js` + `nginx.conf.example` + 启停脚本，支持 `window.NOLDOJ_API_BASE` 跨域直连）、`deploy/backend`（纯后端 API + 数据库 + WebSocket + 远端评测协议 + `start-backend.{bat,sh}`）与 `deploy/judge`（零数据库依赖独立评测机 + `lib/compare.js` + `dxx-judge-kernel` + `start-judge.{bat,sh}`）
@@ -219,30 +253,34 @@
 
 ---
 
-## 附录 A：核心前端页面一览（共 57 页）
+## 附录 A：核心前端页面一览（共 65 页）
 
 | 分类 | 页面路径 | 功能说明 |
 | --- | --- | --- |
 | **首页与通用** | `/pages/index.html`、`login.html`、`register.html`、`forgot-password.html`、`settings.html`、`403A.html`、`privacy.html`、`terms.html`、`eula.html` | 首页（含每日一题/统计/EULA 弹窗）、登录注册、找回密码、统一设置中心（资料/双邮箱换绑/密码/PAT/图床）、403A 无权限提示页、隐私政策、服务条款与 EULA 协议 |
 | **题库与评测** | `/pages/problems.html`、`problem.html`、`problem-edit.html`、`submit.html`、`submissions.html`、`submission.html`、`ide.html` | 题库列表、题目详情（含侧边 IDE）、题目独立编辑页（右侧实时预览+滚动条+AI 独立设置）、提交页、提交列表与详情、独立在线 IDE |
-| **比赛体系** | `/pages/contests.html`、`contest.html`、`contest-edit.html`、`virtual-contest.html`、`my-virtual-contests.html`、`stats.html` | 比赛列表、详情与排行榜/组队/AI 赛后总结、比赛独立编辑页（右侧实时预览+赛题/选手/AI 独立设置）、虚拟比赛、数据统计 |
+| **比赛体系** | `/pages/contests.html`、`contest.html`、`contest-edit.html`、`virtual-contest.html`、`my-virtual-contests.html`、`stats.html`、`contest-replay.html`、`certificate.html` | 比赛列表、详情与排行榜/组队/AI 赛后总结/回放与证书入口、比赛独立编辑页（右侧实时预览+赛题/选手/AI 独立设置）、虚拟比赛、数据统计与成绩预警、赛后事件回放、参赛证书打印 |
 | **试卷与作业** | `/pages/exams.html`、`exam.html`、`exam-edit.html`、`exam-grading.html`、`exam-leaderboard.html`、`homeworks.html`、`homework.html`、`homework-edit.html` | 试卷作答（含 AI 考后总结）/独立编辑（含 AI 独立设置）/批改/排行榜、作业列表/作答/独立编辑页（右侧实时预览） |
-| **题单与成长** | `/pages/problem-sets.html`、`problem-set.html`、`problem-set-edit.html`、`notebook.html`、`favorites.html`、`dashboard.html`、`rating.html`、`achievements.html`、`wordcloud.html`、`profile.html` | 题单浏览与独立编辑页（右侧实时预览）、错题本、收藏、个人看板、Rating 榜、成就、词云、个人主页（双栏编辑+右侧实时预览） |
-| **社区与内容** | `/pages/articles.html`、`article.html`、`article-edit.html`、`discussion.html`、`discussion-edit.html`、`announcements.html`、`announcement.html`、`announcement-edit.html`、`messages.html`、`notifications.html`、`upload.html`、`markdown-demo.html` | 文章/讨论/公告浏览与独立编辑页（右侧实时预览）、私信、通知中心、图床上传（兼容页，入口已整合至设置中心）、Markdown 演示 |
-| **后台与运维** | `/pages/admin.html`、`languages.html`、`status.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（分类折叠侧栏 + 统一“用户管理”表格卡片风格，覆盖题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/Mod 与 Mixin/模组商店）、语言管理、系统状态、查重报告与对比 |
+| **题单与成长** | `/pages/problem-sets.html`、`problem-set.html`、`problem-set-edit.html`、`knowledge-graph.html`、`learning-paths.html`、`notebook.html`、`favorites.html`、`dashboard.html`、`rating.html`、`achievements.html`、`wordcloud.html`、`profile.html` | 题单浏览与独立编辑页（右侧实时预览）、知识点共现图谱与打标管理、学习路径编排与个人完成进度、错题本、收藏、个人看板、Rating 榜、成就、词云、个人主页（双栏编辑+右侧实时预览） |
+| **社区与内容** | `/pages/feed.html`、`articles.html`、`article.html`、`article-edit.html`、`discussion.html`、`discussion-edit.html`、`announcements.html`、`announcement.html`、`announcement-edit.html`、`messages.html`、`notifications.html`、`upload.html`、`markdown-demo.html` | 关注动态流（聚合被关注用户的文章与讨论、关注列表管理）、文章（含勘误与举报）/讨论（含举报）/公告浏览与独立编辑页（右侧实时预览）、私信、通知中心、图床上传（兼容页，入口已整合至设置中心）、Markdown 演示 |
+| **后台与运维** | `/pages/admin.html`、`moderation.html`、`languages.html`、`classes.html`、`status.html`、`plagiarism-report.html`、`plagiarism-detail.html` | 管理面板（分类折叠侧栏 + 统一“用户管理”表格卡片风格，覆盖题目/用户/用户组/文章/文件/比赛/分类/标签/公告/权限/邀请码/Mod 与 Mixin/模组商店/自动备份/批量重判）、内容审核中心（举报队列与勘误队列）、语言管理（版本展示 + 本机工具链重检 + 评测机语言交集）、班级管理、系统状态、查重报告与对比 |
 
-## 附录 B：后端 API 模块一览（前缀 `/api/v1`，共 33 组挂载）
+## 附录 B：后端 API 模块一览（前缀 `/api/v1`，共 42 组挂载）
 
 | 路由前缀 | 职责 | 路由前缀 | 职责 |
 | --- | --- | --- | --- |
-| `/auth` | 注册、登录、刷新令牌、SVG 验证码、邮箱验证、凭据自检 | `/problems` | 题目 CRUD、测试点/子任务/计分脚本、导入导出（兼容 CliJudge）、重编号、AI 提示/数据 |
+| `/auth` | 注册、登录（含两步验证）、刷新令牌、SVG 验证码、邮箱验证、凭据自检 | `/problems` | 题目 CRUD、测试点/子任务/计分脚本、导入导出（兼容 CliJudge）、重编号、AI 提示/数据 |
 | `/submissions` | 代码提交、判题状态查询、详情与 Diff、AC 公开代码、重测 | `/ide` | 可用语言、代码安全审查、在线运行与结果轮询 |
-| `/contests` | 比赛 CRUD、赛题/选手管理、榜单与封榜解冻、组队、CSV 导出、AI 赛后总结 | `/virtual-contests` | 虚拟比赛创建、计时与私有排行 |
+| `/contests` | 比赛 CRUD、赛题/选手管理、榜单与封榜解冻、组队、CSV 导出、AI 赛后总结、多赛制模板 | `/virtual-contests` | 虚拟比赛创建、计时与私有排行 |
 | `/exams` | 试卷/问卷 CRUD、作答交卷、自动/AI/人工评分、榜单统计与导出、AI 考后总结 | `/homeworks` | 作业 CRUD、逐题提交、人工批改、排行榜与 CSV 导出 |
 | `/problem-sets` | 题单 CRUD、题目编排、进度查询与可见性 | `/users` & `/users/me/tokens` | 资料/隐私、双邮箱换绑、后台用户管理、Excel 导入、私人访问令牌 PAT |
-| `/groups` | 用户组管理、成员维护、Excel 批量导入 | `/permissions` | 权限目录、预设与自定义角色 CRUD、单用户权限覆写 |
-| `/ai-settings` | 按题目 / 比赛 / 试卷独立配置全部 AI 功能开关与模型参数 | `/judge-worker` | 远端评测机心跳、原子领任务、测试数据下载、结果回传与状态监控 |
-| `/mods` | Mod 安装/启停/卸载/配置、Mixin 注入、双源模组商店与动态命名空间路由 | `/articles` & `/discussions` & `/announcements` | 文章题解、讨论楼中楼、全局与比赛公告 |
-| `/messages` & `/notifications` | 站内私信与通知中心 | `/notebook` & `/daily` & `/favorites` | 错题本、每日一题、题目收藏 |
-| `/plagiarism` | 题目与比赛代码查重任务与比对详情 | `/uploads` & `/tags` & `/categories` | 图床文件上传管理、标签与分类 |
-| `/languages` & `/achievements` & `/statistics` & `/system` | 编程语言配置、成就、数据看板/词云、健康检查与系统状态 | — | 详细端点参数请查阅 [API 文档](../api/index.html) |
+| `/groups` | 用户组管理、成员维护、Excel 批量导入 | `/classes` | 班级管理（引用专属用户组承载成员）、成员增删 |
+| `/permissions` | 权限目录、预设与自定义角色 CRUD、单用户权限覆写 | `/ai-settings` | 按题目 / 比赛 / 试卷独立配置全部 AI 功能开关与模型参数 |
+| `/judge-worker` | 远端评测机心跳（含语言+版本上报）、原子领任务、测试数据下载、结果回传、状态与语言交集监控 | `/mods` | Mod 安装/启停/卸载/配置、Mixin 注入、双源模组商店与动态命名空间路由 |
+| `/articles` & `/discussions` & `/announcements` | 文章题解与勘误闭环（提交/采纳/驳回）、讨论楼中楼、全局与比赛公告 | `/messages` & `/notifications` | 站内私信与通知中心 |
+| `/notebook` & `/daily` & `/favorites` | 错题本、每日一题、题目收藏 | `/plagiarism` | 题目与比赛代码查重任务与比对详情 |
+| `/uploads` & `/tags` & `/categories` | 图床文件上传管理、标签与分类 | `/languages` & `/achievements` & `/statistics` & `/system` | 编程语言配置、本机工具链自动检测与评测机语言交集、成就、数据看板/词云、健康检查与系统状态 |
+| `/rejudge` | 批量重判：范围预览、批次创建/进度/取消、新旧判定对照、榜单变化量与 Rating 变化量（人工确认后回填） | `/search` | FTS5 全站检索（题目 / 文章 / AC 公开代码，按可见性与权限过滤） |
+| `/invite-codes` | 注册邀请码生成、启停、删除与注册开关 | `/backup` | 自动备份策略、立即备份、备份列表与删除 |
+| `/knowledge-points` | 知识点 CRUD、题目打标、同题共现图谱 | `/learning-paths` | 学习路径 CRUD、有序题目编排、个人完成进度 |
+| `/reports` | 内容举报提交、审核队列（附目标摘要与跳转）、通过/驳回与通知 | `/feed` | 关注/取关、关注与粉丝列表、关注动态聚合流 |

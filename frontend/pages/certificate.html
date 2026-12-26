@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>参赛证书 - NoldOJ</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <script src="/js/api.js"></script>
+  <style>
+    /* A4 横向打印：隐藏导航与操作按钮，只保留证书本体 */
+    @page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      #nav, .no-print { display: none !important; }
+      body { background: #fff !important; }
+      #certCard { box-shadow: none !important; border: 3px double #4f46e5 !important; }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen">
+  <div id="nav"></div>
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <div class="no-print flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">参赛证书</h1>
+      <div class="flex gap-2">
+        <button onclick="window.print()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">🖨 打印 / 另存为 PDF</button>
+        <a id="backLink" href="/pages/contests.html" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-semibold">返回</a>
+      </div>
+    </div>
+    <div id="certWrap" class="text-gray-500 dark:text-gray-400 text-sm">加载中...</div>
+  </div>
+  <script>
+    document.getElementById('nav').innerHTML = renderNav('contests');
+    const params = new URLSearchParams(location.search);
+    const contestId = params.get('contest_id');
+    const userId = params.get('user_id') || 'me';
+
+    function render(c) {
+      const name = c.user.nickname || c.user.username;
+      const modeText = c.contest.scoring_mode === 'oi' ? '总分制' : 'ACM 赛制';
+      document.getElementById('certWrap').innerHTML = `
+        <div id="certCard" class="bg-white dark:bg-gray-800 rounded-2xl border-4 border-indigo-600/70 p-10 sm:p-14 text-center shadow-lg">
+          <div class="text-sm tracking-[0.4em] text-indigo-600 dark:text-indigo-400 uppercase">Certificate of Participation</div>
+          <h2 class="mt-4 text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white">参赛证书</h2>
+          <p class="mt-8 text-lg text-gray-700 dark:text-gray-200">
+            <span class="font-semibold text-indigo-600 dark:text-indigo-400 text-2xl">${escapeHtml(name)}</span>
+          </p>
+          <p class="mt-4 text-gray-600 dark:text-gray-300 leading-8">
+            参加了比赛 <span class="font-semibold">「${escapeHtml(c.contest.title)}」</span>（${escapeHtml(modeText)}），<br>
+            在 ${c.total_participants} 名参赛者中获得第 <span class="font-semibold text-indigo-600 dark:text-indigo-400">${c.rank}</span> 名，
+            解题 ${c.solved} 道，总分 ${c.score}。
+          </p>
+          ${c.is_team ? `<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">所在队伍：${escapeHtml(c.team_name || '')}</p>` : ''}
+          <div class="mt-10 flex items-end justify-between text-xs text-gray-500 dark:text-gray-400">
+            <div class="text-left">
+              <div>比赛时间</div>
+              <div class="font-mono">${escapeHtml(String(c.contest.start_time || ''))} ~ ${escapeHtml(String(c.contest.end_time || ''))}</div>
+            </div>
+            <div class="text-right">
+              <div>签发时间</div>
+              <div class="font-mono">${escapeHtml(String(c.issued_at || '').replace('T', ' ').replace('Z', ' UTC'))}</div>
+            </div>
+          </div>
+          <div class="mt-6 text-xs text-gray-400">NoldOJ 在线判题系统</div>
+        </div>`;
+      document.getElementById('backLink').href = `/pages/contest.html?id=${contestId}`;
+    }
+
+    async function load() {
+      if (!contestId) {
+        document.getElementById('certWrap').innerHTML = '<p class="text-red-500">缺少比赛 ID</p>';
+        return;
+      }
+      try {
+        const data = await apiCall('GET', `/contests/${contestId}/certificate/${encodeURIComponent(userId)}`);
+        render(data);
+      } catch (err) {
+        document.getElementById('certWrap').innerHTML = `<p class="text-red-500">${escapeHtml(err.message || '加载失败')}</p>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

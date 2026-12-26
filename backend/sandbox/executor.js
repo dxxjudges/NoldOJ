@@ -167,23 +167,26 @@ function defaultMainFilename(language) {
   return map[language] || 'main.txt';
 }
 
-function compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile) {
+function compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, extraFlags) {
   if (!lang.compile) return { success: true, output: '' };
 
   try {
-    return _doCompile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile);
+    return _doCompile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, extraFlags);
   } finally {
     // no sandbox cleanup needed
   }
 }
 
-function _doCompile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile) {
+function _doCompile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, extraFlags) {
   const actualExe = isWindows ? exeFile + '.exe' : exeFile;
+  // 题目级编译选项（白名单枚举，由 utils/compileOptions 翻译成 argv）追加在末尾：
+  // gcc/g++ 对 -O / -std 取最后一次出现的值，因此可覆盖语言默认命令里的同名参数。
+  const flags = Array.isArray(extraFlags) ? extraFlags.filter(Boolean) : [];
 
   // 多文件 C++: 参数数组直传 spawnSync，不经 shell/token 化，杜绝参数注入。
   if (isMultiFile && lang.ext === '.cpp') {
     const extraSources = collectExtraSources(workDir, srcFile);
-    const gppArgs = ['-O2', '-Wall', '-std=c++17', '-o', actualExe, ...extraSources, srcFile];
+    const gppArgs = ['-O2', '-Wall', '-std=c++17', ...flags, '-o', actualExe, ...extraSources, srcFile];
     try {
       const result = spawnSync('g++', gppArgs, {
         cwd: workDir, timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true
@@ -203,7 +206,7 @@ function _doCompile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile) {
 
   const parts = cmd.match(/(?:[^\s"]+|"[^"]*")+/g) || [cmd];
   const compiler = parts[0].replace(/^"|"$/g, '');
-  const argTokens = parts.slice(1).map(a => a.replace(/^"|"$/g, ''));
+  const argTokens = parts.slice(1).map(a => a.replace(/^"|"$/g, '')).concat(flags);
 
   try {
     const result = spawnSync(compiler, argTokens, {

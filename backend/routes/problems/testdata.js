@@ -8,12 +8,35 @@ const { buildUpdates } = require('../../utils/db');
 const { sanitizeLog } = require('../../utils/securityHelpers');
 const config = require('../../config/config');
 const repo = require('../../repositories/problems');
+const { auditTestdata } = require('../../services/testdataAudit');
 const { upload, assertInsideProblemDir } = require('./helpers');
 
 const { sendNotFound } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
 
 const router = express.Router();
+
+// 单测试点差异化限制的取值边界：与判题端硬钳制（TLE≤10s / MLE≤1024MB）保持一致，
+// 留空表示沿用题目默认值（null），越界直接拒绝而不是静默存储一个会被钳掉的值。
+const TC_TIME_MIN = 1;
+const TC_TIME_MAX = 10000;
+const TC_MEM_MIN = 1;
+const TC_MEM_MAX = 1024;
+
+function parseTcLimit(value, min, max) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: null };
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) return { ok: false };
+  return { ok: true, value: n };
+}
+
+function validateTcLimits(tc) {
+  const tl = parseTcLimit(tc.time_limit, TC_TIME_MIN, TC_TIME_MAX);
+  if (!tl.ok) return { error: `单个测试点时间限制必须在 ${TC_TIME_MIN}~${TC_TIME_MAX} ms 之间。` };
+  const ml = parseTcLimit(tc.memory_limit, TC_MEM_MIN, TC_MEM_MAX);
+  if (!ml.ok) return { error: `单个测试点内存限制必须在 ${TC_MEM_MIN}~${TC_MEM_MAX} MB 之间。` };
+  return { time_limit: tl.value, memory_limit: ml.value };
+}
 
 router.post('/:id/testdata', requireAuth, requirePermission('problem.testdata'), upload.array('files', 100), (req, res) => {
   // 清理 multer 临时文件（含异常路径），避免磁盘残留
@@ -274,6 +297,20 @@ router.get('/:id/testdata', requireAuth, requirePermission('problem.testdata'), 
   res.json(result);
 });
 
+// 测试数据体检（零依赖，只读）：答案唯一性、范围/极值、非法数据、checker 覆盖度
+router.get('/:id/testdata/audit', requireAuth, requirePermission('problem.testdata'), (req, res) => {
+  const problem = repo.getProblemById(req.params.id);
+  if (!problem) {
+    return sendNotFound(res, 'Problem not found.');
+  }
+  const result = auditTestdata({
+    problem,
+    testCases: repo.listTestCases(problem.id),
+    groups: repo.listTestGroups(problem.id)
+  });
+  res.json(result);
+});
+
 router.post('/:id/testcases', requireAuth, requirePermission('problem.testdata'), (req, res) => {
   const problem = repo.getProblemById(req.params.id);
   if (!problem) {
@@ -288,10 +325,17 @@ router.post('/:id/testcases', requireAuth, requirePermission('problem.testdata')
   let order = maxOrder;
   let count = 0;
 
-  for (const tc of test_cases) {
+  // 先整体校验再写入，避免批量导入中途因第 N 条越界留下半批数据
+  const normalized = test_cases.map((tc) => ({ tc, limits: validateTcLimits(tc) }));
+  const bad = normalized.find((x) => x.limits.error);
+  if (bad) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: bad.limits.error });
+  }
+
+  for (const { tc, limits } of normalized) {
     order++;
-    const tl = tc.time_limit ? parseInt(tc.time_limit) : null;
-    const ml = tc.memory_limit ? parseInt(tc.memory_limit) : null;
+    const tl = limits.time_limit;
+    const ml = limits.memory_limit;
     if (tc.group_id !== undefined && tc.group_id !== null && tc.group_id !== '') {
       repo.insertTestCaseWithGroup(problem.id, tc.group_id, tc.input_data || '', tc.output_data || '', tc.score || 0, tl, ml, order);
     } else {
@@ -412,14 +456,18 @@ router.put('/:id/testcases/:tcid', requireAuth, requirePermission('problem.testd
     return sendNotFound(res, 'Test case not found.');
   }
   const { input_data, output_data, score, group_id, sort_order, time_limit, memory_limit } = req.body;
+  const limits = validateTcLimits({ time_limit, memory_limit });
+  if (limits.error) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: limits.error });
+  }
   const u = buildUpdates([
     { key: 'input_data', value: input_data },
     { key: 'output_data', value: output_data },
     { key: 'score', value: score },
     { key: 'group_id', value: group_id, transform: v => v || null },
     { key: 'sort_order', value: sort_order },
-    { key: 'time_limit', value: time_limit, transform: v => v ? parseInt(v) : null },
-    { key: 'memory_limit', value: memory_limit, transform: v => v ? parseInt(v) : null }
+    { key: 'time_limit', value: time_limit, transform: () => limits.time_limit },
+    { key: 'memory_limit', value: memory_limit, transform: () => limits.memory_limit }
   ]);
   if (u.count === 0) {
     return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: 'No fields to update.' });
@@ -444,11 +492,15 @@ router.put('/:id/batch-testcases', requireAuth, requirePermission('problem.testd
   }
 
   const { score, time_limit, memory_limit } = req.body;
+  const limits = validateTcLimits({ time_limit, memory_limit });
+  if (limits.error) {
+    return res.status(400).json({ code: 1, reason: 'ERR_INVALID_ARGUMENT', message: limits.error });
+  }
   const notEmpty = v => v !== undefined && v !== null && v !== '';
   const u = buildUpdates([
     { key: 'score', value: notEmpty(score) ? score : undefined },
-    { key: 'time_limit', value: notEmpty(time_limit) ? time_limit : undefined, transform: parseInt },
-    { key: 'memory_limit', value: notEmpty(memory_limit) ? memory_limit : undefined, transform: parseInt }
+    { key: 'time_limit', value: notEmpty(time_limit) ? time_limit : undefined, transform: () => limits.time_limit },
+    { key: 'memory_limit', value: notEmpty(memory_limit) ? memory_limit : undefined, transform: () => limits.memory_limit }
   ]);
 
   if (u.count > 0) {
