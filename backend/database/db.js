@@ -1159,6 +1159,72 @@ async function initDB() {
   )`);
   sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_user_follows_followee ON user_follows(followee_id, follower_id)');
 
+  // 第 5 期第 23 项：设备/会话管理所需的会话元数据（老库渐进 ALTER）
+  const rtMetaCols = tableCols('refresh_tokens');
+  if (!rtMetaCols.includes('ip')) sqlDb.exec("ALTER TABLE refresh_tokens ADD COLUMN ip TEXT DEFAULT ''");
+  if (!rtMetaCols.includes('user_agent')) sqlDb.exec("ALTER TABLE refresh_tokens ADD COLUMN user_agent TEXT DEFAULT ''");
+  if (!rtMetaCols.includes('last_seen_at')) sqlDb.exec("ALTER TABLE refresh_tokens ADD COLUMN last_seen_at TEXT DEFAULT ''");
+  if (!rtMetaCols.includes('token_sha256')) sqlDb.exec("ALTER TABLE refresh_tokens ADD COLUMN token_sha256 TEXT DEFAULT ''");
+
+  // 第 5 期第 27 项：系统监控告警（DDL 与 schema.sql 逐字一致）
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS system_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT 'warning' CHECK(level IN ('warning','critical')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    metric_value REAL DEFAULT 0,
+    threshold REAL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+    resolved_by INTEGER DEFAULT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    resolved_at TEXT DEFAULT NULL,
+    FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_system_alerts_status ON system_alerts(status, id)');
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_system_alerts_type ON system_alerts(type, status)');
+
+  // 第 5 期第 29 项：Webhook 订阅与投递记录
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS webhooks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    events TEXT NOT NULL DEFAULT '[]',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER DEFAULT NULL,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    last_status INTEGER DEFAULT NULL,
+    last_delivery_at TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_webhooks_enabled ON webhooks(enabled, id)');
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    webhook_id INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '',
+    status_code INTEGER DEFAULT NULL,
+    success INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (webhook_id) REFERENCES webhooks(id) ON DELETE CASCADE
+  )`);
+  sqlDb.exec('CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_hook ON webhook_deliveries(webhook_id, id)');
+
+  // 第 5 期第 29 项：配额分级（按角色提交限流）
+  sqlDb.exec(`CREATE TABLE IF NOT EXISTS quota_tiers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role_slug TEXT NOT NULL UNIQUE,
+    submit_max INTEGER NOT NULL DEFAULT 0,
+    submit_window_seconds INTEGER NOT NULL DEFAULT 60,
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT DEFAULT (datetime('now'))
+  )`);
+
   return sqlDb;
 }
 

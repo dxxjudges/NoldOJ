@@ -127,6 +127,8 @@ function requiredPatScope(req) {
   if (full === '/api/v1/auth/2fa' || full.startsWith('/api/v1/auth/2fa/')) return 'forbidden';
   if (full === '/api/v1/users/sudo-login') return 'forbidden';
   if (/^\/api\/v1\/users\/\d+\/reset-password$/.test(full)) return 'forbidden';
+  // 注销账号是永久性操作，必须由登录会话 + 密码/2FA 二次确认，禁止 PAT 调用
+  if (full === '/api/v1/users/me/delete') return 'forbidden';
 
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return 'read';
   // 本人账户相关的写操作统一归入 account（令牌管理已在上面按 forbidden 拦截）

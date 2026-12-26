@@ -51,7 +51,11 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
   token_hash TEXT UNIQUE NOT NULL,
+  token_sha256 TEXT DEFAULT '',    -- 令牌的 SHA-256（用于精确识别当前会话，避免 bcrypt 72 字节截断歧义）
   token_prefix TEXT DEFAULT '',
+  ip TEXT DEFAULT '',              -- 签发会话时的客户端 IP（设备管理展示）
+  user_agent TEXT DEFAULT '',      -- 签发会话时的 User-Agent（设备管理展示，截断存储）
+  last_seen_at TEXT DEFAULT '',    -- 最近一次刷新（活跃）时间
   expires_at TEXT NOT NULL,
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (user_id) REFERENCES users(id)
@@ -1237,5 +1241,81 @@ BEGIN
   DELETE FROM search_docs WHERE kind='submission' AND ref_id=OLD.id;
 END;
 
+-- ═══════════════════════════════════════════════════════
+-- 第 5 期第 27 项：系统监控告警
+--   type: memory / disk / judge_queue
+--   status: open（未恢复）/ resolved（已恢复/人工关闭）
+-- 同一 type 同时最多一条 open 记录，由巡检逻辑保证（避免重复轰炸通知）
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS system_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL,
+  level TEXT NOT NULL DEFAULT 'warning' CHECK(level IN ('warning','critical')),
+  title TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  metric_value REAL DEFAULT 0,
+  threshold REAL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+  resolved_by INTEGER DEFAULT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  resolved_at TEXT DEFAULT NULL,
+  FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_alerts_status ON system_alerts(status, id);
+CREATE INDEX IF NOT EXISTS idx_system_alerts_type ON system_alerts(type, status);
+
+-- ═══════════════════════════════════════════════════════
+-- 第 5 期第 29 项：Webhook 订阅与投递记录
+--   events: JSON 数组，取值见 services/webhooks.js 的事件白名单
+--   secret: HMAC-SHA256 签名密钥，明文存储（需可回显给管理员核对）
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS webhooks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  events TEXT NOT NULL DEFAULT '[]',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER DEFAULT NULL,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  last_status INTEGER DEFAULT NULL,
+  last_delivery_at TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhooks_enabled ON webhooks(enabled, id);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  webhook_id INTEGER NOT NULL,
+  event TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '',
+  status_code INTEGER DEFAULT NULL,
+  success INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (webhook_id) REFERENCES webhooks(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_hook ON webhook_deliveries(webhook_id, id);
+
+-- ═══════════════════════════════════════════════════════
+-- 第 5 期第 29 项：配额分级（按角色配置提交限流，0 = 不限）
+-- ═══════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS quota_tiers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role_slug TEXT NOT NULL UNIQUE,
+  submit_max INTEGER NOT NULL DEFAULT 0,
+  submit_window_seconds INTEGER NOT NULL DEFAULT 60,
+  note TEXT NOT NULL DEFAULT '',
+  updated_at TEXT DEFAULT (datetime('now'))
+);
 
 

@@ -138,6 +138,65 @@ function countSuperAdmins() {
   return db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'su'").get().c;
 }
 
+// 管理员数量（admin + su）：自助注销时用于阻止删掉最后一个管理账号
+function countAdmins() {
+  return db.prepare("SELECT COUNT(*) as c FROM users WHERE role IN ('admin','su')").get().c;
+}
+
+// 个人数据导出（第 5 期第 24 项）：只导出本人数据，敏感字段（密码哈希/令牌哈希/TOTP 密钥）一律剔除
+function exportUserData(userId) {
+  const profile = db.prepare(`
+    SELECT id, username, nickname, email, email_verified, role, signature, bio, rating,
+           preferred_language, created_at, updated_at
+    FROM users WHERE id = ?
+  `).get(userId);
+  const submissions = db.prepare(`
+    SELECT s.id, s.problem_id, p.title AS problem_title, s.language, s.status, s.score,
+           s.time_used, s.memory_used, s.source_code, s.created_at
+    FROM submissions s LEFT JOIN problems p ON p.id = s.problem_id
+    WHERE s.user_id = ? ORDER BY s.id
+  `).all(userId);
+  const articles = db.prepare(`
+    SELECT id, title, content, is_published, created_at, updated_at
+    FROM articles WHERE author_id = ? ORDER BY id
+  `).all(userId);
+  const discussions = db.prepare(`
+    SELECT id, problem_id, title, content, created_at FROM discussions WHERE author_id = ? ORDER BY id
+  `).all(userId);
+  const replies = db.prepare(`
+    SELECT id, discussion_id, content, created_at FROM discussion_replies WHERE author_id = ? ORDER BY id
+  `).all(userId);
+  const favorites = db.prepare(`
+    SELECT f.problem_id, p.title AS problem_title, f.created_at
+    FROM user_favorites f LEFT JOIN problems p ON p.id = f.problem_id
+    WHERE f.user_id = ? ORDER BY f.problem_id
+  `).all(userId);
+  const achievements = db.prepare(`
+    SELECT a.name, a.description, ua.unlocked_at
+    FROM user_achievements ua LEFT JOIN achievements a ON a.id = ua.achievement_id
+    WHERE ua.user_id = ? ORDER BY ua.unlocked_at
+  `).all(userId);
+  const tokens = db.prepare(`
+    SELECT id, name, token_prefix, scopes, resources, expires_at, last_used_at, created_at
+    FROM personal_access_tokens WHERE user_id = ? ORDER BY id
+  `).all(userId);
+  const files = db.prepare(`
+    SELECT id, filename, original_name, mime_type, size, created_at FROM uploaded_files WHERE user_id = ? ORDER BY id
+  `).all(userId);
+  return {
+    exported_at: new Date().toISOString(),
+    profile,
+    submissions,
+    articles,
+    discussions,
+    discussion_replies: replies,
+    favorites,
+    achievements,
+    personal_access_tokens: tokens,
+    uploaded_files: files
+  };
+}
+
 function createUser(username, hash, nickname, role, roleId = null) {
   const newId = db.findNextId('users');
   if (roleId === null) {
@@ -210,5 +269,5 @@ module.exports = {
   findUserByEmail, updateEmail,
   get, getAdmin, setRating, setHideRating, setSubmitLockExempt, setUploadLimits, setRole,
   ban, unban, forceLogout, resetPassword, findUserByUsername, countSuperAdmins, createUser,
-  deleteUserCascade, listUserFiles
+  deleteUserCascade, listUserFiles, countAdmins, exportUserData
 };

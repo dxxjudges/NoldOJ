@@ -17,6 +17,7 @@ const { ojEventBus, CORE_EVENTS } = require('../../mods/eventBus');
 const { checkExamTimeLimit, startAttempt, SUBMIT_GRACE_MS } = require('../../utils/examAttempts');
 const config = require('../../config/config');
 const repo = require('../../repositories/submissions');
+const { submitQuotaLimiter } = require('../../services/quota');
 
 const { sendNotFound, sendForbidden } = require('../../utils/apiErrors');
 const { logInfo, logError } = require('../../utils/logger');
@@ -125,7 +126,7 @@ function defaultFilename(language) {
   return map[language] || 'main.txt';
 }
 
-router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, async (req, res) => {
+router.post('/', requireAuth, requireSubmissionsEnabled, rateLimit, submitQuotaLimiter, async (req, res) => {
   const { problem_id, language, source_code, code, answer_data, files, virtual_contest_id, contest_id } = req.body;
 
   if (!problem_id) {
