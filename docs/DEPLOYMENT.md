@@ -129,7 +129,7 @@ npm start
 | `NoldOJ_ALLOW_NO_SANDBOX` | 未设置 | 沙箱内核不可用时**默认 fail-closed 拒绝判题**；设为 `1` 才允许无沙箱回退（不安全，仅限本地开发） |
 | `CLIJUDGE_SANDBOX_ALLOW_DEGRADED` | Linux 未设置 / Android Termux 自动 `1` | 设为 `1` 时在禁用了非特权 user namespace 的 Linux/Android 环境启用降级沙箱（仍保留 seccomp 与 RLIMIT） |
 | `NOLDOJ_MODS_DIR` | `<项目根>/mods` | 自定义内置 Mod 存放目录 |
-| `NOLDOJ_MOD_STORE_URL` | 官方 `dxxjudges/noldoj-mod-store` `registry.json` | 覆盖默认模组商店源索引地址（支持 GitHub 与 Gitee 仓库地址，自动适配 `main`/`master`） |
+| `NOLDOJ_MOD_STORE_URL` | 官方 `dxxjudges/noldoj-mod-store` `registry.json` | 覆盖默认模组商店源索引地址（支持 GitHub / Gitee / GitCode 仓库地址，自动适配 `main`/`master`） |
 | `NOLDOJ_UPDATE_SOURCE` | 未设置 | `update.bat` / `update.sh` 指定更新源（`gitcode` 或 `github`；`gitee` 为兼容别名，实际走 GitCode） |
 | `NOLDOJ_GITCODE_URL` | `https://gitcode.com/dxxjudges/NoldOJ.git` | 覆盖独立更新脚本使用的 GitCode 镜像仓库地址 |
 | `OJ_LOG_DIR` | `start.bat` 生成的 `log/<时间戳>/` | 运行日志与管理员操作日志（`admin.log`）、沙箱诊断目录 |

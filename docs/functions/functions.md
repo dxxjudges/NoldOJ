@@ -15,7 +15,7 @@
 | **后端技术栈** | Node.js ≥ 24（内置 `node:sqlite`，零外部数据库依赖）、Express 4、Socket.IO 4、Helmet CSP Nonce |
 | **评测内核** | CliJudge 独立预编译沙箱内核（`dxx-judge-kernel@^1.4.0`），异步 `spawn` + JSON 协议非阻塞通信 |
 | **前端技术栈** | Tailwind CSS（全站黑夜模式）、CodeMirror 5（支持离线降级）、KaTeX 数学公式、DOMPurify、ECharts、SheetJS |
-| **扩展能力** | NeoForge 风格内置 Mod 系统（强制按 `modId` 命名空间隔离）+ 权限隔离双源（GitHub / Gitee）模组商店 |
+| **扩展能力** | NeoForge 风格内置 Mod 系统（强制按 `modId` 命名空间隔离）+ 权限隔离多源（GitHub / Gitee / GitCode）模组商店 |
 
 ---
 
