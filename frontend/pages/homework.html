@@ -80,6 +80,7 @@
       const buttons = [];
       if (staff) {
         buttons.push(`<a href="/pages/homework-edit.html?id=${hw.id}" class="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">编辑</a>`);
+        if (hasPerm('homework.manage')) buttons.push(`<button onclick="exportHomeworkBundle()" class="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">📦 导出作业包</button>`);
         buttons.push(`<button onclick="exportCsv('all')" class="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">导出全员 CSV</button>`);
       } else {
         buttons.push(`<button onclick="exportCsv('mine')" class="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">导出我的成绩单</button>`);
@@ -239,6 +240,32 @@
         load();
       } catch (err) {
         showToast(err.message || '提交失败', 'error');
+      }
+    }
+
+    // 导出作业包（JSON，编程题内嵌题目包）
+    async function exportHomeworkBundle() {
+      if (!hwId) return;
+      try {
+        const res = await fetch(`/api/v1/homeworks/${hwId}/export`, {
+          method: 'GET',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include'
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d.message || '导出失败');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `homework_${hwId}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('作业包已开始下载');
+      } catch (e) {
+        showToast((e && e.message) || '导出失败', 'error');
       }
     }
 

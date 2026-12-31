@@ -103,6 +103,32 @@
       }
     }
 
+    // 导出试卷包（JSON，编程题内嵌内部题目配置与测试点）
+    async function exportExamBundle() {
+      if (!eid) return;
+      try {
+        const res = await fetch(`/api/v1/exams/${eid}/export`, {
+          method: 'GET',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include'
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d.message || '导出失败');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `exam_${eid}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('试卷包已开始下载');
+      } catch (err) {
+        showToast((err && err.message) || '导出失败', 'error');
+      }
+    }
+
     function renderExam(e) {
       const questions = e.questions || [];
       const me = getUser();
@@ -142,6 +168,7 @@
             ${e.start_time && e.end_time ? `<span>📅 ${new Date(e.start_time).toLocaleString('zh-CN')} ~ ${new Date(e.end_time).toLocaleString('zh-CN')}</span>` : ''}
             ${!survey && e.leaderboard_enabled !== 0 ? `<a href="/pages/exam-leaderboard.html?id=${e.id}" class="ml-auto px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition no-underline font-medium">🏆 排行榜</a>` : ''}
             ${staffView || e.stats_public === 1 ? `<a href="/pages/stats.html?type=exam&id=${e.id}" class="${!survey && e.leaderboard_enabled !== 0 ? '' : 'ml-auto '}px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition no-underline font-medium">📊 统计</a>` : ''}
+            ${hasPerm('exam.manage') ? `<button onclick="exportExamBundle()" class="px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition font-medium">📦 导出试卷包</button>` : ''}
             ${examAiSummaryBtn}
           </div>
           ${locked ? '<div class="mt-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 rounded-xl text-sm">⛔ 考试已结束，无法再作答或交卷。</div>' : ''}

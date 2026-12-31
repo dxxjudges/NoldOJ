@@ -25,7 +25,35 @@
     document.getElementById('nav').innerHTML = renderNav('homeworks');
     const canManageHw = hasPerm('homework.manage');
     if (canManageHw) {
-      document.getElementById('createBtn').innerHTML = '<a href="/pages/homework-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 创建作业</a>';
+      document.getElementById('createBtn').innerHTML = `
+        <div class="flex items-center gap-2">
+          <input type="file" id="importHomeworkFile" accept=".json,application/json" class="hidden" onchange="importHomeworkBundle(this)">
+          <button onclick="document.getElementById('importHomeworkFile').click()" class="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 transition">📥 导入作业包</button>
+          <a href="/pages/homework-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 创建作业</a>
+        </div>`;
+    }
+
+    // 导入作业包（JSON，编程题可内嵌题目包）
+    async function importHomeworkBundle(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/v1/homeworks/import', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include',
+          body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || '导入失败');
+        showToast(data.message || '导入成功');
+        loadHomeworks(1);
+      } catch (e) {
+        showToast((e && e.message) || '导入失败', 'error');
+      }
     }
 
     let page = 1;

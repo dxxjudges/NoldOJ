@@ -23,9 +23,36 @@
   </div>
   <script>
     document.getElementById('nav').innerHTML = renderNav('exams');
-    const user = getUser();
-    if (user && ['teacher','admin','su'].includes(user.role)) {
-      document.getElementById('createBtn').innerHTML = '<a href="/pages/exam-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 创建试卷</a>';
+    if (hasPerm('exam.manage')) {
+      document.getElementById('createBtn').innerHTML = `
+        <div class="flex items-center gap-2">
+          <input type="file" id="importExamFile" accept=".json,application/json" class="hidden" onchange="importExamBundle(this)">
+          <button onclick="document.getElementById('importExamFile').click()" class="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 transition">📥 导入试卷包</button>
+          <a href="/pages/exam-edit.html" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700">+ 创建试卷</a>
+        </div>`;
+    }
+
+    // 导入试卷包（JSON，编程题内嵌题目配置与测试点）
+    async function importExamBundle(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/v1/exams/import', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include',
+          body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || '导入失败');
+        showToast(data.message || '导入成功');
+        loadExams(1);
+      } catch (e) {
+        showToast((e && e.message) || '导入失败', 'error');
+      }
     }
 
     let page = 1;
