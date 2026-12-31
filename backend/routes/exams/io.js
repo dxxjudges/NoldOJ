@@ -137,7 +137,7 @@ router.post('/import', requireAuth, requirePermission('exam.manage'), upload.sin
       end = normalizeExamTime(e.end_time);
       validateExamWindow(start, end);
     } catch (err) {
-      throw new Error(err.message);
+      throw new Error(err.message, { cause: err });
     }
 
     // 编程题预解析（与创建接口一致），避免建出半套试卷
