@@ -277,6 +277,7 @@ async function main() {
   const tokenRoutes = require('../routes/tokens');
   const languageRoutes = require('../routes/languages');
   const contestRoutes = require('../routes/contests');
+  const contestIoRoutes = require('../routes/contests-io');
   const articleRoutes = require('../routes/articles');
   const uploadRoutes = require('../routes/uploads');
   const tagRoutes = require('../routes/tags');
@@ -326,6 +327,7 @@ async function main() {
   app.use('/api/v1/users/me/tokens', tokenRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/languages', languageRoutes);
+  app.use('/api/v1/contests', contestIoRoutes);
   app.use('/api/v1/contests', contestRoutes);
   app.use('/api/v1/articles', articleRoutes);
   app.use('/api/v1/uploads', uploadRoutes);

@@ -1,6 +1,6 @@
 # NoldOJ 题目包格式
 
-题目包用于一次性创建题目及其测试点、子任务分组、标签与分类。支持 `.json` 与 `.zip` 两种形式，格式与 **CliJudge** 兼容：NoldOJ 导出的包可直接导入 CliJudge，CliJudge 的导出包也可直接导入 NoldOJ。ZIP 形式额外携带 `testdata/` 测试数据文件，适合测试点较大的题目。
+题目包用于一次性创建题目及其测试点、子任务分组、标签与分类；同一套思路也用于**试卷包**、**作业包**与**比赛包**——它们以 JSON 携带自身设置，并把关联题目的内容内嵌在文件里，因此可以跨站点、跨实例完整重建。支持 `.json` 与 `.zip` 两种形式，格式与 **CliJudge** 兼容：NoldOJ 导出的题目包可直接导入 CliJudge，CliJudge 的导出包也可直接导入 NoldOJ。ZIP 形式额外携带 `testdata/` 测试数据文件，适合测试点较大的题目。
 
 > 本文档对应实现：`backend/routes/problems/extras.js`（导入 / 导出）与 `backend/routes/problems/helpers.js`（字段归一化）。
 
@@ -232,7 +232,183 @@ problem.zip
 
 `test_groups`、`tags`、`categories`、`samples`、`scoring_script` 等 NoldOJ 扩展字段位于顶层或 `problem` 内，CliJudge 会忽略未知字段，不影响其判题。
 
-## 10. 相关链接
+## 10. 试卷包（JSON）
+
+试卷列表页与试卷页提供「导入试卷包 / 导出试卷包」（需要 `exam.manage`）：
+
+| 项目 | 说明 |
+|------|------|
+| 导出接口 | `GET /api/v1/exams/:id/export`，返回 `exam_<id>.json` |
+| 导入接口 | `POST /api/v1/exams/import`，`multipart/form-data`，文件字段 `file`，仅接受 `.json` |
+| 大小限制 | 与题目包共用 200 MB 上传上限 |
+
+```json
+{
+  "version": 1,
+  "type": "noldoj-exam",
+  "exported_at": "2026-12-31T12:00:00",
+  "exam": {
+    "title": "期末测验",
+    "description": "…",
+    "time_limit": 60,
+    "pass_score": 60,
+    "max_attempts": 1,
+    "show_answer": false,
+    "is_public": true,
+    "is_hidden": false,
+    "visibility": "public",
+    "allow_ai_grading": true,
+    "start_time": "2026-12-31 08:00:00",
+    "end_time": "2026-12-31 10:00:00",
+    "freeze_minutes": 30,
+    "leaderboard_enabled": true,
+    "leaderboard_view_incomplete": false,
+    "stats_public": false,
+    "is_survey": false,
+    "is_anonymous": false
+  },
+  "questions": [
+    {
+      "question_type": "choice",
+      "title": "以下哪个是质数？",
+      "options": ["1", "2", "4", "9"],
+      "correct_answer": "B",
+      "score": 10,
+      "sort_order": 0,
+      "is_subjective": false,
+      "ai_grading_prompt": ""
+    },
+    {
+      "question_type": "program",
+      "title": "A + B",
+      "score": 90,
+      "sort_order": 1,
+      "problem": {
+        "description": "…",
+        "input_desc": "…",
+        "output_desc": "…",
+        "time_limit": 1000,
+        "memory_limit": 256,
+        "allowed_languages": [],
+        "testcases": [{ "input": "1 2\n", "output": "3\n", "score": 90, "subtask": "" }]
+      }
+    }
+  ]
+}
+```
+
+说明：
+
+- `exam.time_limit` 单位为分钟（0=不限时）；`start_time` / `end_time` 可为 `null`，导入时按试卷时间窗规则校验。
+- 试卷编程题不引用题库题目，而是内联 `problem` 配置与 `testcases`（单点输入/输出 ≤ 512KB、最多 500 点）；导入时由服务端重建内部题目与测试点，`problem_id` 自动重新分配。
+- `is_survey=1` 的问卷包不允许包含编程题，导入会直接返回 400。
+- 试卷包不包含作答记录、评分与统计；`visibility=groups` 的试卷导入后需重新绑定可见组。
+
+## 11. 作业包（JSON）
+
+作业列表页与作业详情页提供「导入作业包 / 导出作业包」（需要 `homework.manage`）：
+
+| 项目 | 说明 |
+|------|------|
+| 导出接口 | `GET /api/v1/homeworks/:id/export`，返回 `homework_<id>.json` |
+| 导入接口 | `POST /api/v1/homeworks/import`，`multipart/form-data`，文件字段 `file`，仅接受 `.json` |
+| 大小限制 | 与题目包共用 200 MB 上传上限 |
+
+```json
+{
+  "version": 1,
+  "type": "noldoj-homework",
+  "exported_at": "2026-12-31T12:00:00",
+  "homework": {
+    "title": "第一次作业",
+    "description": "…",
+    "start_time": "2026-12-31 08:00:00",
+    "end_time": "2027-01-07 23:59:59",
+    "pass_score": 60,
+    "is_public": true,
+    "is_hidden": false,
+    "visibility": "public",
+    "leaderboard_enabled": true,
+    "stats_public": false
+  },
+  "questions": [
+    {
+      "question_type": "choice",
+      "title": "以下哪个是质数？",
+      "options": ["1", "2", "4", "9"],
+      "correct_answer": "B",
+      "score": 10,
+      "sort_order": 0,
+      "is_subjective": false,
+      "max_submissions": 0
+    },
+    {
+      "question_type": "program",
+      "title": "A + B",
+      "score": 90,
+      "sort_order": 1,
+      "is_subjective": false,
+      "max_submissions": 3,
+      "problem_id": 12,
+      "problem": { "version": 1, "problem": { "title": "A + B" }, "test_cases": [] }
+    }
+  ]
+}
+```
+
+说明：
+
+- `homework.start_time` / `end_time` 可为 `null`（不限时）；导入时按 NoldOJ 规则校验先后顺序。
+- `questions[].question_type` 取值：`choice` / `true_false` / `fill_blank` / `long_answer` / `program`。
+- 编程题若带 `problem`（完整题目包），导入时先把题目重建为新题目，再自动把 `problem_id` 指向新题目；不带 `problem` 时按 `problem_id` 关联本机已有题目，不存在则导入失败。
+- 作业包不包含学生作答、批改记录与提交统计；`visibility=groups` 的作业导入后需重新绑定可见组。
+
+## 12. 比赛包（JSON）
+
+比赛列表页与比赛详情页提供「导入比赛包 / 导出比赛包」（需要 `contest.manage`）：
+
+| 项目 | 说明 |
+|------|------|
+| 导出接口 | `GET /api/v1/contests/:id/export`，返回 `contest_<id>.json` |
+| 导入接口 | `POST /api/v1/contests/import`，`multipart/form-data`，文件字段 `file`，仅接受 `.json` |
+| 单次题量 | 最多 100 道题 |
+
+```json
+{
+  "version": 1,
+  "type": "noldoj-contest",
+  "exported_at": "2026-12-31T12:00:00",
+  "contest": {
+    "title": "元旦算法赛",
+    "description": "…",
+    "start_time": "2026-12-31 19:00:00",
+    "end_time": "2026-12-31 22:00:00",
+    "is_virtual": false,
+    "freeze_minutes": 30,
+    "is_hidden": false,
+    "stats_public": true,
+    "team_mode": false,
+    "max_team_size": 3,
+    "scoring_mode": "acm",
+    "penalty_minutes": 20,
+    "release_mode": "all",
+    "release_interval_minutes": 0,
+    "visibility": "public"
+  },
+  "problems": [
+    { "alias": "A", "sort_order": 1, "problem": { "version": 1, "problem": { "title": "A + B" }, "test_cases": [] } }
+  ]
+}
+```
+
+说明：
+
+- `contest.start_time` / `end_time` 原样保留（不会按导入时间平移），因此把旧比赛包导进新站点时，比赛可能直接处于「已结束」状态，导入后请按需编辑时间。
+- `problems[].problem` 必须是完整题目包；导入时**总是重建为新题目**（不覆盖本机题目），再按 `alias` / `sort_order` 建立比赛与题目的关联。
+- 导入不包含参赛者、队伍、报名记录与提交；`visibility=groups` 的比赛导入后需重新绑定可见组。
+- 导入不是事务操作：若第 N 道题导入失败，前 N−1 道题会保留在新站点，可手动删除后重试。
+
+## 13. 相关链接
 
 - 在线文档：<https://nold.dxxj.de5.net/problem-package/>
 - 全量功能列表：<https://nold.dxxj.de5.net/functions/>

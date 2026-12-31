@@ -78,7 +78,35 @@
       }
     }
     if (hasPerm('contest.manage')) {
-      document.getElementById('createContestSlot').innerHTML = '<a href="/pages/contest-edit.html?from=contests" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 新建比赛</a>';
+      document.getElementById('createContestSlot').innerHTML = `
+        <div class="flex items-center gap-2">
+          <input type="file" id="importContestFile" accept=".json,application/json" class="hidden" onchange="importContestBundle(this)">
+          <button onclick="document.getElementById('importContestFile').click()" class="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 transition">📥 导入比赛包</button>
+          <a href="/pages/contest-edit.html?from=contests" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition">+ 新建比赛</a>
+        </div>`;
+    }
+
+    // 导入比赛包（JSON，含内嵌题目包）：整包上传，成功后刷新列表
+    async function importContestBundle(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/v1/contests/import', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include',
+          body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || '导入失败');
+        showToast(data.message || '导入成功');
+        loadContests();
+      } catch (e) {
+        showToast((e && e.message) || '导入失败', 'error');
+      }
     }
     loadContests();
   </script>

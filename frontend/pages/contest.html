@@ -178,6 +178,7 @@
               <div class="flex items-center gap-2 flex-wrap flex-shrink-0">
                 <span class="px-3 py-1 text-xs rounded-full font-medium ${statusColor}">${status}</span>
                 ${canEditContest ? `<a href="/pages/contest-edit.html?id=${c.id}&from=contest" class="px-3 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold">✏️ 编辑比赛</a>` : ''}
+                ${canEditContest ? `<button onclick="exportContestBundle()" class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-sm rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-semibold">📦 导出比赛包</button>` : ''}
                 ${isStaffUser || c.stats_public === 1 ? `<a href="/pages/stats.html?type=contest&id=${c.id}" class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold">📊 统计</a>` : ''}
                 ${aiSummaryBtn}
                 ${replayLink}
@@ -393,6 +394,32 @@
       if (!cid) return;
       try {
         await downloadCsv(`/contests/${cid}/export.csv?scope=${isStaffUser ? 'all' : 'mine'}`, '排行榜.csv');
+      } catch (e) {
+        showToast((e && e.message) || '导出失败', 'error');
+      }
+    }
+
+    // 导出比赛包（JSON，含内嵌题目包），导入方可完整重建比赛与题目
+    async function exportContestBundle() {
+      if (!cid) return;
+      try {
+        const res = await fetch(`/api/v1/contests/${cid}/export`, {
+          method: 'GET',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include'
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d.message || '导出失败');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `contest_${cid}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('比赛包已开始下载');
       } catch (e) {
         showToast((e && e.message) || '导出失败', 'error');
       }

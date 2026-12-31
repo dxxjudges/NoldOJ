@@ -258,3 +258,4 @@ router.delete('/:id', requireAuth, requirePermission('homework.manage'), (req, r
 module.exports = router;
 module.exports.guardHomework = guardHomework;
 module.exports.homeworkWindowError = homeworkWindowError;
+module.exports.normalizeQuestions = normalizeQuestions;
