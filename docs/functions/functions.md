@@ -246,7 +246,7 @@
 
 ## 10. 跨平台部署、独立更新与运维
 
-- **Windows 一键安装包**：提供 `OJDependenciesSetup.exe`（内置 NoldOJ 本体、Node.js、MinGW64 及可选依赖），官网与支持中心内置多镜像站延迟测速自动选优。
+- **Windows 一键安装包**：提供 `OJDependenciesSetup.exe`（内置 NoldOJ 本体、Node.js、MinGW64 及可选依赖），官网与支持中心内置多镜像站延迟测速自动选优，并提供 GitCode 镜像直链（`gitcode.com/dxxjudges/NoldOJ/releases/download/1.0/OJDependenciesSetup.exe`）。
 - **一键初始化脚本（`init.bat` / `init.sh`）**：提供跨平台初始化引导脚本，支持依赖自动安装、镜像源覆盖、更新前暂存本地改动并预检 `node:sqlite`。
 - **三平台启动脚本**：Windows `start.bat`（支持目录自动迁移与日志归档）、Linux / Android Termux `start.sh`（自动授权内核二进制可执行权限）。
 - **独立更新脚本与 GitCode 镜像支持**：更新流程与启动彻底解耦，提供 `update.bat` 与 `update.sh`：
