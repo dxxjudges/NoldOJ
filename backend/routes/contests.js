@@ -1101,3 +1101,4 @@ router.get('/:id/discussions', optionalAuth, (req, res) => {
 });
 
 module.exports = router;
+module.exports.parseScoringFields = parseScoringFields;

@@ -10,6 +10,7 @@ const stats = require('./stats');
 const exportRoutes = require('./export');
 const submissions = require('./submissions');
 const grading = require('./grading');
+const io = require('./io');
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use(stats);
 router.use(exportRoutes);
 router.use(submissions);
 router.use(grading);
+router.use(io);
 
 module.exports = router;

@@ -6,6 +6,7 @@ const { makeVisibilityRouter } = require('../_visibility');
 const crud = require('./crud');
 const answers = require('./answers');
 const report = require('./report');
+const io = require('./io');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.use(makeVisibilityRouter({
   setVisibility: repo.setVisibility
 }));
 
+router.use(io);
 router.use(crud);
 router.use(answers);
 router.use(report);
