@@ -408,6 +408,9 @@ router.put('/:id/rating', requireAuth, requirePermission('user.manage_rating'), 
   if (!user) {
     return sendNotFound(res, 'User not found.');
   }
+  if (!canManage(req.user, user)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify a user with equal or higher privileges (except yourself).' });
+  }
   usersRepo.setRating(req.params.id, Math.round(rating));
   res.json({ message: 'Rating updated.', rating: Math.round(rating) });
 });
@@ -431,6 +434,9 @@ router.put('/:id/submit-lock-exempt', requireAuth, requirePermission('user.manag
   if (!target) {
     return sendNotFound(res, 'User not found.');
   }
+  if (!canManage(req.user, target)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify a user with equal or higher privileges (except yourself).' });
+  }
   usersRepo.setSubmitLockExempt(req.params.id, submit_lock_exempt ? 1 : 0);
   res.json({ message: 'Submit lock exempt updated.', submit_lock_exempt: submit_lock_exempt ? 1 : 0 });
 });
@@ -440,6 +446,9 @@ router.put('/:id/upload-limits', requireAuth, requirePermission('user.manage_lim
   const target = usersRepo.get(req.params.id);
   if (!target) {
     return sendNotFound(res, 'User not found.');
+  }
+  if (!canManage(req.user, target)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify a user with equal or higher privileges (except yourself).' });
   }
   const fileSize = (typeof max_file_size === 'number' && max_file_size >= 0) ? Math.floor(max_file_size) : 0;
   const storage = (typeof max_storage === 'number' && max_storage >= 0) ? Math.floor(max_storage) : 0;
@@ -579,6 +588,9 @@ router.post('/:id/reset-password', requireAuth, requirePermission('user.reset_pa
   if (!user) {
     return sendNotFound(res, 'User not found.');
   }
+  if (!canManage(req.user, user)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify a user with equal or higher privileges (except yourself).' });
+  }
   const hash = bcrypt.hashSync(new_password, 10);
   usersRepo.resetPassword(req.params.id, hash);
   audit(req.user, 'reset-password', user);
@@ -597,6 +609,9 @@ router.post('/sudo-login', requireAuth, requirePermission('user.sudo_login'), (r
   // 封禁用户不允许 sudo 登录，防止绕过封禁
   if (target.banned) {
     return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: '该用户已被封禁，无法登录。' });
+  }
+  if (!canManage(req.user, target)) {
+    return res.status(403).json({ code: 6, reason: 'ERR_FORBIDDEN', message: 'Cannot modify a user with equal or higher privileges (except yourself).' });
   }
   const token = generateAccessToken(target.id);
   const access = resolveUserAccess(target);

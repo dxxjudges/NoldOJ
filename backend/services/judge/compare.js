@@ -190,7 +190,8 @@ function runSPJEx(spjCode, expected, actual) {
       fs.writeFileSync(wrapperFile, wrapper, 'utf8');
       fs.writeFileSync(dataFile, JSON.stringify({ spj: String(spjCode ?? '') }), 'utf8');
 
-      const proc = spawn(process.execPath, [wrapperFile], {
+      // D-L3: 限制 SPJ 子进程堆内存，避免恶意/异常 SPJ 申请巨量内存拖垮判题机
+      const proc = spawn(process.execPath, ['--max-old-space-size=256', wrapperFile], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true
       });
