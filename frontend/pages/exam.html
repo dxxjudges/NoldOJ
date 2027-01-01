@@ -148,9 +148,9 @@
       const examEndMs = examEndNorm ? Date.parse(examEndNorm) : NaN;
       const examEnded = Number.isFinite(examEndMs) && examEndMs <= Date.now();
       const examAiSummaryBtn = canAiSummary
-        ? (examEnded
+        ? ((examEnded || Number(e.submission_count || 0) > 0)
           ? `<button onclick="openExamAiSummary(${e.id})" class="px-3 py-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition font-medium">🤖 AI 总结</button>`
-          : `<button disabled title="试卷完全结束后可用（未设置结束时间时不可用）" class="px-3 py-1 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed font-medium">🤖 AI 总结（考后可用）</button>`)
+          : `<button disabled title="试卷结束后或已有交卷记录后可用" class="px-3 py-1 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed font-medium">🤖 AI 总结（考后可用）</button>`)
         : '';
       let html = `
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 p-6 mb-6">
@@ -582,6 +582,9 @@
           </div>
           ` : ''}
           <div class="mt-4">
+            <button onclick="openExamAttemptAiAnalysis(${submission.id})" class="px-3 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition font-medium">🤖 AI 分析我的答卷</button>
+          </div>
+          <div class="mt-4">
             <button onclick="exportExamCsv()" class="text-indigo-600 dark:text-indigo-400 hover:underline">⬇ 导出我的成绩单 (CSV)</button>
           </div>
           ${currentExam.leaderboard_enabled !== 0 ? `
@@ -632,6 +635,55 @@
           </div>
         </div>
       `;
+    }
+
+    // 学生个人答卷 AI 分析弹窗（交卷后可用，只分析本人这次作答）
+    let lastAttemptAiRaw = '';
+    function closeAttemptAiModal() {
+      const m = document.getElementById('examAttemptAiModal');
+      if (m) m.classList.add('hidden');
+    }
+    function copyAttemptAi() {
+      if (!lastAttemptAiRaw || !navigator.clipboard) return;
+      navigator.clipboard.writeText(lastAttemptAiRaw).then(() => showToast('已复制 Markdown 分析', 'success')).catch(() => {});
+    }
+    async function openExamAttemptAiAnalysis(submissionId) {
+      if (!currentExam) return;
+      let modal = document.getElementById('examAttemptAiModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'examAttemptAiModal';
+        modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4';
+        modal.innerHTML = `
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-3xl max-h-[85vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between shrink-0">
+              <h3 class="text-lg font-bold text-gray-900 dark:text-white">🤖 AI 分析我的答卷</h3>
+              <div class="flex items-center gap-2">
+                <button onclick="copyAttemptAi()" class="px-3 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">复制 Markdown</button>
+                <button onclick="closeAttemptAiModal()" class="px-2.5 py-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 text-lg leading-none">×</button>
+              </div>
+            </div>
+            <div id="attemptAiMeta" class="px-6 py-2 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-100 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400 shrink-0"></div>
+            <div id="attemptAiBody" class="px-6 py-5 overflow-y-auto flex-1 prose prose-sm prose-gray dark:prose-invert max-w-none"></div>
+          </div>`;
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) closeAttemptAiModal(); });
+        document.body.appendChild(modal);
+      }
+      modal.classList.remove('hidden');
+      const meta = document.getElementById('attemptAiMeta');
+      const body = document.getElementById('attemptAiBody');
+      meta.textContent = '正在调用 AI 分析本次作答...';
+      body.innerHTML = '<div class="py-12 text-center text-gray-400">⏳ 正在生成分析报告，请稍候...</div>';
+      try {
+        const res = await apiCall('POST', `/exams/${currentExam.id}/submission/${submissionId}/ai-analysis`);
+        lastAttemptAiRaw = res.analysis || '';
+        meta.textContent = `得分 ${res.total_score}/${res.max_score} · 共 ${res.question_count} 题 · ${res.answer_revealed ? '含标准答案对照' : '考试进行中，未包含标准答案'}`;
+        body.innerHTML = renderMarkdown(lastAttemptAiRaw || '无内容');
+        if (typeof renderMathDefaults === 'function') renderMathDefaults(body);
+      } catch (err) {
+        meta.textContent = '生成失败';
+        body.innerHTML = `<div class="p-4 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm">${escapeHtml((err && err.message) || 'AI 分析生成失败')}</div>`;
+      }
     }
 
     // AI 试卷总结弹窗

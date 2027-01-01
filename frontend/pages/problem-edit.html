@@ -191,6 +191,7 @@
             <div id="interactorWrap" class="hidden">
               <label for="pInteractorCode" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">交互器源码（C++，作为对端进程与选手双向通信）</label>
               <textarea id="pInteractorCode" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-mono text-xs dark:bg-gray-900 dark:text-white" placeholder="// 支持 testlib 风格：向 stderr 输出 verdict ... / score ..."></textarea>
+              <p class="text-xs text-gray-400 mt-1">交互题：作为对端进程与选手双向通信；自交互题（可选）：作为中间程序链式运行，选手 stdout → 中间程序 → 对端选手，测试数据路径作为 argv[1] 传入。</p>
             </div>
             <div id="generatorWrap" class="hidden">
               <label for="pGeneratorCode" class="block text-xs text-gray-500 dark:text-gray-400 mb-1">测试点生成器源码（C++，以测试点号作为参数，向工作目录写 data.in / data.out）</label>
@@ -395,7 +396,7 @@
       show('ioModeWrap', !isFileIo);
       show('answerExtWrap', type === 'answers_only');
       show('sourceNameWrap', type === 'communication_exec');
-      show('interactorWrap', type === 'interaction');
+      show('interactorWrap', type === 'interaction' || type === 'self_interaction');
       show('generatorWrap', type !== 'answers_only' && type !== 'interaction');
       show('graderWrap', type === 'communication' || type === 'communication_exec' || type === 'interaction');
       const anyVisible = !isFileIo || type === 'answers_only' || type === 'communication_exec'

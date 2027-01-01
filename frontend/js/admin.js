@@ -54,6 +54,9 @@
       categories: 'content',
       tags: 'content',
       contests: 'content',
+      exams: 'content',
+      homeworks: 'content',
+      problemSets: 'content',
       users: 'users',
       groups: 'users',
       permissions: 'users',
@@ -137,7 +140,7 @@
     }
 
     function showTab(tab) {
-      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','invites','mods','modstore','backup','rejudge'].forEach(t => {
+      ['problems','users','groups','articles','files','contests','categories','tags','announcements','permissions','invites','mods','modstore','backup','rejudge','exams','homeworks','problemSets'].forEach(t => {
         const panel = document.getElementById(`panel-${t}`);
         if (panel) panel.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
@@ -154,6 +157,9 @@
       if (tab === 'articles') loadAdminArticles();
       if (tab === 'files') loadAdminFiles();
       if (tab === 'contests') loadContests();
+      if (tab === 'exams') loadAdminExams();
+      if (tab === 'homeworks') loadAdminHomeworks();
+      if (tab === 'problemSets') loadAdminProblemSets();
       if (tab === 'problems') loadAdminProblems();
       if (tab === 'categories') loadAdminCategories();
       if (tab === 'tags') loadAdminTags();
@@ -3156,3 +3162,213 @@ async function banUser(id) { try { await apiCall('POST', `/users/${id}/ban`); lo
     loadAllCategories();
     loadAllTags();
     initUserGroupImportTools();
+
+    // ── 试卷 / 作业 / 题单管理（内联面板，不再跳转独立页面）──────────────
+    let adminExamsCache = [];
+    let adminHomeworksCache = [];
+    let adminProblemSetsCache = [];
+
+    function fmtAdminTime(v) {
+      return v ? new Date(v).toLocaleString('zh-CN') : '—';
+    }
+
+    function adminEmptyRow(cols, text) {
+      return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500">${text}</td></tr>`;
+    }
+
+    function adminErrorRow(cols, err) {
+      return `<tr><td colspan="${cols}" class="px-4 py-8 text-center text-sm text-red-500 dark:text-red-400">${escapeHtml((err && err.message) || '加载失败')}</td></tr>`;
+    }
+
+    const ADMIN_VIS_PUBLIC = '<span class="px-2 py-0.5 text-xs rounded bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300">公开</span>';
+    const ADMIN_VIS_PRIVATE = '<span class="px-2 py-0.5 text-xs rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">私有</span>';
+    const ADMIN_HIDDEN_BADGE = '<span class="ml-1 px-1.5 py-0.5 text-xs rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400">隐藏</span>';
+
+    // 导出包：导出接口需要 Bearer 鉴权，不能用普通 <a> 直接下载，改由 fetch 取 blob 后触发保存
+    async function downloadAdminBundle(kind, id) {
+      const cache = kind === 'exams' ? adminExamsCache : adminHomeworksCache;
+      const item = cache.find(x => Number(x.id) === Number(id));
+      const prefix = kind === 'exams' ? 'exam' : 'homework';
+      const safeTitle = String((item && item.title) || id).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
+      try {
+        const res = await fetch(`/api/v1/${kind}/${id}/export`, {
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include'
+        });
+        if (!res.ok) throw new Error('导出失败');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${prefix}-${id}-${safeTitle}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        showToast((err && err.message) || '导出失败', 'error');
+      }
+    }
+
+    // 导入试卷包 / 作业包（JSON）
+    async function importAdminBundle(kind, input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch(`/api/v1/${kind}/import`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${getToken()}` },
+          credentials: 'include',
+          body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || '导入失败');
+        showToast(data.message || '导入成功', 'success');
+        if (kind === 'exams') loadAdminExams();
+        else loadAdminHomeworks();
+      } catch (err) {
+        showToast((err && err.message) || '导入失败', 'error');
+      }
+    }
+
+    async function loadAdminExams() {
+      const tbody = document.getElementById('adminExams');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/exams?page=1&limit=100');
+        adminExamsCache = data.exams || [];
+        setAdminFooter('examsFooter', `共 ${data.total ?? adminExamsCache.length} 份试卷`);
+        if (adminExamsCache.length === 0) {
+          tbody.innerHTML = adminEmptyRow(6, '暂无试卷');
+          return;
+        }
+        tbody.innerHTML = adminExamsCache.map(e => {
+          const surveyBadge = e.is_survey ? '<span class="ml-1 px-1.5 py-0.5 text-xs rounded bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300">问卷</span>' : '';
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${e.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/pages/exam.html?id=${e.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(e.title)}</a>${surveyBadge}${e.is_hidden ? ADMIN_HIDDEN_BADGE : ''}
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(String(e.description || '').slice(0, 60))}</div>
+            </td>
+            <td class="px-4 py-3 text-center text-sm">${e.question_count || 0}</td>
+            <td class="px-4 py-3 text-center text-sm">${e.submission_count || 0}</td>
+            <td class="px-4 py-3 text-center text-sm">${e.is_public ? ADMIN_VIS_PUBLIC : ADMIN_VIS_PRIVATE}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/exam.html?id=${e.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <a href="/pages/exam-edit.html?id=${e.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <a href="/pages/stats.html?type=exam&id=${e.id}" class="text-emerald-600 dark:text-emerald-400 text-xs hover:underline">统计</a>
+              <a href="/pages/exam-leaderboard.html?id=${e.id}" class="text-amber-600 dark:text-amber-400 text-xs hover:underline">排行榜</a>
+              <button onclick="downloadAdminBundle('exams', ${e.id})" class="text-gray-600 dark:text-gray-300 text-xs hover:underline">导出</button>
+              <button onclick="deleteAdminExam(${e.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = adminErrorRow(6, err);
+      }
+    }
+
+    async function deleteAdminExam(id) {
+      if (!confirm('确定删除此试卷？删除后其答题记录与成绩将一并清除。')) return;
+      try {
+        await apiCall('DELETE', `/exams/${id}`);
+        showToast('试卷已删除', 'success');
+        loadAdminExams();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function loadAdminHomeworks() {
+      const tbody = document.getElementById('adminHomeworks');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/homeworks?page=1&limit=100');
+        adminHomeworksCache = data.homeworks || [];
+        setAdminFooter('homeworksFooter', `共 ${data.total ?? adminHomeworksCache.length} 份作业`);
+        if (adminHomeworksCache.length === 0) {
+          tbody.innerHTML = adminEmptyRow(6, '暂无作业');
+          return;
+        }
+        tbody.innerHTML = adminHomeworksCache.map(h => {
+          const deadline = (!h.start_time && !h.end_time)
+            ? '不限时'
+            : `${fmtAdminTime(h.start_time)} ~ ${fmtAdminTime(h.end_time)}`;
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${h.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/pages/homework.html?id=${h.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(h.title)}</a>${h.is_hidden ? ADMIN_HIDDEN_BADGE : ''}
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(String(h.description || '').slice(0, 60))}</div>
+            </td>
+            <td class="px-4 py-3 text-center text-sm">${h.question_count || 0}</td>
+            <td class="px-4 py-3 text-center text-sm">${h.participant_count || 0}</td>
+            <td class="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">${escapeHtml(deadline)}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/homework.html?id=${h.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              <a href="/pages/homework-edit.html?id=${h.id}&from=admin" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>
+              <button onclick="downloadAdminBundle('homeworks', ${h.id})" class="text-gray-600 dark:text-gray-300 text-xs hover:underline">导出</button>
+              <button onclick="deleteAdminHomework(${h.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>
+            </td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = adminErrorRow(6, err);
+      }
+    }
+
+    async function deleteAdminHomework(id) {
+      if (!confirm('确定删除此作业？删除后其作答与批改记录将一并清除。')) return;
+      try {
+        await apiCall('DELETE', `/homeworks/${id}`);
+        showToast('作业已删除', 'success');
+        loadAdminHomeworks();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function loadAdminProblemSets() {
+      const tbody = document.getElementById('adminProblemSets');
+      if (!tbody) return;
+      try {
+        const data = await apiCall('GET', '/problem-sets?page=1&size=50');
+        adminProblemSetsCache = data.problem_sets || [];
+        setAdminFooter('problemSetsFooter', `共 ${data.total ?? adminProblemSetsCache.length} 个题单`);
+        if (adminProblemSetsCache.length === 0) {
+          tbody.innerHTML = adminEmptyRow(6, '暂无题单');
+          return;
+        }
+        const user = getUser();
+        tbody.innerHTML = adminProblemSetsCache.map(ps => {
+          const canEdit = hasPerm('problem_set.manage_all') || (user && user.id === ps.creator_id && hasPerm('problem_set.manage'));
+          return `
+          <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+            <td class="px-4 py-3 text-sm">${ps.id}</td>
+            <td class="px-4 py-3 text-sm font-medium">
+              <a href="/pages/problem-set.html?id=${ps.id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">${escapeHtml(ps.title)}</a>
+              <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(String(ps.description || '').slice(0, 60))}</div>
+            </td>
+            <td class="px-4 py-3 text-center text-sm">${ps.problem_count || 0}</td>
+            <td class="px-4 py-3 text-center text-sm">${ps.is_public ? ADMIN_VIS_PUBLIC : ADMIN_VIS_PRIVATE}</td>
+            <td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${escapeHtml(ps.creator_name || '匿名')}</td>
+            <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+              <a href="/pages/problem-set.html?id=${ps.id}" class="text-indigo-600 dark:text-indigo-400 text-xs hover:underline">查看</a>
+              ${canEdit ? `<a href="/pages/problem-set-edit.html?id=${ps.id}" class="text-blue-600 dark:text-blue-400 text-xs hover:underline">编辑</a>` : ''}
+              ${canEdit ? `<button onclick="deleteAdminProblemSet(${ps.id})" class="text-red-600 dark:text-red-400 text-xs hover:underline">删除</button>` : ''}
+            </td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = adminErrorRow(6, err);
+      }
+    }
+
+    async function deleteAdminProblemSet(id) {
+      if (!confirm('确定删除此题单？')) return;
+      try {
+        await apiCall('DELETE', `/problem-sets/${id}`);
+        showToast('题单已删除', 'success');
+        loadAdminProblemSets();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
