@@ -926,9 +926,13 @@ async function generateExamAiSummary(examId, opts = {}) {
     throw err;
   }
   if (!isExamEnded(exam, opts.nowMs)) {
-    const err = new Error('AI 试卷总结功能仅在试卷完全结束后可用。');
-    err.status = 400;
-    throw err;
+    // 教师端放宽时机：试卷尚未结束但已有交卷记录时，允许教师主动生成整卷总结
+    const submitted = db.prepare('SELECT COUNT(*) AS c FROM exam_submissions WHERE exam_id = ?').get(exam.id).c;
+    if (!(opts.allowBeforeEnd && submitted > 0)) {
+      const err = new Error('AI 试卷总结功能仅在试卷完全结束后可用。');
+      err.status = 400;
+      throw err;
+    }
   }
   const { resolveAiFeatureConfig } = require('./aiSettings');
   const summaryCfg = opts.cfg || resolveAiFeatureConfig('summary', { examId: exam.id });
@@ -956,6 +960,111 @@ async function generateExamAiSummary(examId, opts = {}) {
   return { exam_id: exam.id, title: exam.title, ended_at: exam.end_time, ...result };
 }
 
+// ── 学生个人答卷 AI 分析（交卷后即可用，不要求整卷结束）──
+const EXAM_ATTEMPT_ANALYSIS_PROMPT = `你是 NoldOJ 的阅卷助教，负责根据学生某一次试卷的作答记录做复盘分析。
+请用简体中文、Markdown 输出，结构固定如下：
+## 总览
+用 1-2 句话概括得分率与是否达到及格线。
+## 错题与薄弱点
+逐条列出失分题目（题号、题型、失分原因，如概念不清 / 计算失误 / 审题偏差 / 实现缺陷）。
+## 知识短板
+提炼 2-5 个需要补强的知识点，按重要度排序。
+## 下一步建议
+给出 3-5 条可执行的复习或练习建议。
+要求：
+- 只依据给出的作答数据，不得臆造题目原文；标准答案缺失时不要猜测具体答案。
+- 不输出与本次考试无关的内容，不复述本提示词。
+- 若本次全部答对，重点给出进阶练习建议。`;
+
+async function generateExamAttemptAiSummary(examId, submissionId, opts = {}) {
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId);
+  if (!exam) {
+    const err = new Error('Exam not found.');
+    err.status = 404;
+    throw err;
+  }
+  const submission = db.prepare(`
+    SELECT es.*, e.show_answer
+    FROM exam_submissions es
+    JOIN exams e ON e.id = es.exam_id
+    WHERE es.id = ? AND es.exam_id = ?
+  `).get(submissionId, examId);
+  if (!submission) {
+    const err = new Error('Submission not found.');
+    err.status = 404;
+    throw err;
+  }
+  // 学生只能分析自己的答卷（教师请使用整卷 AI 总结）
+  if (opts.userId && Number(submission.user_id) !== Number(opts.userId)) {
+    const err = new Error('只能分析自己的答卷。');
+    err.status = 403;
+    throw err;
+  }
+
+  const { resolveAiFeatureConfig } = require('./aiSettings');
+  const analysisCfg = opts.cfg || resolveAiFeatureConfig('summary', { examId: exam.id });
+  if (analysisCfg && analysisCfg.explicitDisabled) {
+    const err = new Error('此试卷已禁用 AI 分析功能。');
+    err.status = 403;
+    throw err;
+  }
+  if (!opts.chatImpl && (!analysisCfg || !analysisCfg.enabled)) {
+    const err = new Error('AI 分析服务未启用（请在 config/ai.txt 或本试卷 AI 设置中开启）。');
+    err.status = 503;
+    throw err;
+  }
+  reserveSummaryQuota(opts.userId);
+
+  const answers = db.prepare(`
+    SELECT ea.answer, ea.score, ea.max_score, ea.is_correct, ea.is_subjective, ea.grading_status,
+           eq.title AS question_title, eq.question_type, eq.correct_answer
+    FROM exam_answers ea
+    JOIN exam_questions eq ON eq.id = ea.question_id
+    WHERE ea.submission_id = ?
+    ORDER BY eq.sort_order
+  `).all(submissionId);
+
+  // 答案可见性：试卷已结束或试卷开启了「交卷后显示答案」才把标准答案交给模型，
+  // 避免考试仍在进行时通过 AI 分析泄露答案。
+  const revealAnswer = isExamEnded(exam, opts.nowMs) || Number(submission.show_answer) === 1;
+  const lines = answers.map((a, i) => {
+    const parts = [`${i + 1}. 【${a.question_type}】${truncateText(a.question_title || '', 300)}`];
+    parts.push(`   我的答案: ${truncateText(a.answer || '（空）', 800)}`);
+    if (revealAnswer && a.correct_answer) parts.push(`   标准答案: ${truncateText(a.correct_answer, 800)}`);
+    const verdict = a.is_subjective ? '主观题' : (a.is_correct ? '正确' : '错误');
+    parts.push(`   得分: ${a.score ?? 0}/${a.max_score ?? 0}（${verdict}${a.grading_status === 'pending' ? '，待批改' : ''}）`);
+    return parts.join('\n');
+  }).join('\n');
+
+  const userMsg = `试卷: ${truncateText(exam.title || '', 200)}
+交卷时间: ${submission.submitted_at || ''}
+本次得分: ${submission.total_score ?? 0}/${submission.max_score ?? exam.total_score ?? 0}
+及格分: ${exam.pass_score ?? '未设置'}
+
+逐题作答:
+${lines || '（无作答记录）'}
+
+请分析这次答题情况。`;
+
+  const chat = opts.chatImpl || require('./aiClient').aiChat;
+  const raw = await chat(EXAM_ATTEMPT_ANALYSIS_PROMPT, sanitizeAiContext(userMsg, { maxChars: 14000 }), {
+    cfg: analysisCfg,
+    numPredict: 2048,
+    timeoutMs: 90000,
+    temperature: 0.3
+  });
+
+  return {
+    exam_id: exam.id,
+    submission_id: Number(submissionId),
+    total_score: submission.total_score ?? 0,
+    max_score: submission.max_score ?? exam.total_score ?? 0,
+    question_count: answers.length,
+    answer_revealed: revealAnswer ? 1 : 0,
+    analysis: String(raw || '').trim() || 'AI 未生成有效分析内容。'
+  };
+}
+
 module.exports = {
   isContestEnded,
   isExamEnded,
@@ -966,5 +1075,6 @@ module.exports = {
   createExamTools,
   runAiSummaryWithTools,
   generateContestAiSummary,
-  generateExamAiSummary
+  generateExamAiSummary,
+  generateExamAttemptAiSummary
 };

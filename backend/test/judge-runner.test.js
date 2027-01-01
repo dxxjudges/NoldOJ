@@ -158,6 +158,35 @@ describe('Judge runner: CliJudge problem types', () => {
     assert.equal(db.prepare('SELECT status FROM submissions WHERE id = ?').get(sid).status, 'accepted');
   });
 
+  it('self_interaction：配置中间程序时按链式运行（选手 → 中间程序 → 对端选手）', async () => {
+    const source = [
+      '#include <cstdio>',
+      '#include <cstdlib>',
+      'int main(int argc, char** argv) {',
+      '  int role = argc > 1 ? atoi(argv[1]) : 0;',
+      '  if (role == 0) { FILE* f = fopen("in.txt", "r"); int a, b; fscanf(f, "%d%d", &a, &b); fclose(f); printf("%d\\n", a + b); fflush(stdout); }',
+      '  else { int c; if (scanf("%d", &c) != 1) return 1; FILE* f = fopen("out.txt", "w"); fprintf(f, "%d\\n", c); fclose(f); }',
+      '  return 0;',
+      '}'
+    ].join('\n');
+    // 中间程序：读取对端输出并 +10 后转发给另一角色
+    const middle = '#include <cstdio>\nint main(){int x;if(scanf("%d",&x)!=1)return 1;printf("%d\\n",x+10);fflush(stdout);return 0;}';
+    const pid = insertProblem({
+      id: 900008, title: 'self_middle', time_limit: CPP_TL, memory_limit: 256,
+      problem_type: 'self_interaction', compare_mode: 'text_strict',
+      io_mode: 'file', input_file: 'in.txt', output_file: 'out.txt',
+      interactor_code: middle
+    });
+    problemIds.push(pid);
+    insertCase(pid, '3 4\n', '17\n', 1);
+    const sid = insertSubmission(userId, pid, source);
+    submissionIds.push(sid);
+    const sub = db.prepare('SELECT * FROM submissions WHERE id = ?').get(sid);
+    const tcs = db.prepare('SELECT * FROM test_cases WHERE problem_id = ? ORDER BY sort_order').all(pid);
+    await evaluateTestCases(sub, pid, tcs, CPP_TL);
+    assert.equal(db.prepare('SELECT status FROM submissions WHERE id = ?').get(sid).status, 'accepted');
+  });
+
   it('communication_exec：grader 作为主进程读取测试输入并输出', async () => {
     const grader = '#include <cstdio>\nint main(){int a,b;if(scanf("%d%d",&a,&b)!=2)return 1;printf("%d\\n",a+b);return 0;}';
     const pid = insertProblem({

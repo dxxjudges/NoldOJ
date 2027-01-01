@@ -210,6 +210,23 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
       return graderMain;
     };
 
+    // 交互器 / 中间程序：interaction 题型作为对端进程，self_interaction 题型作为链式中间程序
+    const prepareInteractorExe = () => {
+      if (problem.interactor_code && problem.interactor_code.trim()) {
+        const iSrc = path.join(workDir, 'interactor.cpp');
+        fs.writeFileSync(iSrc, problem.interactor_code, 'utf8');
+        const iCr = sandbox.compileCppSources([iSrc], workDir, 'interactor');
+        if (!iCr.success) return { error: 'Interactor compile failed:\n' + iCr.output };
+        return { exe: iCr.exePath };
+      }
+      if (problem.interactor_data) {
+        const resolved = resolveProblemAsset(problem.interactor_data, problemDir);
+        if (!resolved) return { error: 'interactor_data not found: ' + problem.interactor_data };
+        return { exe: resolved };
+      }
+      return { exe: null };
+    };
+
     // 编译准备：不同题型产出不同的可执行文件与附属组件
     let compileResult;
     let interactorExe = null;
@@ -251,20 +268,17 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
         compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
       }
       if (compileResult.success) {
-        if (problem.interactor_code && problem.interactor_code.trim()) {
-          const iSrc = path.join(workDir, 'interactor.cpp');
-          fs.writeFileSync(iSrc, problem.interactor_code, 'utf8');
-          const iCr = sandbox.compileCppSources([iSrc], workDir, 'interactor');
-          if (!iCr.success) {
-            compileResult = { success: false, output: 'Interactor compile failed:\n' + iCr.output };
-          } else {
-            interactorExe = iCr.exePath;
-          }
-        } else if (problem.interactor_data) {
-          const resolved = resolveProblemAsset(problem.interactor_data, problemDir);
-          if (!resolved) compileResult = { success: false, output: 'interactor_data not found: ' + problem.interactor_data };
-          else interactorExe = resolved;
-        }
+        const it = prepareInteractorExe();
+        if (it.error) compileResult = { success: false, output: it.error };
+        else interactorExe = it.exe;
+      }
+    } else if (pType === 'self_interaction') {
+      compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
+      // 自交互题可选中间程序：内核 1.6.0 起支持链式运行（选手 stdout → 中间程序 → 对端选手 stdin）
+      if (compileResult.success) {
+        const it = prepareInteractorExe();
+        if (it.error) compileResult = { success: false, output: it.error };
+        else interactorExe = it.exe;
       }
     } else {
       compileResult = sandbox.compile(workDir, srcFile, exeFile, lang, isWindows, isMultiFile, compileFlags);
@@ -354,8 +368,17 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
           const outName = ioOutputName || 'out.txt';
           fs.writeFileSync(path.join(workDir, inName), stdin, 'utf8');
           try { fs.rmSync(path.join(workDir, outName), { force: true }); } catch { /* 不存在则忽略 */ }
+          const selfInteraction = { args0: ['0'], args1: ['1'], env0: { CLIJUDGE_ROLE: '0' }, env1: { CLIJUDGE_ROLE: '1' } };
+          if (interactorExe) {
+            // 中间程序（与交互题一致：测试数据放在选手工作目录之外，仅作为中间程序参数传入）
+            const dataDir = path.join(workDir, `.in_${tc.id}`);
+            fs.mkdirSync(dataDir, { recursive: true });
+            const inputPath = path.join(dataDir, 'test_input.txt');
+            fs.writeFileSync(inputPath, stdin, 'utf8');
+            selfInteraction.middle = { exe: interactorExe, args: [inputPath] };
+          }
           result = await sandbox.runCode(workDir, srcFile, exeFile, lang, '', tcTimeLimit, tcMemLimit, isWindows, 'self_interaction', {
-            selfInteraction: { args0: ['0'], args1: ['1'], env0: { CLIJUDGE_ROLE: '0' }, env1: { CLIJUDGE_ROLE: '1' } }
+            selfInteraction
           });
           try {
             const st = fs.statSync(path.join(workDir, outName));
@@ -434,9 +457,15 @@ async function evaluateTestCases(submission, problemId, testCases, timeLimitMs) 
             status = 'accepted';
           }
         } else if (pType === 'self_interaction') {
+          const mid = result.middle;
+          const midBad = mid && (mid.signal || mid.exitCode !== 0);
           const bad = (result.signal && result.signal !== 'OUTPUT_LIMIT' && result.signal !== null)
             || (result.peer && result.peer.signal && result.peer.signal !== 'OUTPUT_LIMIT');
-          if (bad) {
+          if (midBad) {
+            // 中间程序由题库提供（可信）：优先采信其 testlib 风格 verdict，否则判为系统错误
+            const verdict = parseTestlibVerdict(mid.stderr);
+            status = verdict ? verdict.status : 'system_error';
+          } else if (bad) {
             const sig = (result.signal && result.signal !== 'OUTPUT_LIMIT') ? result.signal : result.peer.signal;
             status = sig === 'MEMORY_LIMIT' ? 'memory_limit_exceeded'
               : (sig === 'SIGKILL' || timeUsed >= tcTimeLimit) ? 'time_limit_exceeded' : 'runtime_error';

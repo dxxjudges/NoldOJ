@@ -152,4 +152,65 @@ describe('AI 总结服务', () => {
     assert.ok(fbCalls >= 2);
     assert.ok(fbRes.summary.includes('降级总结'));
   });
+
+  it('学生答卷 AI 分析：仅本人可分析，结束后带标准答案', async () => {
+    const { generateExamAttemptAiSummary } = require('../services/aiSummary');
+    const es = db.prepare('SELECT id FROM exam_submissions WHERE exam_id = ? AND user_id = ?').get(endedExamId, uid);
+    const otherUid = Number(db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, 'h', 'user')").run(`ai_other_${Date.now()}`).lastInsertRowid);
+
+    let captured = '';
+    const chatImpl = async (_system, user) => { captured = user; return '## 总览\n得分率 40%'; };
+    const cfg = { enabled: true, url: 'http://mock/api/chat', model: 'mock', key: '' };
+
+    const res = await generateExamAttemptAiSummary(endedExamId, es.id, { userId: uid, cfg, chatImpl });
+    assert.equal(res.answer_revealed, 1);
+    assert.equal(res.question_count, 1);
+    assert.ok(res.analysis.includes('总览'));
+    assert.ok(captured.includes('编程题1'));
+
+    // 他人答卷：403
+    await assert.rejects(
+      () => generateExamAttemptAiSummary(endedExamId, es.id, { userId: otherUid, cfg, chatImpl }),
+      err => err.status === 403
+    );
+    db.prepare('DELETE FROM users WHERE id = ?').run(otherUid);
+  });
+
+  it('学生答卷 AI 分析：考试进行中且未开放答案时不向模型提供标准答案', async () => {
+    const { generateExamAttemptAiSummary } = require('../services/aiSummary');
+    const runningExamId = Number(db.prepare("INSERT INTO exams (title, description, start_time, end_time, total_score, show_answer, creator_id) VALUES ('进行中试卷', 'desc', '2025-01-01T10:00:00Z', '2099-01-01T11:00:00Z', 10, 0, ?)").run(uid).lastInsertRowid);
+    const qid = Number(db.prepare("INSERT INTO exam_questions (exam_id, question_type, title, options, correct_answer, score, sort_order) VALUES (?, 'choice', '秘密题', '[\"甲\",\"乙\"]', 'A', 10, 1)").run(runningExamId).lastInsertRowid);
+    const sid = Number(db.prepare("INSERT INTO exam_submissions (exam_id, user_id, total_score, max_score, status) VALUES (?, ?, 0, 10, 'graded')").run(runningExamId, uid).lastInsertRowid);
+    db.prepare("INSERT INTO exam_answers (submission_id, question_id, answer, score, max_score, is_correct) VALUES (?, ?, 'B', 0, 10, 0)").run(sid, qid);
+
+    let captured = '';
+    const chatImpl = async (_system, user) => { captured = user; return 'ok'; };
+    const res = await generateExamAttemptAiSummary(runningExamId, sid, {
+      userId: uid,
+      cfg: { enabled: true, url: 'http://mock/api/chat', model: 'mock', key: '' },
+      chatImpl
+    });
+    assert.equal(res.answer_revealed, 0);
+    assert.ok(!captured.includes('标准答案'), '考试进行中不应把标准答案交给模型');
+    assert.ok(captured.includes('秘密题'));
+  });
+
+  it('教师整卷总结放宽时机：未结束但有交卷记录可生成，无交卷记录仍拒绝', async () => {
+    const runningExamId = Number(db.prepare("INSERT INTO exams (title, description, start_time, end_time, total_score, creator_id) VALUES ('进行中整卷', 'desc', '2025-01-01T10:00:00Z', '2099-01-01T11:00:00Z', 10, ?)").run(uid).lastInsertRowid);
+    const cfg = { enabled: true, url: 'http://mock/api/chat', model: 'mock', key: '', maxContextTokens: 8000 };
+
+    // 无交卷记录：即使 allowBeforeEnd 也拒绝
+    await assert.rejects(
+      () => generateExamAiSummary(runningExamId, { cfg, allowBeforeEnd: true, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ message: { content: 'x' } }) }) }),
+      err => err.status === 400
+    );
+
+    db.prepare("INSERT INTO exam_submissions (exam_id, user_id, total_score, max_score, status) VALUES (?, ?, 5, 10, 'graded')").run(runningExamId, uid);
+    const res = await generateExamAiSummary(runningExamId, {
+      cfg,
+      allowBeforeEnd: true,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ message: { role: 'assistant', content: '# 小结' } }) })
+    });
+    assert.ok(res.summary.length > 0);
+  });
 });

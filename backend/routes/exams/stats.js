@@ -199,6 +199,8 @@ router.post('/:id/ai-summary', requireAuth, requireAnyPermission('exam.manage', 
     const { generateExamAiSummary } = require('../../services/aiSummary');
     const result = await generateExamAiSummary(Number(req.params.id), {
       userId: req.user.id,
+      // 教师端放宽：试卷未结束但已有交卷记录时也允许生成整卷总结
+      allowBeforeEnd: true,
       maxToolRounds: req.body && Number(req.body.max_tool_rounds) ? Math.min(12, Math.max(1, Number(req.body.max_tool_rounds))) : 8
     });
     return res.json(result);
