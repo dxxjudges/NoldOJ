@@ -3,6 +3,7 @@
 
 const db = require('../database/db');
 const config = require('../config/config');
+const net = require('net');
 
 const ENTITY_FEATURES = {
   problem: ['hint', 'testdata', 'security'],
@@ -205,6 +206,38 @@ function getEntityAiSettingsView(entityType, entityId) {
   return { entity_type: entityType, entity_id: id, features };
 }
 
+// D-L4: 自定义 AI 端点的 SSRF 防护。
+// 保留 localhost 与内网地址（默认端点即 http://localhost:11434/api/chat 的本地 Ollama），
+// 但云元数据与链路本地/未指定地址一律拒绝，防止服务端被诱导访问 169.254.169.254 等敏感目标。
+function isBlockedAiEndpointHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'metadata.google.internal' || h.endsWith('.internal')) return true;
+  const ipVer = net.isIP(h);
+  if (ipVer === 4) {
+    const [a, b] = h.split('.').map(Number);
+    if (a === 0) return true;                 // 0.0.0.0/8 未指定地址
+    if (a === 169 && b === 254) return true;  // 链路本地，含云元数据 169.254.169.254
+    return false;
+  }
+  if (ipVer === 6) {
+    if (h === '::' || h.startsWith('fe80:')) return true;
+    if (h.startsWith('::ffff:')) {
+      // URL 规范化后 IPv4-mapped 地址会写成十六进制形式（如 ::ffff:a9fe:a9fe），需先还原为 IPv4
+      const rest = h.slice(7);
+      if (net.isIP(rest) === 4) return isBlockedAiEndpointHost(rest);
+      const mapped = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+      if (mapped) {
+        const hi = parseInt(mapped[1], 16);
+        const lo = parseInt(mapped[2], 16);
+        return isBlockedAiEndpointHost([hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
 function validateOptionalUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -218,6 +251,16 @@ function validateOptionalUrl(raw) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     const err = new Error('自定义 AI 端点 URL 仅支持 http:// 或 https:// 协议。');
+    err.status = 400;
+    throw err;
+  }
+  if (parsed.username || parsed.password) {
+    const err = new Error('自定义 AI 端点 URL 不允许包含内嵌凭据。');
+    err.status = 400;
+    throw err;
+  }
+  if (isBlockedAiEndpointHost(parsed.hostname)) {
+    const err = new Error('自定义 AI 端点禁止指向云元数据或链路本地地址。');
     err.status = 400;
     throw err;
   }

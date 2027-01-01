@@ -27,6 +27,11 @@ const changePasswordRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
 const twoFactorVerifyRateLimit = createRateLimit({ windowMs: 60000, max: 10, key: req => `2fa:${String(req.body?.challenge_token || '').slice(-24) || req.ip}` });
 const twoFactorManageRateLimit = createRateLimit({ windowMs: 60000, max: 10, key: req => `2fam:${req.user?.id || req.ip}` });
 
+// D-L1: 用户不存在时也执行一次 bcrypt 对比，抹平计时侧信道（防用户名枚举）。
+// 必须使用合法（60 字符）的 bcrypt 哈希：长度非法时 bcryptjs 会直接返回 false 而不做计算，
+// 使不存在用户的登录耗时降到 ~0ms，防护反而失效。
+const DUMMY_PASSWORD_HASH = '$2b$10$w88DJEj0ZZrTXuepknSKbuPrCZKE4Rw2qQy.sWvTlQ.LOaEqRLlZ2';
+
 // 统一的登录成功响应体：登录与 2FA 校验共用，避免两处字段漂移
 function buildLoginPayload(user, accessToken) {
   const access = resolveUserAccess(user);
@@ -191,7 +196,7 @@ router.post('/login', loginRateLimit, requireCaptcha, async (req, res) => {
   const user = authRepo.getUserForLogin(username);
   // D-L1: 用户不存在时也执行一次 bcrypt 对比，抹平计时侧信道（防用户名枚举）
   if (!user) {
-    bcrypt.compareSync(password, '$2a$10$7QJN4k1P0bWtHjM6Y0vzOe0Y2kZ3p4q5r6s7t8u9v0w1x2y3z4a');
+    bcrypt.compareSync(password, DUMMY_PASSWORD_HASH);
     return res.status(401).json({ code: 5, reason: 'ERR_UNAUTHORIZED', message: 'Invalid username or password.' });
   }
   if (!bcrypt.compareSync(password, user.password_hash)) {
