@@ -42,10 +42,10 @@
 - **远端分布式评测机（`/api/v1/judge-worker/*`）**：支持开启 `REMOTE_JUDGE_ENABLED=true` 并配置 `JUDGE_WORKER_TOKEN` 鉴权，将评测任务交给一台或多台独立评测机（`judge-worker/`，零数据库依赖）执行；协议提供 `heartbeat`（在线监控与续租）、`claim`（原子领取）、`result`（结果与明细回传并统一触发后处理）、`workers`（在线状态查询）与大测试数据文件受控下载，并内置任务租约超时自动回收。**语言+版本上报与交集**：评测机启动探测本机工具链并随心跳上报 `languages: [{name, version}]`，后端取「全部在线且已上报语言的评测机」的交集（版本一致才回填版本号），通过 `GET /judge-worker/workers`、`GET /languages/workers` 与 `GET /system/status` 暴露，避免把语言派发到不支持的评测机；自定义语言可用 `JUDGE_EXTRA_LANGUAGES` 声明。
 
 ### 1.3 题型、比对模式与自定义计分
-- **7 种题目类型（与 CliJudge 对齐）**：传统题（`traditional`）、文件 IO（`file_io`，等价 `io_mode=file`）、交互题（`interaction`）、自交互题（`self_interaction`）、通信题合并编译（`communication`）、通信题 grader 主进程（`communication_exec`）、提交答案（`answers_only`）。旧值 `interactive` / `submit_answer` 仍可识别。
+- **7 种题目类型（与 CliJudge 对齐）**：传统题（`traditional`）、文件 IO（`file_io`，等价 `io_mode=file`）、交互题（`interaction`）、自交互题（`self_interaction`，可选中间程序链式运行）、通信题合并编译（`communication`）、通信题 grader 主进程（`communication_exec`）、提交答案（`answers_only`）。旧值 `interactive` / `submit_answer` 仍可识别。
 - **输出比对方式**：严格文本（`text_strict`）、宽松文本（`text_relaxed`）、逐行（`text_line`）、忽略空白（`text_no_space`）、浮点容差（`real_number` 及 CliJudge 的 `float_abs` / `float_rel` / `float_all`）、Special Judge（`spj` / `spj_lemon` / `spj_testlib`，独立隔离沙箱校验，阻断 `require` / `process.env` 等越权访问）。
 - **动态测试数据**：支持内嵌 C++ 测试点生成器（`generator_code`）或外部生成器（`generator_exe`），评测前以测试点编号为参数运行并读取 `data.in` / `data.out`。
-- **交互与通信**：交互器源码（`interactor_code`）或外部交互器（`interactor_data`）与选手双向管道通信，支持 testlib 风格 `verdict` / `score` 判定；通信题通过 `grader_files` 合并编译或由 grader 作为主进程启动选手。
+- **交互与通信**：交互器源码（`interactor_code`）或外部交互器（`interactor_data`）与选手双向管道通信，支持 testlib 风格 `verdict` / `score` 判定；通信题通过 `grader_files` 合并编译或由 grader 作为主进程启动选手。自交互题可复用同一组 `interactor_*` 字段作为中间程序，由内核（≥ 1.6.0）链式运行：选手 stdout → 中间程序 stdin → 对端选手 stdin，中间程序失败按系统错误处理。
 - **导入导出完全兼容 CliJudge**：`version:1` 的 `{problem, test_cases}` 结构、`case_<sort_order>` 命名、ZIP 内 `problem.json` + `testdata/*.in|.out` 文件引用，全字段往返；完整字段与目录结构见 [题目包格式](https://nold.dxxj.de5.net/problem-package/)。
 - **子任务系统（Subtask）**：支持简单模式与高级分组模式；可为每个测试分组设置满分、聚合策略（`sum` / `min` / `max` / `min_score` / `max_time` / `custom`）及前置依赖分组（依赖未通过自动 `skipped`）。
 - **自定义计分脚本**：支持题目级与分组级自定义计分脚本，内置变量（`@statusX`、`@scoreX`、`@timeX`、`@memoryX`、`@total_score`、`@final_status` 等）、算术/位/逻辑运算、`if/else/fi` 条件分支及 `min/max/abs` 函数。

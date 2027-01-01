@@ -459,6 +459,7 @@ function runCodeWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
         memoryUsed,
         signal,
         peer: decodeSide(res.peer),
+        middle: decodeSide(res.middle),
         checker: decodeSide(res.checker),
         pairMode: res.pairMode || null
       });

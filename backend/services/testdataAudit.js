@@ -203,8 +203,12 @@ function auditTestdata({ problem, testCases = [], groups = [] }) {
       : '空白敏感度与比较方式匹配。');
   const cmpMode = String(problem.problem_type || '');
   if (cmpMode === 'interaction' || cmpMode === 'self_interaction' || cmpMode === 'interactive') {
+    const isSelfInteraction = cmpMode === 'self_interaction';
     const hasInteractor = !!(String(problem.interactor_code || '').trim() || String(problem.interactor_data || '').trim());
-    item('INTERACTOR', hasInteractor, hasInteractor ? '交互器已配置。' : '交互题未配置交互器。', 'error');
+    item('INTERACTOR', isSelfInteraction || hasInteractor, hasInteractor
+      ? (isSelfInteraction ? '自交互题已配置中间程序（链式运行）。' : '交互器已配置。')
+      : (isSelfInteraction ? '自交互题未配置中间程序，按双角色直连 stdio 运行。' : '交互题未配置交互器。'),
+    isSelfInteraction ? 'info' : 'error');
   }
 
   const summary = {

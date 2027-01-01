@@ -94,7 +94,7 @@ problem.zip
 | `traditional` | 传统标准输入输出题 |
 | `file_io` | 文件输入输出题（导入时映射为 `file_io` + `io_mode=file`） |
 | `interactive` / `interaction` | 交互题 |
-| `self_interaction` | 自适应交互题 |
+| `self_interaction` | 自交互题（同一程序双角色互连；配置 `interactor_*` 时中间程序链式转发） |
 | `communication` / `communication_exec` | 通信题 |
 | `submit_answer` / `answers_only` | 提交答案题（无代码评测） |
 
@@ -125,7 +125,7 @@ problem.zip
 |------|------|------|
 | `spj_code` | string | 特殊评测脚本源码，≤ 256 KB |
 | `special_judge_exe` | string | 特殊评测可执行文件路径；仅在服务端 `problems` 目录内存在时保留 |
-| `interactor_code` | string | 交互器源码，≤ 256 KB |
+| `interactor_code` | string | 交互器源码，≤ 256 KB；`self_interaction` 题中作为链式中间程序（选手 → 中间程序 → 对端选手） |
 | `interactor_data` | string | 交互器数据文件路径（同上，跨机导入会被清空） |
 | `interactor_name` | string | 交互器文件名 |
 | `generator_code` | string | 生成器源码，≤ 256 KB |
