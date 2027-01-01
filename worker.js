@@ -62,7 +62,11 @@ function loadConfig() {
 }
 
 const config = loadConfig();
-const isWindows = process.platform === 'win32';
+const platform = process.platform;
+const isWindows = platform === 'win32';
+const isMac = platform === 'darwin';
+// 平台标签：用于启动日志与失败提示（macOS 仅 Apple Silicon 有预编译内核）
+const platformLabel = isWindows ? 'Windows' : (isMac ? 'macOS' : platform);
 const activeJobs = new Set();
 let stopping = false;
 // 本机可用语言（名称 + 版本），启动时探测一次，随心跳上报给后端做交集
@@ -121,6 +125,17 @@ function getKernelBinaryPath() {
   } catch {
     return null;
   }
+}
+
+// 内核缺失时的排错提示：区分 macOS（仅 Apple Silicon 提供预编译内核）与其它平台
+function kernelMissingHint() {
+  if (isMac) {
+    if (process.arch !== 'arm64') {
+      return 'dxx-judge-kernel 未发布 macos-x64 预编译二进制，Intel Mac 需自行编译内核（https://github.com/dxxjudges/clijudge）或改用 Apple Silicon 设备';
+    }
+    return '请确认已安装 dxx-judge-kernel >= 1.5.0（该版本起提供 macOS arm64 预编译内核）';
+  }
+  return '请确认已安装 dxx-judge-kernel 并处于受支持平台（Windows / Linux / Android Termux / macOS arm64）';
 }
 
 function log(tag, msg) {
@@ -329,7 +344,7 @@ async function runUserCode(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, 
     return runWithKernel(workDir, srcFile, exeFile, lang, stdin, timeLimitMs, memoryLimitMb);
   }
   if (!config.allowNoSandbox) {
-    throw new Error('dxx-judge-kernel unavailable (fail-closed). Install dxx-judge-kernel or set NoldOJ_ALLOW_NO_SANDBOX=1 for dev only.');
+    throw new Error(`dxx-judge-kernel unavailable (fail-closed) on ${platform}/${process.arch}. ${kernelMissingHint()}`);
   }
   return runLegacy(workDir, srcFile, exeFile, lang, stdin, timeLimitMs);
 }
@@ -489,8 +504,9 @@ async function main() {
     process.exit(1);
   }
   fs.mkdirSync(config.tempDir, { recursive: true });
-  log('BOOT', `NoldOJ Judge Worker starting: id=${config.workerId}, backend=${config.backendUrl}, threads=${config.maxThreads}`);
-  log('SANDBOX', getKernelBinaryPath() ? `dxx-judge-kernel ready: ${getKernelBinaryPath()}` : 'WARNING: dxx-judge-kernel not found');
+  log('BOOT', `NoldOJ Judge Worker starting: id=${config.workerId}, backend=${config.backendUrl}, threads=${config.maxThreads}, platform=${platformLabel} ${process.arch}`);
+  const kernelBin = getKernelBinaryPath();
+  log('SANDBOX', kernelBin ? `dxx-judge-kernel ready: ${kernelBin}` : `WARNING: dxx-judge-kernel not found. ${kernelMissingHint()}`);
 
   workerLanguages = detectLanguages();
   log('LANG', `Detected ${workerLanguages.length} language(s): ${workerLanguages.map(l => l.name + (l.version ? `@${l.version}` : '')).join(', ') || 'none'}`);
