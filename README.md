@@ -1,17 +1,18 @@
-# NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / Android）
+# NoldOJ v3.0.0 - 跨平台开源在线评测系统（Windows / Linux / macOS / Android）
 
 > ⚠️ **安全警告与免责声明**
 >
-> NoldOJ v3.0.0 默认基于 **CliJudge 独立沙箱内核（`dxx-judge-kernel`）** 实现跨平台进程隔离（支持 Windows x64/ARM64、Linux x64/ARM64 与 Android Termux ARM64），旨在提供轻量级本地/自建判题环境。但桌面/移动系统并非为绝对隔离设计，请勿在存有核心机密或敏感数据的个人主力设备上以公网暴露的形式运行本项目。建议部署在虚拟机或专用测试机中。
+> NoldOJ v3.0.0 默认基于 **CliJudge 独立沙箱内核（`dxx-judge-kernel`）** 实现跨平台进程隔离（支持 Windows x64/ARM64、Linux x64/ARM64、macOS Apple Silicon 与 Android Termux ARM64），旨在提供轻量级本地/自建判题环境。但桌面/移动系统并非为绝对隔离设计，请勿在存有核心机密或敏感数据的个人主力设备上以公网暴露的形式运行本项目。建议部署在虚拟机或专用测试机中。
 >
 > 沙箱安全特性（`dxx-judge-kernel`）：
 > - **Windows 隔离**：`CREATE_SUSPENDED` + Job Object 绑定（`KILL_ON_JOB_CLOSE` + 禁用 `BREAKAWAY`）+ 受限令牌（`LUA_TOKEN` + `WRITE_RESTRICTED`）+ Low IL + 最小环境变量白名单
 > - **Linux 隔离**：namespaces（`user/mount/pid/net/ipc/uts`）+ 只读根文件系统 + seccomp 拦截危险系统调用 + `RLIMIT_*` 资源限制（在禁用非特权 userns 的加固环境可设 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 安全降级）
+> - **macOS 隔离**：Seatbelt（`sandbox_init` + SBPL 规则，限定写盘、网络与 exec）+ `RLIMIT_*` 限额 + 5ms 轮询统计内存（当前仅有 Apple Silicon arm64 预编译内核）
 > - **Android Termux 隔离**：内置 `android-arm64` 预编译内核，自动启用降级模式并保留 seccomp、RLIMIT 与进程组整组击杀
 > - **异步非阻塞与 Fail-Closed**：后端通过异步 `spawn` 调用内核不阻塞主事件循环；沙箱不可用时默认 fail-closed 拒绝判题（本地开发确需无沙箱裸跑须显式设 `NoldOJ_ALLOW_NO_SANDBOX=1`）
 > - **零手动编译**：`cd backend && npm install` 自动安装各平台预编译二进制，无需再手工编译 `sandbox_runner.exe`（Windows 下旧 `sandbox_runner.exe` 仅作回退保留）。
 
-跨平台开源在线评测系统（支持 Windows / Linux / Android Termux），内置 CliJudge 沙箱核心、题目界面可拖拽分栏侧边 IDE、细粒度权限管理（4 套内置预设 + 自定义角色 + 单人覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、权限隔离的 GitHub / Gitee / GitCode 内置模组商店，以及多语言代码评测、自定义计分脚本、比赛/试卷/作业、文章系统、Rating 与成就、AI 代码安全审查/提示/测试数据生成、私人令牌（PAT）、黑夜模式、SVG 图形验证码、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
+跨平台开源在线评测系统（支持 Windows / Linux / macOS Apple Silicon / Android Termux），内置 CliJudge 沙箱核心、题目界面可拖拽分栏侧边 IDE、细粒度权限管理（4 套内置预设 + 自定义角色 + 单人覆写）、NeoForge 风格内置 Mod 系统与独立命名空间隔离、权限隔离的 GitHub / Gitee / GitCode 内置模组商店，以及多语言代码评测、自定义计分脚本、比赛/试卷/作业、文章系统、Rating 与成就、AI 代码安全审查/提示/测试数据生成、私人令牌（PAT）、黑夜模式、SVG 图形验证码、代码查重、通知中心、错题本、每日一题、比赛组队等功能。
 
 官网：https://nold.dxxj.de5.net/ ｜ 组织总站：https://dxxj.de5.net/ ｜ 全量功能列表：https://nold.dxxj.de5.net/functions/ ｜ API 文档：https://nold.dxxj.de5.net/api/ ｜ GitCode 镜像：https://gitcode.com/dxxjudges/NoldOJ ｜ CLI 客户端：https://nojc.dxxj.de5.net ｜ Mod 工具：https://github.com/dxxjudges/noldoj-mod ｜ 模组商店源：https://github.com/dxxjudges/noldoj-mod-store
 
@@ -280,7 +281,7 @@
 - **仅局域网内使用请勿勾选 Cloudflared**：它只用于通过 Cloudflare Tunnel 把站点暴露到公网，不选时快捷方式指向 `start.bat`，勾选后指向 `st.bat`
 - 默认安装到 `C:\NoldOJ\`，完整安装约 1.9GB（只装必选约 120MB），安装完成后会自动执行 `init.bat` 拉取代码并安装后端依赖
 
-#### 方式二：跨平台源码安装（Windows / Linux / Android Termux）
+#### 方式二：跨平台源码安装（Windows / Linux / macOS / Android Termux）
 
 ```bash
 # 1. 克隆仓库
@@ -288,7 +289,7 @@ git clone https://github.com/dxxjudges/NoldOJ.git
 cd NoldOJ
 
 # 2. 一键初始化（检查系统环境、按需安装编译器等、安装后端依赖与沙箱内核）
-#    Windows: init.bat        Linux / Android Termux: ./init.sh
+#    Windows: init.bat        Linux / macOS / Android Termux: ./init.sh
 ./init.sh
 # 非交互自动安装所有缺失环境：./init.sh --yes
 # 只检查不安装：./init.sh --no-install
@@ -303,6 +304,10 @@ start.bat
 
 # 3c. Android (Termux ARM64) 安装运行环境并启动
 pkg install nodejs clang python git
+./start.sh
+
+# 3d. macOS (Apple Silicon) 安装运行环境并启动
+xcode-select --install          # 提供 clang / gcc（C/C++ 判题），Java 可选 brew install openjdk
 ./start.sh
 ```
 

@@ -248,7 +248,7 @@
       <div class="card">
         <h4><span class="tag">Step 2</span>克隆并启动（启动与更新已拆分）</h4>
         <div class="code-block">
-          <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / Android Termux</span></div>
+          <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / macOS / Android Termux</span></div>
           <pre><code>git clone https://github.com/dxxjudges/NoldOJ.git
 # 国内镜像：git clone https://gitcode.com/dxxjudges/NoldOJ.git
 cd NoldOJ/backend &amp;&amp; npm install &amp;&amp; cd ..
@@ -257,7 +257,7 @@ cd NoldOJ/backend &amp;&amp; npm install &amp;&amp; cd ..
 start.bat
 update.bat
 
-# Linux / Android Termux 启动 / 独立更新（支持 --gitee）
+# Linux / macOS / Android Termux 启动 / 独立更新（支持 --gitee）
 ./start.sh
 ./update.sh</code></pre>
         </div>
@@ -279,10 +279,10 @@ update.bat
         <table>
           <thead><tr><th>依赖</th><th>版本要求</th><th>用途</th></tr></thead>
           <tbody>
-            <tr><td>操作系统</td><td>Windows 10+ / Linux（glibc）/ Android 7+（Termux）</td><td>支持 x64 与 ARM64（Android 为 ARM64）</td></tr>
+            <tr><td>操作系统</td><td>Windows 10+ / Linux（glibc）/ macOS 13+ / Android 7+（Termux）</td><td>支持 x64 与 ARM64（macOS 当前为 Apple Silicon，Android 为 ARM64）</td></tr>
             <tr><td>Node.js</td><td>≥ 24.x</td><td>运行后端服务，内置 SQLite 引擎（<code>node:sqlite</code>）</td></tr>
-            <tr><td>C/C++ 编译器</td><td>MinGW-w64 / g++ / Termux clang</td><td>C / C++ 题目代码编译（沙箱内核已随 npm 预编译，无需手动编译）</td></tr>
-            <tr><td>Python 3</td><td>任意版本</td><td>Python 代码执行（可选；Linux / Android 自动使用 <code>python3</code>）</td></tr>
+            <tr><td>C/C++ 编译器</td><td>MinGW-w64 / g++ / Xcode CLT / Termux clang</td><td>C / C++ 题目代码编译（沙箱内核已随 npm 预编译，无需手动编译）</td></tr>
+            <tr><td>Python 3</td><td>任意版本</td><td>Python 代码执行（可选；Linux / macOS / Android 自动使用 <code>python3</code>）</td></tr>
             <tr><td>JDK</td><td>任意版本</td><td>Java 编译和执行（可选）</td></tr>
             <tr><td>Ollama</td><td>任意版本</td><td>AI 代码安全审查 / 提示 / 测试数据生成（可选）</td></tr>
           </tbody>
@@ -295,11 +295,11 @@ update.bat
           <h4>独立更新脚本（推荐）</h4>
           <p style="margin-bottom: 10px;">v3.0.0 起更新脚本已独立，请先停止正在运行的 NoldOJ 服务，再执行：</p>
           <div class="code-block">
-            <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / Android</span></div>
+            <div class="bar"><i></i><i></i><i></i><span class="lbl">Windows / Linux / macOS / Android</span></div>
             <pre><code># Windows
 update.bat
 
-# Linux / Android Termux
+# Linux / macOS / Android Termux
 ./update.sh</code></pre>
           </div>
         </div>
@@ -799,7 +799,7 @@ abs(@score - 50)</code></pre>
 <footer>
   <div class="wrap">
     <a class="brand" href="index.html" style="justify-content: center; margin-bottom: 10px;"><span class="logo">OJ</span> NoldOJ</a>
-    <p style="margin-top: 8px;">v3.0.0 · 跨平台开源在线评测系统（Windows / Linux / Android） · MIT License</p>
+    <p style="margin-top: 8px;">v3.0.0 · 跨平台开源在线评测系统（Windows / Linux / macOS / Android） · MIT License</p>
     <p style="margin-top: 8px; display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;">
       <a href="https://dxxj.de5.net/" target="_blank" rel="noopener">dxxjudges 组织总站</a>
       <a href="functions/index.html">全量功能列表</a>

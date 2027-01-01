@@ -1,15 +1,15 @@
 # 部署文档
 
-本文档面向需要在 Windows、Linux 或 Android（Termux）上部署 NoldOJ v3.0.0 的运维/管理员，覆盖从零部署、配置、反向代理、环境变量、备份与独立升级、常见问题。
+本文档面向需要在 Windows、Linux、macOS（Apple Silicon）或 Android（Termux）上部署 NoldOJ v3.0.0 的运维/管理员，覆盖从零部署、配置、反向代理、环境变量、备份与独立升级、常见问题。
 功能说明与架构见 [README.md](README.md)，贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全前提见 [SECURITY.md](SECURITY.md)。
 
 ## 1. 环境要求
 
 | 依赖 | 版本要求 | 用途 |
 |------|---------|------|
-| **操作系统** | Windows 10+（x64/ARM64）/ Linux（x64/ARM64 glibc）/ Android 7+（Termux ARM64） | 跨平台运行环境（Node 24 + `dxx-judge-kernel` 预编译内核） |
+| **操作系统** | Windows 10+（x64/ARM64）/ Linux（x64/ARM64 glibc）/ macOS 13+（Apple Silicon）/ Android 7+（Termux ARM64） | 跨平台运行环境（Node 24 + `dxx-judge-kernel` 预编译内核） |
 | **Node.js** | >= 24.x（需内置 `node:sqlite`） | 后端服务与依赖 |
-| **C/C++ 编译器** | Windows：MinGW-w64 (`g++`)；Linux：`g++`；Android Termux：`pkg install clang` | 编译 C/C++ 提交代码（沙箱内核由 `dxx-judge-kernel` 预编译，无需手动编译） |
+| **C/C++ 编译器** | Windows：MinGW-w64 (`g++`)；Linux：`g++`；macOS：`xcode-select --install`；Android Termux：`pkg install clang` | 编译 C/C++ 提交代码（沙箱内核由 `dxx-judge-kernel` 预编译，无需手动编译） |
 | **Git** | 任意版本 | 拉取代码与通过 `update.bat` / `update.sh` 升级 |
 | Python 3 / JDK | 可选 | Python / Java 判题 |
 | Ollama | 可选 | AI 代码安全审查 / AI 提示 / 测试数据生成 |
@@ -35,11 +35,12 @@ npm ci
 cd ..
 ```
 
-v3.0.0 起内置 CliJudge 独立沙箱内核 `dxx-judge-kernel`，`npm ci` / `npm install` 会自动安装 Windows（x64 / ARM64）、Linux（x64 / ARM64）与 Android（Termux ARM64）预编译二进制，**无需再手动运行 `build.bat` 编译 `sandbox_runner.exe`**。
+v3.0.0 起内置 CliJudge 独立沙箱内核 `dxx-judge-kernel`，`npm ci` / `npm install` 会自动安装 Windows（x64 / ARM64）、Linux（x64 / ARM64）、macOS（Apple Silicon / arm64）与 Android（Termux ARM64）预编译二进制，**无需再手动运行 `build.bat` 编译 `sandbox_runner.exe`**。
 
 > 沙箱内核不可用时系统**默认 fail-closed 拒绝判题**（不静默裸跑）。
 > - 在禁用非特权 user namespace 的加固 Linux 环境（如 Ubuntu 24.04 AppArmor 默认策略）下，可设置 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 启用安全降级（仍保留 seccomp 与 RLIMIT 限额）。
 > - Android（Termux）非 root 环境启动时会自动启用降级模式。
+> - macOS 当前仅有 Apple Silicon（arm64）预编译内核，通过 Seatbelt（SBPL）+ `RLIMIT_*` 隔离；Intel Mac 需自行编译内核，否则判题 fail-closed。
 > - 只有显式设置 `NoldOJ_ALLOW_NO_SANDBOX=1` 才回退到不安全的传统裸跑模式，**仅限本地开发**。
 
 ### 2.3 配置 `config/` 目录
@@ -86,7 +87,7 @@ copy example-config\* config\
 # Windows
 start.bat
 
-# Linux / Android (Termux)
+# Linux / macOS / Android (Termux)
 ./start.sh
 ```
 
@@ -164,7 +165,7 @@ npm start
 
 ## 5. 升级流程（独立更新脚本）
 
-v3.0.0 起，更新操作已从启动脚本拆分为独立的 `update.bat`（Windows）与 `update.sh`（Linux / Android Termux）：
+v3.0.0 起，更新操作已从启动脚本拆分为独立的 `update.bat`（Windows）与 `update.sh`（Linux / macOS / Android Termux）：
 
 ```bash
 # 1. 停止正在运行的 NoldOJ 服务
@@ -175,7 +176,7 @@ v3.0.0 起，更新操作已从启动脚本拆分为独立的 `update.bat`（Win
 update.bat              # 默认拉取 origin；若 GitHub 拉取失败自动回退 GitCode 镜像
 update.bat --gitcode    # 直接从 GitCode 镜像拉取（加 --set-gitcode 可永久切换 origin；旧 Gitee 源会自动迁移）
 
-# Linux / Android (Termux):
+# Linux / macOS / Android (Termux):
 ./update.sh             # 默认拉取 origin；若 GitHub 拉取失败自动回退 GitCode 镜像
 ./update.sh --gitcode   # 直接从 GitCode 镜像拉取（加 --set-gitcode 可永久切换 origin；旧 Gitee 源会自动迁移）
 

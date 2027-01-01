@@ -22,15 +22,16 @@
 ## 1. 评测核心与跨平台安全沙箱
 
 ### 1.1 CliJudge 跨平台沙箱内核（`dxx-judge-kernel`）
-- **零手动编译**：执行 `npm install` 即自动安装 Windows / Linux / Android 预编译二进制，不再要求手工编译 `sandbox_runner.exe`。
+- **零手动编译**：执行 `npm install` 即自动安装 Windows / Linux / macOS / Android 预编译二进制，不再要求手工编译 `sandbox_runner.exe`。
 - **Windows 多层隔离**：`CREATE_SUSPENDED` 挂起创建 + Job Object（`KILL_ON_JOB_CLOSE` 强杀整棵进程树、禁用 `BREAKAWAY`）+ 受限令牌（`LUA_TOKEN` + `WRITE_RESTRICTED`，剥离高危特权）+ Low IL 完整性降级 + 最小环境变量白名单（Node.js 自动适配防 `0xC0000142`）。
 - **Linux 多层隔离**：Linux Namespaces（`user / mnt / pid / net / ipc / uts`）+ 只读根文件系统 + seccomp 拦截危险系统调用 + `RLIMIT_*` 限额；支持在禁用非特权 userns 的环境（如 Ubuntu 24.04 AppArmor）通过 `CLIJUDGE_SANDBOX_ALLOW_DEGRADED=1` 安全降级；针对 V8 / JVM 多线程运行时自动切换堆上限参数与事后内存校验，避免虚拟地址空间死锁。
 - **Android Termux 适配**：内置 `android-arm64` 预编译内核，非 root Termux 环境启动自动降级 userns 并保留 seccomp、RLIMIT 与进程组整组击杀。
+- **macOS Apple Silicon 适配**：`dxx-judge-kernel` ≥ 1.5.0 提供 `macos-arm64` 预编译内核，通过 Seatbelt（`sandbox_init` + SBPL 规则限定写盘、网络与 exec）+ `RLIMIT_*` + 5ms 轮询统计内存实现隔离；Intel Mac 无预编译内核，判题默认 fail-closed。
 - **异步非阻塞与 Fail-Closed**：后端全程通过异步 `spawn` 调用内核，不阻塞主事件循环；内核不可用时默认拒绝判题，不静默回退裸跑（仅开发显式设置 `NoldOJ_ALLOW_NO_SANDBOX=1` 时放行）。
 - **独立临时工作目录**：每次编译与运行在独立临时目录中执行，结束后自动清理；沙箱诊断日志写入 `log/sandbox.log`。
 
 ### 1.2 多语言评测与队列机制
-- **内置 5 种语言**：C、C++、Python 3（Linux / Android 自动调用 `python3`）、Java、JavaScript（Node.js）。
+- **内置 5 种语言**：C、C++、Python 3（Linux / macOS / Android 自动调用 `python3`）、Java、JavaScript（Node.js）。
 - **动态语言管理**：拥有 `language.manage` 权限的超管可在 `/pages/languages.html` 动态新增、编辑、启用/禁用或删除语言及其编译/运行命令模板。
 - **语言矩阵自动检测（一期：本机探针）**：`POST /api/v1/languages/detect` 逐个编译并运行 hello world，确认工具链真实可用并记录版本号；默认 dry-run 只返回影响范围（新增/刷新/停用/删除），前端二次确认后才落库。`auto=1` 的条目由检测维护，人工改过命令即降为 `auto=0`，重检只补版本不覆盖配置；本机未检出且无历史提交引用的自动语言会被删除（有引用仅停用），历史提交的语言文本快照不受影响；服务首次启动自动检测一次（可 `NOLDOJ_SKIP_LANG_PROBE=1` 关闭）。
 - **编译选项白名单（题目级）**：每道题可按语言配置优化等级（`O0`~`O3`）、C 标准（`c11/c17`）、C++ 标准（`c++17/c++20/c++23`）与静态链接，只接受枚举值，服务端二次校验后翻译为固定 argv 追加到编译命令末尾，杜绝任意编译参数注入，也不改变评测语义。

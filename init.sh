@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# init.sh —— NoldOJ v3.0.0 一键初始化（Linux x64/ARM64 与 Android Termux）
+# init.sh —— NoldOJ v3.0.0 一键初始化（Linux x64/ARM64、Android Termux 与 macOS Apple Silicon）
 # 功能：拉取最新代码 -> 检查/安装系统环境 -> 安装后端依赖 -> 校验判题内核与数据目录
 set -eu
 
@@ -54,12 +54,20 @@ IS_ANDROID=0
 if [ -n "${TERMUX_VERSION:-}" ] || [ -f /system/bin/linker64 ] || [ -f /system/bin/linker ]; then
   IS_ANDROID=1
 fi
+# macOS（Darwin）没有 /etc/os-release，需单独识别：依赖 Homebrew 与 Xcode Command Line Tools
+IS_MAC=0
+if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+  IS_MAC=1
+fi
 
 DISTRO_ID=""
 DISTRO_NAME=""
 if [ "$IS_ANDROID" -eq 1 ]; then
   DISTRO_ID="termux"
   DISTRO_NAME="Android Termux"
+elif [ "$IS_MAC" -eq 1 ]; then
+  DISTRO_ID="macos"
+  DISTRO_NAME="macOS $(sw_vers -productVersion 2>/dev/null || echo) $(uname -m 2>/dev/null || echo)"
 elif [ -r /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
@@ -76,6 +84,7 @@ case "$DISTRO_ID" in
   opensuse*|sles|suse) FAMILY="zypper" ;;
   alpine) FAMILY="apk" ;;
   termux) FAMILY="termux" ;;
+  macos) FAMILY="brew" ;;
 esac
 if [ "$FAMILY" = "unknown" ] && [ -n "$IDLIKE" ]; then
   case " $IDLIKE " in
@@ -126,6 +135,10 @@ is_git_ok() {
 
 # 通用兜底：从 nodejs.org（或 NODE_MIRROR）解压官方二进制到 /usr/local
 install_node_tarball() {
+  if [ "$IS_MAC" -eq 1 ]; then
+    echo "[!!] macOS 请使用 Homebrew 或官方安装包安装 Node.js 24+，本脚本不再下载 Linux 二进制包"
+    return 1
+  fi
   if ! command -v curl >/dev/null 2>&1; then
     echo "[!!] 未找到 curl，无法下载官方二进制包"
     return 1
@@ -181,6 +194,8 @@ want() {
 echo "=========================================="
 if [ "$IS_ANDROID" -eq 1 ]; then
   echo "  NoldOJ v3.0.0 - Init (Android Termux)"
+elif [ "$IS_MAC" -eq 1 ]; then
+  echo "  NoldOJ v3.0.0 - Init (macOS Apple Silicon)"
 else
   echo "  NoldOJ v3.0.0 - Init (Linux)"
 fi
@@ -416,8 +431,40 @@ install_termux() {
   fi
 }
 
+install_brew() {
+  # macOS：Homebrew 不以 root 运行；C/C++ 编译器由 Xcode Command Line Tools 提供
+  if ! command -v brew >/dev/null 2>&1; then
+    echo "[!!] 未找到 Homebrew，无法自动安装。请先执行："
+    echo '     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+    return 0
+  fi
+  if want 2 && ! xcode-select -p >/dev/null 2>&1; then
+    echo "[..] 安装 Xcode Command Line Tools（提供 clang / gcc / make）"
+    xcode-select --install || echo "[!!] 请在弹出的系统对话框中完成 Command Line Tools 安装"
+  fi
+  PKGS=""
+  if want 1; then PKGS="$PKGS node"; fi
+  if want 2; then
+    # Command Line Tools 已提供 g++（clang 别名）；仅在完全缺失时补装 GNU gcc
+    if ! command -v g++ >/dev/null 2>&1 && ! command -v clang++ >/dev/null 2>&1; then
+      PKGS="$PKGS gcc"
+    fi
+  fi
+  if want 3; then PKGS="$PKGS python"; fi
+  if want 4; then PKGS="$PKGS openjdk"; fi
+  if want 5; then PKGS="$PKGS git"; fi
+  if [ -n "$PKGS" ]; then
+    echo "[..] brew install:$PKGS"
+    # shellcheck disable=SC2086
+    brew install $PKGS || echo "[!!] 部分软件包安装失败：$PKGS（可手动安装后重试）"
+  fi
+  if want 4 && command -v brew >/dev/null 2>&1 && ! is_java_ok; then
+    echo "[!!] openjdk 为 keg-only，需按 brew 提示将 $(brew --prefix 2>/dev/null)/opt/openjdk/bin 加入 PATH"
+  fi
+}
+
 if [ -n "$INSTALL_LIST" ] && [ "$ALLOW_INSTALL" -eq 1 ]; then
-  if [ "$FAMILY" != "termux" ] && [ "$(id -u)" -ne 0 ] && [ -z "$SUDO" ]; then
+  if [ "$FAMILY" != "termux" ] && [ "$FAMILY" != "brew" ] && [ "$(id -u)" -ne 0 ] && [ -z "$SUDO" ]; then
     echo "[!!] 当前不是 root 且未找到 sudo，无法安装系统软件包。"
     echo "     请使用 root/sudo 重新运行，或手动安装后加 --no-install 仅做检查。"
   else
@@ -428,6 +475,7 @@ if [ -n "$INSTALL_LIST" ] && [ "$ALLOW_INSTALL" -eq 1 ]; then
       zypper) install_zypper ;;
       apk) install_apk ;;
       termux) install_termux ;;
+      brew) install_brew ;;
       *)
         echo "[!!] 未识别的发行版，请手动安装以下环境："
         echo "     Node.js 24+ : https://nodejs.org/"
@@ -500,6 +548,9 @@ if [ -n "$KERNEL_BIN" ] && [ -f "$KERNEL_BIN" ]; then
 else
   echo "[!!] 未找到 dxx-judge-kernel 预编译内核"
   echo "     判题会 FAIL CLOSED，可在 backend 目录执行 npm rebuild dxx-judge-kernel 后重试"
+  if [ "$IS_MAC" -eq 1 ] && [ "$(uname -m)" != "arm64" ]; then
+    echo "     macOS 仅提供 Apple Silicon(arm64) 预编译内核，Intel Mac 需自行编译内核。"
+  fi
 fi
 
 mkdir -p backend/data log

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# start.sh —— NoldOJ v3.0.0 跨平台启动脚本（Linux x64 / ARM64 与 Android Termux ARM64）
+# start.sh —— NoldOJ v3.0.0 跨平台启动脚本（Linux x64 / ARM64、Android Termux ARM64 与 macOS Apple Silicon）
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -9,10 +9,16 @@ IS_ANDROID=0
 if [ -n "${TERMUX_VERSION:-}" ] || [ -f "/system/bin/linker64" ] || [ -f "/system/bin/linker" ]; then
   IS_ANDROID=1
 fi
+IS_MAC=0
+if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+  IS_MAC=1
+fi
 
 echo "=========================================="
 if [ "$IS_ANDROID" -eq 1 ]; then
   echo "  NoldOJ v3.0.0 - Online Judge (Android Termux)"
+elif [ "$IS_MAC" -eq 1 ]; then
+  echo "  NoldOJ v3.0.0 - Online Judge (macOS Apple Silicon)"
 else
   echo "  NoldOJ v3.0.0 - Online Judge (Linux)"
 fi
@@ -64,6 +70,9 @@ if [ -n "$KERNEL_BIN" ] && [ -f "$KERNEL_BIN" ]; then
   echo "[OK] Sandbox kernel: dxx-judge-kernel ready ($KERNEL_BIN)"
 else
   echo "[!!] dxx-judge-kernel binary not found for this platform/arch - judging will FAIL CLOSED."
+  if [ "$IS_MAC" -eq 1 ] && [ "$(uname -m)" != "arm64" ]; then
+    echo "     macOS prebuilt kernel is Apple Silicon(arm64) only; Intel Mac needs a self-built kernel."
+  fi
   echo "     Set NoldOJ_ALLOW_NO_SANDBOX=1 ONLY for unsafe local development."
 fi
 cd ..

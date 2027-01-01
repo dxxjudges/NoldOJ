@@ -148,3 +148,58 @@ jobs:
         if: always()
         shell: bash
         run: cat server.log || true
+
+  macos-sandbox:
+    # macOS 真实沙箱路径：dxx-judge-kernel >= 1.5.0 起提供 macos-arm64 预编译内核
+    # （Seatbelt / SBPL + RLIMIT 隔离）。macos-latest 对应 Apple Silicon(arm64) 运行器。
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Ensure C++ toolchain (Xcode Command Line Tools)
+        run: |
+          xcode-select -p || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+          g++ --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sandbox kernel present (macos-arm64)
+        run: |
+          node -e "const fs=require('fs');const b=require('dxx-judge-kernel').binaryPath();console.log(b);if(!fs.existsSync(b)){console.error('kernel binary missing');process.exit(1)};if(!b.includes('macos')){console.error('unexpected kernel path for darwin');process.exit(1)}"
+
+      - name: Sandbox real-run tests (compile / TLE / MLE / JS)
+        run: node --test test/sandbox.test.js
+
+      - name: Black-box security & login tests
+        env:
+          NoldOJ_CAPTCHA_DEBUG: '1'
+          NoldOJ_INIT_ADMIN_PASSWORD: 'admin123'
+        shell: bash
+        run: |
+          node src/server.js > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/v1/health > /dev/null; then
+              echo "server ready"
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://localhost:3000/api/v1/health > /dev/null || { echo "server failed to start"; cat server.log; exit 1; }
+          npm run test:server
+
+      - name: Server log
+        if: always()
+        shell: bash
+        run: cat server.log || true
