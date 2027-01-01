@@ -12,8 +12,10 @@ const { normalizeAnswer } = require('./helpers');
 
 const { sendNotFound, sendForbidden } = require('../../utils/apiErrors');
 const { logError } = require('../../utils/logger');
+const { createRateLimit } = require('../../middleware/ratelimit');
 
 const router = express.Router();
+const aiAnalysisRateLimit = createRateLimit({ windowMs: 60000, max: 5 });
 
 // 提交试卷
 router.post('/:id/submit', requireAuth, (req, res) => {
@@ -264,6 +266,31 @@ router.get('/:id/submission/:sid', requireAuth, (req, res) => {
   }
 
   res.json({ ...submission, answers });
+});
+
+// 学生本人答卷 AI 分析（交卷后即可生成，只分析自己的这次作答）
+router.post('/:id/submission/:sid/ai-analysis', requireAuth, aiAnalysisRateLimit, async (req, res) => {
+  try {
+    const { generateExamAttemptAiSummary } = require('../../services/aiSummary');
+    const result = await generateExamAttemptAiSummary(Number(req.params.id), Number(req.params.sid), {
+      userId: req.user.id
+    });
+    return res.json(result);
+  } catch (err) {
+    const status = err && err.status ? err.status : 500;
+    const reason = status === 404 ? 'ERR_NOT_FOUND'
+      : status === 403 ? 'ERR_FORBIDDEN'
+        : status === 400 ? 'ERR_INVALID_STATE'
+          : status === 429 ? 'ERR_AI_QUOTA_EXCEEDED'
+            : status === 503 ? 'ERR_SERVICE_UNAVAILABLE'
+              : 'ERR_INTERNAL';
+    const code = status === 404 ? 3 : status === 403 ? 6 : (status === 400 || status === 503) ? 1 : status === 429 ? 4 : 2;
+    return res.status(status).json({
+      code,
+      reason,
+      message: (err && err.message) || 'AI 分析生成失败。'
+    });
+  }
 });
 
 // 获取某试卷的所有提交（教师用）

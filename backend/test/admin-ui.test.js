@@ -28,7 +28,7 @@ describe('admin.html 结构完整性与分类折叠侧栏', () => {
     }
   });
 
-  it('左侧分类折叠侧栏包含 4 大分组、12 个管理标签页与 4 个外链入口', () => {
+  it('左侧分类折叠侧栏包含 4 大分组、15 个管理标签页与 1 个外链入口', () => {
     assert.ok(adminHtml.includes('id="adminSidebarToggleBtn"'));
     assert.ok(adminHtml.includes('id="adminSidebarNav"'));
     for (const cat of ['content', 'users', 'media', 'system']) {
@@ -37,7 +37,7 @@ describe('admin.html 结构完整性与分类折叠侧栏', () => {
       assert.ok(adminHtml.includes(`id="admin-cat-${cat}"`), `缺少折叠容器 admin-cat-${cat}`);
     }
     const allTabs = [
-      'problems', 'categories', 'tags', 'contests',
+      'problems', 'categories', 'tags', 'contests', 'exams', 'homeworks', 'problemSets',
       'users', 'groups', 'permissions',
       'articles', 'announcements', 'files',
       'mods', 'modstore',
@@ -46,12 +46,14 @@ describe('admin.html 结构完整性与分类折叠侧栏', () => {
       assert.ok(adminHtml.includes(`id="tab-${t}"`), `缺少侧栏标签 tab-${t}`);
       assert.ok(adminHtml.includes(`id="panel-${t}"`), `缺少子面板 panel-${t}`);
     }
-    for (const href of ['/pages/problem-sets.html', '/pages/exams.html', '/pages/homeworks.html', '/pages/status.html']) {
-      assert.ok(adminHtml.includes(`href="${href}"`), `侧栏缺少外链入口 ${href}`);
+    // 试卷 / 作业 / 题单已内联为面板，不再作为外链跳转
+    for (const href of ['/pages/exams.html', '/pages/homeworks.html', '/pages/problem-sets.html']) {
+      assert.ok(!adminHtml.includes(`href="${href}"`), `面板 ${href} 应内联，不应保留外链跳转`);
     }
+    assert.ok(adminHtml.includes('href="/pages/status.html"'), '侧栏缺少外链入口 /pages/status.html');
   });
 
-  it('全部 12 个子面板位于 <main> 内，并统一为“用户管理”表格卡片与底栏风格', () => {
+  it('全部 15 个子面板位于 <main> 内，并统一为“用户管理”表格卡片与底栏风格', () => {
     const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(adminHtml);
     assert.ok(mainMatch, '应存在 <main> 主内容区');
     const mainHtml = mainMatch[1];
@@ -61,6 +63,9 @@ describe('admin.html 结构完整性与分类折叠侧栏', () => {
       { panel: 'users', tbody: 'adminUsers', footer: 'usersPager' },
       { panel: 'groups', tbody: 'userGroupList', footer: 'groupsFooter' },
       { panel: 'contests', tbody: 'adminContests', footer: 'contestsFooter' },
+      { panel: 'exams', tbody: 'adminExams', footer: 'examsFooter' },
+      { panel: 'homeworks', tbody: 'adminHomeworks', footer: 'homeworksFooter' },
+      { panel: 'problemSets', tbody: 'adminProblemSets', footer: 'problemSetsFooter' },
       { panel: 'articles', tbody: 'adminArticles', footer: 'articlesFooter' },
       { panel: 'files', tbody: 'adminFiles', footer: 'filesFooter' },
       { panel: 'categories', tbody: 'categoryList', footer: 'categoriesFooter' },

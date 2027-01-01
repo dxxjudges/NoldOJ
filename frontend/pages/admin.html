@@ -49,9 +49,9 @@
               <button role="tab" aria-selected="false" aria-controls="panel-categories" onclick="showTab('categories')" id="tab-categories" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">分类管理</button>
               <button role="tab" aria-selected="false" aria-controls="panel-tags" onclick="showTab('tags')" id="tab-tags" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">标签管理</button>
               <button role="tab" aria-selected="false" aria-controls="panel-contests" onclick="showTab('contests')" id="tab-contests" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">比赛管理</button>
-              <a href="/pages/problem-sets.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>题单管理</span><span class="text-xs opacity-60">↗</span></a>
-              <a href="/pages/exams.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>试卷管理</span><span class="text-xs opacity-60">↗</span></a>
-              <a href="/pages/homeworks.html" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-white transition-colors"><span>作业管理</span><span class="text-xs opacity-60">↗</span></a>
+              <button role="tab" aria-selected="false" aria-controls="panel-problemSets" onclick="showTab('problemSets')" id="tab-problemSets" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">题单管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-exams" onclick="showTab('exams')" id="tab-exams" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">试卷管理</button>
+              <button role="tab" aria-selected="false" aria-controls="panel-homeworks" onclick="showTab('homeworks')" id="tab-homeworks" class="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">作业管理</button>
             </div>
           </div>
 
@@ -537,6 +537,86 @@
               <tbody id="adminContests" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
             </table>
             <div id="contestsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 试卷管理 -->
+        <div id="panel-exams" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">试卷管理</h2>
+            <div class="flex items-center gap-2 flex-wrap">
+              <input type="file" id="adminExamBundleFile" accept=".json,application/json" class="hidden" onchange="importAdminBundle('exams', this)">
+              <button type="button" onclick="document.getElementById('adminExamBundleFile').click()" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">📥 导入试卷包</button>
+              <a href="/pages/exam-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建试卷</a>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">提交</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">状态</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminExams" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="examsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 作业管理 -->
+        <div id="panel-homeworks" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">作业管理</h2>
+            <div class="flex items-center gap-2 flex-wrap">
+              <input type="file" id="adminHomeworkBundleFile" accept=".json,application/json" class="hidden" onchange="importAdminBundle('homeworks', this)">
+              <button type="button" onclick="document.getElementById('adminHomeworkBundleFile').click()" class="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-xl text-sm hover:bg-gray-50 dark:hover:bg-gray-700">📥 导入作业包</button>
+              <a href="/pages/homework-edit.html?from=admin" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建作业</a>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">参与</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">截止时间</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminHomeworks" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="homeworksFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
+          </div>
+        </div>
+
+        <!-- 题单管理 -->
+        <div id="panel-problemSets" class="hidden">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">题单管理</h2>
+            <a href="/pages/problem-set-edit.html" class="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">+ 新建题单</a>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm dark:shadow-gray-900/30 border border-gray-100 dark:border-gray-700 overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ID</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">标题</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">题目数</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">可见性</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">创建者</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminProblemSets" aria-live="polite" class="divide-y divide-gray-100 dark:divide-gray-700"></tbody>
+            </table>
+            <div id="problemSetsFooter" class="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-500 dark:text-gray-400"></div>
           </div>
         </div>
 
@@ -1081,6 +1161,6 @@
     </div>
   </div>
 
-  <script src="/js/admin.js?v=20261219"></script>
+  <script src="/js/admin.js?v=20270101"></script>
 </body>
 </html>
