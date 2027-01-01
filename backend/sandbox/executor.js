@@ -10,6 +10,7 @@ const { logInfo, logWarn } = require('../utils/logger');
 // 默认使用 npm 包 dxx-judge-kernel（CliJudge 独立沙箱内核，跨平台预编译二进制）：
 //   Windows: Job Object + 受限令牌 (LUA + write-restricted) + 低完整性级别
 //   Linux/Android: namespaces + seccomp + RLIMIT_*
+//   macOS (Apple Silicon): Seatbelt (sandbox_init + SBPL) + RLIMIT_*
 // 若极端平台缺少预编译内核，则回退到本地编译的 sandbox_runner.exe；否则默认 fail-closed。
 let judgeKernel = null;
 try {
