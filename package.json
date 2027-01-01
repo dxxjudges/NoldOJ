@@ -8,6 +8,6 @@
     "start": "node worker.js"
   },
   "dependencies": {
-    "dxx-judge-kernel": "^1.5.0"
+    "dxx-judge-kernel": "^1.6.0"
   }
 }
