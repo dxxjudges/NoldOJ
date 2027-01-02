@@ -1,0 +1,172 @@
+name: Sync to GitCode
+
+# 把 main 分支同步到 GitCode（AtomGit）镜像仓。
+# 触发方式：CI 流水线成功完成（push 到 main）后自动执行，也可手动触发。
+# 需要仓库 Secret：GITCODE_SSH_KEY（GitCode 部署私钥，必填）；GITCODE_KNOWN_HOSTS（可选，缺省时动态探测）。
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-to-gitcode
+  cancel-in-progress: false
+
+env:
+  TARGET_REPO: git@gitcode.com:dxxjudges/NoldOJ.git
+  TARGET_BRANCH: main
+
+jobs:
+  sync:
+    name: 同步 main 到 GitCode
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出待同步提交
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 准备 SSH 凭据
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.GITCODE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.GITCODE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          echo "::group::准备 SSH 凭据"
+          if [ -z "${SSH_PRIVATE_KEY:-}" ]; then
+            echo "::error::缺少仓库 Secret GITCODE_SSH_KEY（GitCode 部署私钥）"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/gitcode_key
+          chmod 600 ~/.ssh/gitcode_key
+          if [ -n "${KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+            echo "主机指纹来源：Secret GITCODE_KNOWN_HOSTS"
+          else
+            ssh-keyscan -T 10 gitcode.com >> ~/.ssh/known_hosts 2>/dev/null
+            echo "主机指纹来源：ssh-keyscan gitcode.com"
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          SSH_CMD="ssh -i $HOME/.ssh/gitcode_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          echo "GIT_SSH_COMMAND=$SSH_CMD" >> "$GITHUB_ENV"
+          echo "::endgroup::"
+
+      - name: 连通性检查
+        run: |
+          set -uo pipefail
+          echo "::group::SSH 连通性"
+          output="$(ssh -i "$HOME/.ssh/gitcode_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -T git@gitcode.com 2>&1 || true)"
+          echo "$output"
+          if echo "$output" | grep -qiE "welcome|successfully authenticated|permission denied|denied"; then
+            echo "SSH 认证已建立"
+          else
+            echo "::warning::未识别到 GitCode 认证欢迎语，继续尝试同步"
+          fi
+          echo "::endgroup::"
+
+      - name: 幂等检查与冲突检测
+        id: check
+        run: |
+          set -euo pipefail
+          echo "::group::同步状态检查"
+          LOCAL_SHA="$(git rev-parse HEAD)"
+          echo "本地提交：$LOCAL_SHA $(git log -1 --pretty=%s)"
+          echo "目标仓库：$TARGET_REPO ($TARGET_BRANCH)"
+
+          if ! REMOTE_SHA="$(git ls-remote "$TARGET_REPO" "refs/heads/$TARGET_BRANCH" | cut -f1)"; then
+            echo "::error::无法读取目标仓库，请确认 GITCODE_SSH_KEY 是否具备该仓库写权限"
+            exit 1
+          fi
+          echo "远端提交：${REMOTE_SHA:-<分支不存在>}"
+
+          if [ -z "$REMOTE_SHA" ]; then
+            STATUS="create"
+            echo "结论：目标分支不存在，将新建分支"
+          elif [ "$REMOTE_SHA" = "$LOCAL_SHA" ]; then
+            STATUS="up-to-date"
+            echo "结论：远端已是同一提交，跳过推送（幂等）"
+          else
+            git fetch --no-tags "$TARGET_REPO" "+refs/heads/$TARGET_BRANCH:refs/remotes/gitcode/$TARGET_BRANCH"
+            if git merge-base --is-ancestor "$LOCAL_SHA" "refs/remotes/gitcode/$TARGET_BRANCH"; then
+              STATUS="up-to-date"
+              echo "结论：远端已包含本地提交（远端更快），跳过推送（幂等）"
+              echo "远端领先的提交："
+              git log --oneline "$LOCAL_SHA..refs/remotes/gitcode/$TARGET_BRANCH" | head -20
+            elif git merge-base --is-ancestor "refs/remotes/gitcode/$TARGET_BRANCH" "$LOCAL_SHA"; then
+              STATUS="fast-forward"
+              echo "结论：可快进推送"
+              echo "待推送提交数：$(git rev-list --count "refs/remotes/gitcode/$TARGET_BRANCH..$LOCAL_SHA")"
+            else
+              STATUS="conflict"
+              echo "::error::检测到分叉：GitCode 侧存在本仓库没有的提交，已停止自动同步（不做强制推送）"
+              echo "GitCode 独有提交："
+              git log --oneline "refs/remotes/gitcode/$TARGET_BRANCH" --not "$LOCAL_SHA" | head -20
+              echo "请先人工核对，必要时在 GitCode 侧回退或合并后再重跑本工作流"
+            fi
+          fi
+          echo "::endgroup::"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "local_sha=$LOCAL_SHA" >> "$GITHUB_OUTPUT"
+          echo "remote_sha=$REMOTE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: 推送到 GitCode
+        if: ${{ steps.check.outputs.status == 'create' || steps.check.outputs.status == 'fast-forward' }}
+        run: |
+          set -euo pipefail
+          echo "::group::git push"
+          git push --porcelain "$TARGET_REPO" "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "::endgroup::"
+
+      - name: 校验推送结果
+        if: ${{ steps.check.outputs.status == 'create' || steps.check.outputs.status == 'fast-forward' }}
+        run: |
+          set -euo pipefail
+          echo "::group::校验远端结果"
+          LOCAL_SHA="$(git rev-parse HEAD)"
+          AFTER_SHA="$(git ls-remote "$TARGET_REPO" "refs/heads/$TARGET_BRANCH" | cut -f1)"
+          echo "远端最新提交：$AFTER_SHA"
+          if [ "$AFTER_SHA" != "$LOCAL_SHA" ]; then
+            echo "::error::推送后远端提交与本地不一致（期望 $LOCAL_SHA，实际 $AFTER_SHA）"
+            exit 1
+          fi
+          echo "::endgroup::"
+
+      - name: 输出执行日志
+        if: always()
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+          LOCAL_SHA: ${{ steps.check.outputs.local_sha }}
+          REMOTE_SHA: ${{ steps.check.outputs.remote_sha }}
+        run: |
+          set -uo pipefail
+          case "${STATUS:-unknown}" in
+            create) TEXT="目标分支不存在，已新建并推送" ;;
+            fast-forward) TEXT="已快进推送新提交" ;;
+            up-to-date) TEXT="远端已是最新，本次未推送（幂等跳过）" ;;
+            conflict) TEXT="检测到分叉，已停止同步（未强制推送）" ;;
+            *) TEXT="未进入同步检查（工作流被跳过或提前失败）" ;;
+          esac
+          {
+            echo "## Sync to GitCode"
+            echo
+            echo "| 项目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 目标仓库 | \`$TARGET_REPO\` |"
+            echo "| 目标分支 | \`$TARGET_BRANCH\` |"
+            echo "| 触发方式 | \`${{ github.event_name }}\` |"
+            echo "| 本地提交 | \`${LOCAL_SHA:-<未获取>}\` |"
+            echo "| 同步前远端 | \`${REMOTE_SHA:-<空>}\` |"
+            echo "| 结果 | $TEXT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "同步结果：$TEXT"
